@@ -51,11 +51,16 @@ enum RenderKit {
     }
 
     /// 把 pose 里的整体变换（浮动、倾斜、挤压、转身）应用到画布
-    static func applyBodyTransform(_ ctx: CGContext, _ pose: PetPose) {
+    /// flip 为 false 时不做镜像（由绘制器自己处理朝向，比如像素风的侧身）
+    static func applyBodyTransform(_ ctx: CGContext, _ pose: PetPose, flip: Bool = true) {
         ctx.translateBy(x: 0, y: pose.lift)
         ctx.rotate(by: pose.tilt)
-        let face: CGFloat = pose.facing >= 0 ? 1 : -1
-        // 转身时先变窄再翻过去，看起来像真的转了个身
-        ctx.scaleBy(x: pose.scaleX * max(abs(pose.facing), 0.15) * face, y: pose.scaleY)
+        if flip {
+            let face: CGFloat = pose.facing >= 0 ? 1 : -1
+            // 转身时先变窄再翻过去，看起来像真的转了个身
+            ctx.scaleBy(x: pose.scaleX * max(abs(pose.facing), 0.15) * face, y: pose.scaleY)
+        } else {
+            ctx.scaleBy(x: pose.scaleX, y: pose.scaleY)
+        }
     }
 }

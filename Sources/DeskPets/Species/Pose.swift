@@ -16,6 +16,8 @@ enum Expression {
 struct PetPose {
     /// 朝向：1 向右，-1 向左，中间值是转身过程
     var facing: CGFloat = 1
+    /// 侧身程度：0 正面，1 四分之三侧面（走路时）。转身经过正面时会自动回到 0
+    var turn: CGFloat = 0
     var scaleX: CGFloat = 1
     var scaleY: CGFloat = 1
     /// 以脚底为轴的倾斜（弧度）

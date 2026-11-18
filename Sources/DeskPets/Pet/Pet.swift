@@ -73,6 +73,7 @@ final class Pet {
     private var tilt = Spring(0, stiffness: 120, damping: 9)
     private var facing = Spring(1, stiffness: 220, damping: 20)
     private var arm = Spring(0, stiffness: 160, damping: 14)
+    private var turn: CGFloat = 0
     private var lookVec = CGVector.zero
     private var idleGaze: CGPoint?
     private var idleGazeTimer = 0.0
@@ -653,6 +654,10 @@ final class Pet {
         }
         facing.step(dt)
 
+        // 侧身：走路或横向飞行时侧过身，站定时转回正面
+        let sideways = moving || (support == .air && abs(vel.dx) > 80)
+        turn = lerp(turn, sideways ? 1 : 0, smoothing(sideways ? 9 : 6, dt))
+
         // 表情
         var expr: Expression = .normal
         if let r = reaction {
@@ -681,6 +686,8 @@ final class Pet {
 
         pose = PetPose(
             facing: facing.value,
+            // 转身经过正面时侧身程度跟着归零，像真的转过来
+            turn: min(turn, abs(facing.value)),
             scaleX: sx,
             scaleY: sy,
             tilt: tilt.value,

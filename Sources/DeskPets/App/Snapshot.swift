@@ -8,7 +8,8 @@ enum Snapshot {
         let poses: [(String, PetPose)] = [
             ("normal", PetPose()),
             ("look", { var p = PetPose(); p.look = CGVector(dx: 0.9, dy: 0.4); return p }()),
-            ("walk", { var p = PetPose(); p.walkAmount = 1; p.walkPhase = 1.2; p.lift = 1.4; return p }()),
+            ("walk", { var p = PetPose(); p.walkAmount = 1; p.walkPhase = 1.2; p.lift = 1.4; p.turn = 1; return p }()),
+            ("walkL", { var p = PetPose(); p.facing = -1; p.walkAmount = 1; p.walkPhase = 4; p.turn = 1; return p }()),
             ("happy", { var p = PetPose(); p.expression = .happy; p.armRaise = 1; return p }()),
             ("sleep", { var p = PetPose(); p.expression = .sleeping; p.scaleY = 0.88; p.scaleX = 1.1; return p }()),
             ("squash", { var p = PetPose(); p.scaleY = 0.65; p.scaleX = 1.28; return p }()),
