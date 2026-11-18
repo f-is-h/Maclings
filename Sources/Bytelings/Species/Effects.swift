@@ -23,7 +23,7 @@ enum EffectsRenderer {
     private static let zzzColor = NSColor(srgbRed: 0.48, green: 0.58, blue: 0.88, alpha: 1)
 
     static func drawShadow(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
-        guard pose.grounded else { return }
+        guard pose.grounded, pose.castsShadow, !pose.hidden else { return }
         ctx.setFillColor(CGColor(gray: 0, alpha: 0.13))
         let w = m.bodyWidth * 0.95 * pose.scaleX
         ctx.fillEllipse(in: CGRect(x: -w / 2, y: -2.5, width: w, height: 5))

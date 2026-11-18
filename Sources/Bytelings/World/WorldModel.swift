@@ -34,6 +34,11 @@ final class WorldModel {
     /// 鼠标静止了多久
     private(set) var cursorStillTime: Double = 0
     var cursorSpeed: CGFloat { cursorVelocity.length }
+    /// 主人快速来回晃鼠标（系统会放大光标）：最近一次发生在多久以前
+    private(set) var cursorShakeAge: Double = 99
+    private var shakeTurns: [Double] = []
+    private var lastShakeDir: CGFloat = 0
+    private var clock: Double = 0
 
     private var liveFrameCache: [CGWindowID: CGRect] = [:]
     private var missingCache: Set<CGWindowID> = []
@@ -49,6 +54,22 @@ final class WorldModel {
         cursorVelocity = lerp(cursorVelocity, raw, smoothing(18, CGFloat(dt)))
         if p == cursor { cursorStillTime += dt } else { cursorStillTime = 0 }
         cursor = p
+
+        // 晃鼠标检测：一秒内横向高速掉头 4 次以上
+        clock += dt
+        cursorShakeAge += dt
+        if abs(raw.dx) > 1400 {
+            let dir: CGFloat = raw.dx > 0 ? 1 : -1
+            if dir != lastShakeDir {
+                lastShakeDir = dir
+                shakeTurns.append(clock)
+            }
+        }
+        shakeTurns.removeAll { clock - $0 > 1.0 }
+        if shakeTurns.count >= 4 && cursorShakeAge > 2 {
+            cursorShakeAge = 0
+            shakeTurns.removeAll()
+        }
     }
 
     // MARK: - 屏幕

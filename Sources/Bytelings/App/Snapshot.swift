@@ -1,15 +1,24 @@
 import AppKit
 
 /// 调试用：把每个物种的各种姿态画到一张 PNG 上，方便检查外形，不用盯着桌面看。
-/// 用法：DESKPETS_SNAPSHOT=/path/out.png DeskPets
+/// 用法：BYTELINGS_SNAPSHOT=/path/out.png Bytelings
 enum Snapshot {
     static func renderIfRequested() -> Bool {
-        if let path = ProcessInfo.processInfo.environment["DESKPETS_CLIPS"] {
-            renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["DESKPETS_CLIPS_STEP"] ?? "") ?? 3)
+        if let path = ProcessInfo.processInfo.environment["BYTELINGS_CLIPS"] {
+            renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["BYTELINGS_CLIPS_STEP"] ?? "") ?? 3)
             return true
         }
-        guard let path = ProcessInfo.processInfo.environment["DESKPETS_SNAPSHOT"] else { return false }
-        if ProcessInfo.processInfo.environment["DESKPETS_SNAPSHOT_LOOK"] != nil {
+        guard let path = ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT"] else { return false }
+        if ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT_SET"] == "scenes" {
+            SnapshotScenes.render(to: path)
+            return true
+        }
+        if ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT_SET"] == "v2" {
+            // 0.2.0 的新姿态、意图、道具、对话气泡，每格带名字
+            render(SnapshotV2.poses, species: SpeciesRegistry.all, cols: 8, to: path, cell: 170, labels: true)
+            return true
+        }
+        if ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT_LOOK"] != nil {
             // Codex 的 16 个转头方向，顺序和原版精灵图第 10、11 行一致（从正上方顺时针）
             let looks = (0..<16).map { i -> (String, PetPose) in
                 var p = PetPose(); p.watching = true
@@ -34,21 +43,21 @@ enum Snapshot {
             ("air", { var p = PetPose(); p.grounded = false; p.velocity = CGVector(dx: 100, dy: 500); p.dangle = 1; return p }()),
             ("drag", { var p = PetPose(); p.grounded = false; p.dragged = true; p.dangle = 1; p.armRaise = 1; return p }()),
             ("land", { var p = PetPose(); p.sinceLanded = 0.03; p.scaleY = 0.7; p.scaleX = 1.2; return p }()),
-            ("laptop", { var p = PetPose(); p.gesture = .laptop; p.gestureTime = 3; p.gestureDuration = 10; return p }()),
-            ("hula", { var p = PetPose(); p.gesture = .hula; p.gestureTime = 1.5; p.gestureDuration = 6; p.armRaise = 1; return p }()),
+            ("laptop", { var p = PetPose(); p.gesture = .special("laptop"); p.gestureTime = 3; p.gestureDuration = 10; return p }()),
+            ("hula", { var p = PetPose(); p.gesture = .special("hula"); p.gestureTime = 1.5; p.gestureDuration = 6; p.armRaise = 1; return p }()),
             ("watch", { var p = PetPose(); p.watching = true; p.look = CGVector(dx: 0.7, dy: 0.7); return p }()),
-            ("think", { var p = PetPose(); p.gesture = .think; p.gestureTime = 0.2; p.gestureDuration = 4; return p }()),
-            ("fail", { var p = PetPose(); p.gesture = .facepalm; p.gestureTime = 0.2; p.gestureDuration = 4; return p }()),
-            ("wave", { var p = PetPose(); p.gesture = .wave; p.gestureTime = 0.2; p.gestureDuration = 2; return p }()),
-            ("idea", { var p = PetPose(); p.gesture = .idea; p.gestureTime = 2; p.gestureDuration = 4; return p }()),
+            ("think", { var p = PetPose(); p.gesture = .intent(.think); p.gestureTime = 0.2; p.gestureDuration = 4; return p }()),
+            ("fail", { var p = PetPose(); p.gesture = .intent(.facepalm); p.gestureTime = 0.2; p.gestureDuration = 4; return p }()),
+            ("wave", { var p = PetPose(); p.gesture = .intent(.wave); p.gestureTime = 0.2; p.gestureDuration = 2; return p }()),
+            ("idea", { var p = PetPose(); p.gesture = .intent(.idea); p.gestureTime = 2; p.gestureDuration = 4; return p }()),
         ]
         render(poses, species: SpeciesRegistry.all, cols: poses.count, to: path)
         return true
     }
 
     /// 每个物种占若干行，每行 cols 个姿态
-    private static func render(_ poses: [(String, PetPose)], species: [PetSpecies], cols: Int, to path: String) {
-        let cell: CGFloat = 130
+    static func render(_ poses: [(String, PetPose)], species: [PetSpecies], cols: Int, to path: String,
+                       cell: CGFloat = 130, labels: Bool = false) {
         let rowsPer = (poses.count + cols - 1) / cols
         let rows = rowsPer * species.count
         let size = CGSize(width: cell * CGFloat(cols), height: cell * CGFloat(rows))
@@ -66,12 +75,16 @@ enum Snapshot {
                 let row = si * rowsPer + i / cols, col = i % cols
                 ctx.saveGState()
                 ctx.translateBy(x: CGFloat(col) * cell + cell / 2, y: CGFloat(rows - 1 - row) * cell + 25)
-                EffectsRenderer.drawShadow(in: ctx, pose: pose, metrics: s.metrics)
-                ctx.saveGState()
-                s.renderer.draw(in: ctx, pose: pose, metrics: s.metrics)
+                PetView.drawPet(in: ctx, species: s, pose: pose, particles: [])
                 ctx.restoreGState()
-                EffectsRenderer.draw(in: ctx, particles: [], pose: pose, metrics: s.metrics)
-                ctx.restoreGState()
+                if labels {
+                    let name = poses[i].0 as NSString
+                    name.draw(at: CGPoint(x: CGFloat(col) * cell + 4, y: CGFloat(rows - 1 - row) * cell + 4),
+                              withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium),
+                                               .foregroundColor: NSColor.darkGray])
+                    ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1))
+                    ctx.stroke(CGRect(x: CGFloat(col) * cell, y: CGFloat(rows - 1 - row) * cell, width: cell, height: cell))
+                }
             }
         }
         if let img = ctx.makeImage() {

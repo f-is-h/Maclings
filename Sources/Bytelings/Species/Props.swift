@@ -1,0 +1,700 @@
+import CoreGraphics
+import Foundation
+
+// 道具和服装层：只按挂载点画，所有物种、所有动画通用，不判断物种。
+// 平滑风（.smooth）：矢量、细深色描边，和 Codex 的画风一致。
+// 像素风（.pixel(s)）：同一套形状先画到“1 格 = 1 像素”的小位图里（关抗锯齿），再按 s 倍最近邻放大，
+// 格子以脚底原点对齐，所以和物种本身的像素在同一张格子上；颜色只用纯色，不用渐变。
+
+enum PropsRenderer {
+    /// 画在宠物身体后面的：绕到身后的苍蝇、身后的泡沫团、脚下的水洼
+    static func drawBehind(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
+                           pose: PetPose, metrics: PetMetrics) {
+        guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 else { return }
+        PropPainter.paint(ctx, style: style, metrics: metrics) { p in
+            let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
+            if props.wet > 0.5 && pose.grounded && pose.stance != .carried { s.puddle(props.wet) }  // 脚踩着地才有水洼
+            if props.bathFoam > 0.05 { s.foam(props.bathFoam, front: false) }
+            if props.dirt > 0.2 { s.flies(props.dirt, front: false) }
+        }
+    }
+
+    /// 画在宠物身体前面的
+    static func drawFront(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
+                          pose: PetPose, metrics: PetMetrics) {
+        let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil
+            || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.nightcap || props.fightCloud > 0.02
+        guard any else { return }
+        PropPainter.paint(ctx, style: style, metrics: metrics) { p in
+            let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
+            // 由里到外：身上的 → 头上戴的 → 手里拿的 → 脸前的 → 盖住一切的烟尘
+            if props.dirt > 0.02 { s.dirtSpots(props.dirt) }
+            if props.wet > 0.05 { s.drops(props.wet) }
+            if props.injury > 0.02 { s.bandages(props.injury) }
+            if props.bathFoam > 0.05 { s.foam(props.bathFoam, front: true) }
+            if props.nightcap { s.nightcap() }
+            if let h = props.held { s.held(h) }
+            if props.snotBubble > 0.5 { s.snot(props.snotBubble) }
+            if props.anger > 0.05 { s.anger(props.anger) }
+            if props.dirt > 0.2 { s.flies(props.dirt, front: true) }
+            if props.fightCloud > 0.02 { s.fightCloud(props.fightCloud, dx: props.fightCloudDX) }
+        }
+    }
+}
+
+// MARK: - 一帧道具场景
+
+/// 把挂载点、姿态和画笔放在一起，各个道具的画法都在这里
+private struct Scene {
+    let p: PropPainter
+    let a: PetAnchors
+    let pose: PetPose
+    let m: PetMetrics
+
+    var t: CGFloat { CGFloat(pose.time) }
+    var dir: CGFloat { pose.facing >= 0 ? 1 : -1 }
+    var ctx: CGContext { p.ctx }
+
+    // MARK: 鼻涕泡
+
+    func snot(_ r0: CGFloat) {
+        // 随呼吸微微胀缩；越大越往上飘，大到能把宠物带起来时整个泡泡在脑袋上方
+        let r = r0 * (1 + 0.07 * sin(t * 2.4))
+        let k = min(1, max(0, (r0 - 8) / 18))
+        let c = CGPoint(x: a.mouth.x + dir * r * (0.6 - 0.35 * k), y: a.mouth.y + r * (-0.1 + 1.3 * k))
+        // 连着鼻子的小“脖子”
+        p.circle(CGPoint(x: a.mouth.x + dir * min(r, 3) * 0.5, y: a.mouth.y), max(1.2, min(r * 0.25, 2.6)),
+                 fill: Pal.bubbleFill, stroke: Pal.bubbleRim)
+        p.circle(c, r, fill: Pal.bubbleFill, stroke: Pal.bubbleRim, width: p.px ? p.s : max(0.9, r * 0.05))
+        // 高光：左上一道弧 + 一个小点
+        ctx.saveGState()
+        ctx.setStrokeColor(Pal.white)
+        ctx.setLineCap(.round)
+        ctx.setLineWidth(p.px ? p.s : max(1, r * 0.12))
+        ctx.addArc(center: c, radius: r * 0.68, startAngle: .pi * 0.62, endAngle: .pi * 0.92, clockwise: false)
+        ctx.strokePath()
+        ctx.restoreGState()
+        p.circle(CGPoint(x: c.x - r * 0.25, y: c.y + r * 0.5), max(p.unit, r * 0.07), fill: Pal.white)
+    }
+
+    // MARK: 脏
+
+    func dirtSpots(_ d: CGFloat) {
+        let n = 2 + Int(d * 5)
+        let b = a.body.insetBy(dx: a.body.width * 0.14, dy: a.body.height * 0.1)
+        ctx.saveGState()
+        ctx.setAlpha(0.55 + 0.35 * min(1, d))
+        for i in 0..<n {
+            let c = CGPoint(x: b.minX + b.width * hash(i, 1), y: b.minY + b.height * hash(i, 2))
+            let r = (1.6 + 1.4 * hash(i, 3)) * (0.7 + 0.5 * d)
+            p.circle(c, r, fill: Pal.dirt)
+            p.circle(CGPoint(x: c.x + r * 0.9, y: c.y - r * 0.3), r * 0.6, fill: Pal.dirt)
+            p.circle(CGPoint(x: c.x - r * 0.7, y: c.y + r * 0.5), r * 0.45, fill: Pal.dirtDark)
+        }
+        ctx.restoreGState()
+        // 很脏时头上冒两道臭气
+        if d > 0.6 {
+            ctx.saveGState()
+            ctx.setAlpha(min(1, (d - 0.6) * 3) * 0.7)
+            for i in 0..<2 {
+                let x0 = a.headTop.x + (CGFloat(i) - 0.5) * 12
+                let rise = (t * 8 + CGFloat(i) * 6).truncatingRemainder(dividingBy: 12)
+                let y0 = a.headTop.y + 3 + rise
+                let path = CGMutablePath()
+                path.move(to: CGPoint(x: x0, y: y0))
+                path.addCurve(to: CGPoint(x: x0, y: y0 + 10), control1: CGPoint(x: x0 + 4, y: y0 + 3),
+                              control2: CGPoint(x: x0 - 4, y: y0 + 7))
+                p.stroke(path, Pal.stink, width: p.px ? p.s : 1.4)
+            }
+            ctx.restoreGState()
+        }
+    }
+
+    /// 绕着身体飞的小苍蝇：转到身后的那一半画在身体后面
+    func flies(_ d: CGFloat, front: Bool) {
+        let n = d > 0.65 ? 3 : 2
+        let c = CGPoint(x: a.body.midX, y: a.body.minY + a.body.height * 0.6)
+        let rx = a.body.width * 0.55 + 8, ry = a.body.height * 0.22 + 4
+        for i in 0..<n {
+            let fi = CGFloat(i)
+            let ang = t * (2.1 + fi * 0.45) + fi * 2.1
+            guard (sin(ang) < 0) == front else { continue }
+            let pos = CGPoint(x: c.x + cos(ang) * rx + sin(t * 9 + fi) * 1.5,
+                              y: c.y + sin(ang) * ry + sin(t * 13 + fi * 3) * 2.5 + fi * 5)
+            fly(pos, flap: sin(t * 60 + fi) > 0)
+        }
+    }
+
+    private func fly(_ c: CGPoint, flap: Bool) {
+        let wy: CGFloat = flap ? 1.6 : 1.0
+        ctx.saveGState()
+        ctx.setAlpha(0.85)
+        p.ellipse(CGRect(x: c.x - 2.4, y: c.y + 0.4, width: 2.2, height: 1.8 * wy), fill: Pal.wing)
+        p.ellipse(CGRect(x: c.x + 0.3, y: c.y + 0.4, width: 2.2, height: 1.8 * wy), fill: Pal.wing)
+        ctx.restoreGState()
+        p.ellipse(CGRect(x: c.x - 1.4, y: c.y - 1.1, width: 2.8, height: 2.2), fill: Pal.fly)
+    }
+
+    // MARK: 创可贴
+
+    func bandages(_ inj: CGFloat) {
+        let w = a.body.width, h = a.body.height
+        // 头上一个交叉的
+        let c1 = CGPoint(x: a.headTop.x + dir * w * 0.2, y: a.headTop.y - h * 0.14)
+        bandage(c1, angle: p.px ? 0 : .pi / 4, cross: true)
+        if inj > 0.5 {
+            // 伤得重：身上再贴一条
+            let c2 = CGPoint(x: a.body.midX - dir * w * 0.22, y: a.body.minY + h * 0.22)
+            bandage(c2, angle: p.px ? 0 : dir * 0.35, cross: false)
+        }
+    }
+
+    private func bandage(_ c: CGPoint, angle: CGFloat, cross: Bool) {
+        let L: CGFloat = p.px ? 5 * p.s : 12, W: CGFloat = p.px ? 2 * p.s : 4.4
+        ctx.saveGState()
+        ctx.translateBy(x: c.x, y: c.y)
+        ctx.rotate(by: angle)
+        let strips: [CGFloat] = cross ? [0, CGFloat.pi / 2] : [0]
+        for r in strips {
+            ctx.saveGState()
+            ctx.rotate(by: r)
+            let rect = CGRect(x: -L / 2, y: -W / 2, width: L, height: W)
+            p.fillStroke(CGPath(roundedRect: rect, cornerWidth: p.px ? 0 : W / 2, cornerHeight: p.px ? 0 : W / 2, transform: nil),
+                         fill: Pal.bandage, stroke: p.px ? Pal.bandageLine : Pal.outline)
+            ctx.restoreGState()
+        }
+        // 中间的纱布垫和透气孔
+        let pad = p.px ? p.s : 3.0
+        p.fillStroke(CGPath(rect: CGRect(x: -pad / 2, y: -pad / 2, width: pad, height: pad), transform: nil), fill: Pal.bandagePad,
+                     stroke: nil)
+        if !p.px {
+            for (x, y) in [(-4.0, 0.0), (4.0, 0.0)] where !cross {
+                p.circle(CGPoint(x: x, y: y), 0.5, fill: Pal.bandagePad)
+            }
+        }
+        ctx.restoreGState()
+    }
+
+    // MARK: 手里的东西
+
+    func held(_ item: HeldItem) {
+        let c = CGPoint(x: a.hand.x, y: a.hand.y + 2)
+        // 像素风的格子粗，小东西画大一点才认得出来；画笔的格子同步缩小，描边仍是一格
+        let z: CGFloat = p.px ? 1.7 : 1
+        let s = Scene(p: PropPainter(ctx: ctx, px: p.px, s: p.s / z), a: a, pose: pose, m: m)
+        ctx.saveGState()
+        ctx.translateBy(x: c.x, y: c.y)
+        ctx.scaleBy(x: dir * z, y: z)  // 朝左时食物也跟着翻过来
+        switch item {
+        case .food(let k):
+            switch ((k % 4) + 4) % 4 {
+            case 0: s.fish()
+            case 1: s.onigiri()
+            case 2: s.strawberry()
+            default: s.cookie()
+            }
+        case .water: s.cup()
+        }
+        ctx.restoreGState()
+    }
+
+    /// 小鱼干：银灰色的小鱼，叉形尾巴
+    fileprivate func fish() {
+        let body = CGMutablePath()
+        body.move(to: CGPoint(x: 6, y: 0))
+        body.addQuadCurve(to: CGPoint(x: -4, y: 0.4), control: CGPoint(x: 1, y: 5))
+        body.addLine(to: CGPoint(x: -8, y: 3.5))
+        body.addLine(to: CGPoint(x: -7, y: 0))
+        body.addLine(to: CGPoint(x: -8, y: -3.5))
+        body.addLine(to: CGPoint(x: -4, y: -0.4))
+        body.addQuadCurve(to: CGPoint(x: 6, y: 0), control: CGPoint(x: 1, y: -5))
+        p.fillStroke(body, fill: Pal.fish)
+        // 背上深一点
+        let back = CGMutablePath()
+        back.move(to: CGPoint(x: 4, y: 1.2)); back.addQuadCurve(to: CGPoint(x: -3, y: 1), control: CGPoint(x: 1, y: 3.4))
+        p.stroke(back, Pal.fishDark, width: p.px ? p.s : 1.2)
+        p.circle(CGPoint(x: 3.4, y: 0.6), p.px ? 0.5 * p.s : 0.8, fill: Pal.outline)
+    }
+
+    /// 饭团：白色圆角三角 + 海苔
+    fileprivate func onigiri() {
+        let tri = CGMutablePath()
+        tri.move(to: CGPoint(x: 0, y: 6.5))
+        tri.addQuadCurve(to: CGPoint(x: 6, y: -4), control: CGPoint(x: 6.5, y: 3))
+        tri.addQuadCurve(to: CGPoint(x: -6, y: -4), control: CGPoint(x: 0, y: -6.5))
+        tri.addQuadCurve(to: CGPoint(x: 0, y: 6.5), control: CGPoint(x: -6.5, y: 3))
+        p.fillStroke(tri, fill: Pal.rice)
+        p.fillStroke(CGPath(rect: CGRect(x: -2.6, y: -5.3, width: 5.2, height: 4.6), transform: nil), fill: Pal.nori, stroke: nil)
+    }
+
+    /// 草莓：红色的心形果子 + 绿叶 + 黄色籽
+    fileprivate func strawberry() {
+        let berry = CGMutablePath()
+        berry.move(to: CGPoint(x: 0, y: -6.5))
+        berry.addCurve(to: CGPoint(x: 0, y: 3.5), control1: CGPoint(x: 7.5, y: -2), control2: CGPoint(x: 6, y: 5.5))
+        berry.addCurve(to: CGPoint(x: 0, y: -6.5), control1: CGPoint(x: -6, y: 5.5), control2: CGPoint(x: -7.5, y: -2))
+        p.fillStroke(berry, fill: Pal.berry)
+        let leaf = CGMutablePath()
+        leaf.move(to: CGPoint(x: -4, y: 3.2)); leaf.addLine(to: CGPoint(x: -1.5, y: 4.2)); leaf.addLine(to: CGPoint(x: 0, y: 6.5))
+        leaf.addLine(to: CGPoint(x: 1.5, y: 4.2)); leaf.addLine(to: CGPoint(x: 4, y: 3.2)); leaf.addLine(to: CGPoint(x: 0, y: 2.4))
+        leaf.closeSubpath()
+        p.fillStroke(leaf, fill: Pal.leaf)
+        let seeds: [(CGFloat, CGFloat)] = [(-2.5, -0.5), (2.2, 0.2), (0, -3.2), (-0.4, 1.4), (2.6, -2.6), (-2.6, -2.8)]
+        // 像素风格子粗，籽多了会糊成一片，只留两颗
+        for (x, y) in p.px ? [(-2.2, -0.2), (1.8, -2.4)] : seeds {
+            p.dot(CGPoint(x: x, y: y), Pal.seed)
+        }
+    }
+
+    /// 曲奇：缺了一口的圆饼 + 巧克力豆
+    fileprivate func cookie() {
+        ctx.saveGState()
+        let clip = CGMutablePath()
+        clip.addRect(CGRect(x: -10, y: -10, width: 20, height: 20))
+        clip.addEllipse(in: CGRect(x: 2.5, y: 1.5, width: 6.5, height: 6.5))
+        ctx.addPath(clip)
+        ctx.clip(using: .evenOdd)
+        p.fillStroke(CGPath(ellipseIn: CGRect(x: -5.8, y: -5.8, width: 11.6, height: 11.6), transform: nil), fill: Pal.cookie)
+        let chips: [(CGFloat, CGFloat)] = [(-2.5, 1.5), (1.5, -2.5), (-1, -3.8), (-3.5, -1.5), (0.8, 0.6)]
+        for (x, y) in p.px ? [(-2.5, 1.2), (1.2, -2.6)] : chips {
+            p.circle(CGPoint(x: x, y: y), p.px ? 0.5 * p.s : 1.0, fill: Pal.choc)
+        }
+        ctx.restoreGState()
+    }
+
+    /// 一杯水：透明的杯子，水面轻轻晃
+    fileprivate func cup() {
+        let top: CGFloat = 6.5, bot: CGFloat = -6, wt: CGFloat = 5, wb: CGFloat = 3.8
+        let glass = CGMutablePath()
+        glass.move(to: CGPoint(x: -wt, y: top)); glass.addLine(to: CGPoint(x: wt, y: top))
+        glass.addLine(to: CGPoint(x: wb, y: bot)); glass.addLine(to: CGPoint(x: -wb, y: bot)); glass.closeSubpath()
+        // 像素风：描边只能在外面一圈（先描后填），所以杯子用不透明的浅蓝；平滑风用半透明玻璃，描边最后盖上去
+        p.fillStroke(glass, fill: p.px ? Pal.glassSolid : Pal.glass, stroke: p.px ? Pal.outline : nil)
+        // 水
+        let level: CGFloat = 1.5 + sin(t * 3) * 0.6
+        let wl = wb + (wt - wb) * (level - bot) / (top - bot)
+        let water = CGMutablePath()
+        water.move(to: CGPoint(x: -wl, y: level))
+        water.addQuadCurve(to: CGPoint(x: wl, y: level), control: CGPoint(x: 0, y: level + sin(t * 5) * 1.2))
+        water.addLine(to: CGPoint(x: wb, y: bot)); water.addLine(to: CGPoint(x: -wb, y: bot)); water.closeSubpath()
+        p.fillStroke(water, fill: Pal.water, stroke: nil)
+        if !p.px { p.fillStroke(glass, fill: nil) }
+        // 杯壁高光
+        let hl = CGMutablePath()
+        hl.move(to: CGPoint(x: -wt + 1.8, y: top - 2)); hl.addLine(to: CGPoint(x: -wb + 1.4, y: bot + 2.5))
+        p.stroke(hl, Pal.white, width: p.px ? p.s : 1.1)
+    }
+
+    // MARK: 洗澡泡泡
+
+    func foam(_ f: CGFloat, front: Bool) {
+        let b = a.body
+        let k = 0.6 + 0.4 * min(1, f)
+        if !front {
+            // 身后两大团，从身体两侧鼓出来
+            for (i, u) in [CGFloat(-0.02), 1.02].enumerated() {
+                clump(CGPoint(x: b.minX + b.width * u, y: b.minY + b.height * 0.4), size: 7 * k, seed: 40 + i)
+            }
+            return
+        }
+        // 头顶一大团 + 身上几团
+        clump(CGPoint(x: a.headTop.x, y: a.headTop.y - 1), size: 7 * k, seed: 0)
+        let spots: [(CGFloat, CGFloat)] = [(0.12, 0.72), (0.9, 0.62), (0.2, 0.2), (0.8, 0.12), (0.5, 0.02), (0.06, 0.45)]
+        let n = min(spots.count, 2 + Int(f * 4))
+        for i in 0..<n {
+            let (u, v) = spots[i]
+            clump(CGPoint(x: b.minX + b.width * u, y: b.minY + b.height * v), size: (4 + 2 * hash(i, 7)) * k, seed: i + 1)
+        }
+        // 往上飘的小泡泡
+        for i in 0..<(2 + Int(f * 3)) {
+            let fi = CGFloat(i)
+            let range: CGFloat = 46
+            let rise = (t * 16 + fi * 13).truncatingRemainder(dividingBy: range)
+            let x = b.minX + b.width * hash(i, 9) + sin(t * 2 + fi) * 3
+            let y = b.minY + b.height * 0.5 + rise
+            let r = 1.4 + 1.4 * hash(i, 11)
+            ctx.saveGState()
+            ctx.setAlpha(1 - rise / range)
+            p.circle(CGPoint(x: x, y: y), r, fill: Pal.bubbleFill, stroke: Pal.bubbleRim, width: p.px ? p.s : 0.7)
+            p.dot(CGPoint(x: x - r * 0.35, y: y + r * 0.35), Pal.white)
+            ctx.restoreGState()
+        }
+    }
+
+    /// 一团泡沫：几个圆挤在一起，整团共用一圈描边，轻轻抖
+    private func clump(_ c: CGPoint, size s: CGFloat, seed: Int) {
+        var balls: [(CGPoint, CGFloat)] = []
+        for j in 0..<4 {
+            let ang = CGFloat(j) * 1.7 + hash(seed, j) * 2
+            let d = j == 0 ? 0 : s * 0.75
+            let wob = 1 + 0.08 * sin(t * 4 + CGFloat(seed + j))
+            balls.append((CGPoint(x: c.x + cos(ang) * d, y: c.y + sin(ang) * d * 0.7), s * (j == 0 ? 0.9 : 0.6 + 0.2 * hash(seed, j + 5)) * wob))
+        }
+        let path = CGMutablePath()
+        for (bc, r) in balls { path.addEllipse(in: CGRect(x: bc.x - r, y: bc.y - r, width: r * 2, height: r * 2)) }
+        // 先描整团的外轮廓，再填白，内部的圆就不会有线
+        p.stroke(path, Pal.foamLine, width: p.px ? p.s * 2 : 2)
+        ctx.saveGState()
+        ctx.addPath(path); ctx.setFillColor(Pal.white); ctx.fillPath()
+        ctx.restoreGState()
+        // 一点阴影和高光
+        for (bc, r) in balls.prefix(2) {
+            p.dot(CGPoint(x: bc.x - r * 0.35, y: bc.y + r * 0.35), Pal.foamShade)
+        }
+    }
+
+    // MARK: 湿
+
+    func drops(_ w: CGFloat) {
+        let b = a.body
+        // 粘在身上的几颗
+        for i in 0..<(1 + Int(w * 3)) {
+            drop(CGPoint(x: b.minX + b.width * (0.15 + 0.7 * hash(i, 21)), y: b.minY + b.height * (0.25 + 0.6 * hash(i, 22))),
+                 size: 0.9)
+        }
+        // 往下掉的
+        for i in 0..<(2 + Int(w * 4)) {
+            let fi = CGFloat(i)
+            let fall: CGFloat = 26
+            let d = (t * 50 + fi * 17).truncatingRemainder(dividingBy: fall)
+            let x = b.minX + b.width * (0.05 + 0.9 * hash(i, 23))
+            let y0 = b.minY + b.height * (0.1 + 0.5 * hash(i, 24))
+            ctx.saveGState()
+            ctx.setAlpha(1 - d / fall)
+            drop(CGPoint(x: x, y: y0 - d), size: 0.8 + 0.4 * hash(i, 25))
+            ctx.restoreGState()
+        }
+    }
+
+    private func drop(_ c: CGPoint, size k: CGFloat) {
+        let path = CGMutablePath()
+        let w: CGFloat = 2.2 * k, h: CGFloat = 3.6 * k
+        path.move(to: CGPoint(x: c.x, y: c.y + h))
+        path.addQuadCurve(to: CGPoint(x: c.x + w, y: c.y - h * 0.15), control: CGPoint(x: c.x + w * 0.4, y: c.y + h * 0.5))
+        path.addQuadCurve(to: CGPoint(x: c.x - w, y: c.y - h * 0.15), control: CGPoint(x: c.x, y: c.y - h * 1.3))
+        path.addQuadCurve(to: CGPoint(x: c.x, y: c.y + h), control: CGPoint(x: c.x - w * 0.4, y: c.y + h * 0.5))
+        p.fillStroke(path, fill: Pal.water, stroke: Pal.waterLine, width: p.px ? 0 : 0.6)
+        if !p.px { p.circle(CGPoint(x: c.x - w * 0.35, y: c.y), 0.45 * k, fill: Pal.white) }
+    }
+
+    /// 脚下的一小滩水
+    func puddle(_ w: CGFloat) {
+        let pw = m.bodyWidth * (0.6 + 0.4 * w)
+        ctx.saveGState()
+        ctx.setAlpha(0.45)
+        p.ellipse(CGRect(x: -pw / 2, y: -2, width: pw, height: 4), fill: Pal.water)
+        ctx.restoreGState()
+    }
+
+    // MARK: 生气符号
+
+    func anger(_ v: CGFloat) {
+        let c = CGPoint(x: a.headTop.x + dir * a.body.width * 0.36, y: a.headTop.y - a.body.height * 0.06 + 3)
+        let bump = max(0, sin(t * 10))
+        let k = (0.75 + 0.35 * min(1, v)) * (1 + 0.22 * bump)
+        ctx.saveGState()
+        ctx.translateBy(x: c.x, y: c.y + bump * 1.5)
+        ctx.scaleBy(x: k, y: k)
+        // 💢：四个往中心鼓的弧角
+        let path = CGMutablePath()
+        for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] as [(CGFloat, CGFloat)] {
+            path.move(to: CGPoint(x: sx * 1.6, y: sy * 5.8))
+            path.addQuadCurve(to: CGPoint(x: sx * 5.8, y: sy * 1.6), control: CGPoint(x: sx * 1.4, y: sy * 1.4))
+        }
+        if p.px {
+            p.stroke(path, Pal.anger, width: p.s / k)
+        } else {
+            p.stroke(path, Pal.outline, width: 4.4)
+            p.stroke(path, Pal.anger, width: 2.6)
+        }
+        ctx.restoreGState()
+    }
+
+    // MARK: 睡帽
+
+    func nightcap() {
+        let bw = max(20, a.body.width * 0.6)
+        let base = CGPoint(x: a.headTop.x, y: a.headTop.y - 3)
+        let sway = sin(t * 1.5) * 1.5
+        let tip = CGPoint(x: base.x - dir * bw * 0.6 + sway, y: base.y + 8)
+        // 软塌塌的锥形，尖儿耷拉到脑后
+        let cone = CGMutablePath()
+        cone.move(to: CGPoint(x: base.x - bw * 0.42, y: base.y + 2))
+        cone.addCurve(to: tip, control1: CGPoint(x: base.x - bw * 0.3, y: base.y + 14),
+                      control2: CGPoint(x: base.x - dir * bw * 0.1, y: base.y + 21))
+        cone.addCurve(to: CGPoint(x: base.x + bw * 0.42, y: base.y + 2), control1: CGPoint(x: base.x + dir * bw * 0.05, y: base.y + 15),
+                      control2: CGPoint(x: base.x + bw * 0.38, y: base.y + 12))
+        cone.closeSubpath()
+        p.fillStroke(cone, fill: Pal.cap)
+        // 一道条纹
+        if !p.px {
+            ctx.saveGState()
+            ctx.addPath(cone); ctx.clip()
+            p.stroke({ let s = CGMutablePath(); s.move(to: CGPoint(x: base.x - bw * 0.5, y: base.y + 8))
+                s.addQuadCurve(to: CGPoint(x: base.x + bw * 0.5, y: base.y + 9), control: CGPoint(x: base.x, y: base.y + 13)); return s }(),
+                     Pal.capStripe, width: 2.4)
+            ctx.restoreGState()
+        }
+        // 毛茸茸的帽檐
+        let brim = CGRect(x: base.x - bw / 2, y: base.y - 2.5, width: bw, height: 5)
+        p.fillStroke(CGPath(roundedRect: brim, cornerWidth: p.px ? 0 : 2.5, cornerHeight: p.px ? 0 : 2.5, transform: nil), fill: Pal.white)
+        // 小球
+        p.circle(tip, 3.2, fill: Pal.white, stroke: Pal.outline)
+    }
+
+    // MARK: 打架烟尘
+
+    func fightCloud(_ v: CGFloat, dx: CGFloat) {
+        let k = 0.75 + 0.25 * min(1, v)
+        let W: CGFloat = 130 * k, H: CGFloat = 80 * k
+        // 中心在两只中间、身高附近；夹在画布里（画布半宽 max(150, 身宽×2)，伸出的手脚约 0.6 倍宽）
+        let half = max(300, m.bodyWidth * 4) / 2
+        let cx = min(max(dx, -half + W * 0.6), half - W * 0.6)
+        let c = CGPoint(x: cx, y: max(H / 2 + 2, m.height * 0.6))
+        ctx.saveGState()
+        ctx.setAlpha(min(1, v * 1.4))
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+
+        // 从云里伸出来的手脚：每 0.15 秒换一批
+        let beat = floor(t / 0.15)
+        for j in 0..<5 {
+            let fj = CGFloat(j)
+            let ang = fj * 1.31 + beat * 0.77 + hash(Int(beat) + j, 31)
+            let base = CGPoint(x: c.x + cos(ang) * W * 0.3, y: c.y + sin(ang) * H * 0.25)
+            let end = CGPoint(x: c.x + cos(ang) * W * 0.56, y: c.y + sin(ang) * H * 0.62)
+            let limb = CGMutablePath(); limb.move(to: base); limb.addLine(to: end)
+            p.stroke(limb, Pal.outline, width: p.px ? 3 * p.s : 6.4, cap: .round)
+            p.stroke(limb, Pal.limb, width: p.px ? 1 * p.s : 4, cap: .round)
+            if j % 2 == 0 {
+                p.circle(end, 3.6, fill: Pal.limb, stroke: Pal.outline)  // 拳头
+            } else {
+                p.ellipse(CGRect(x: end.x - 4, y: end.y - 2.4, width: 8, height: 4.8), fill: Pal.limb, stroke: Pal.outline)  // 脚
+            }
+        }
+
+        // 滚动的云团：一圈鼓包 + 中间一大块，整团一圈描边
+        var puffs: [(CGPoint, CGFloat)] = [(c, 0)]
+        for i in 0..<11 {
+            let fi = CGFloat(i)
+            let ang = fi / 11 * 2 * .pi + t * 1.8
+            let r = H * 0.24 * (0.85 + 0.22 * sin(t * 7 + fi * 1.7))
+            puffs.append((CGPoint(x: c.x + cos(ang) * W * 0.34, y: c.y + sin(ang) * H * 0.3), r))
+        }
+        let cloud = CGMutablePath()
+        cloud.addEllipse(in: CGRect(x: c.x - W * 0.38, y: c.y - H * 0.34, width: W * 0.76, height: H * 0.68))
+        for (pc, r) in puffs.dropFirst() { cloud.addEllipse(in: CGRect(x: pc.x - r, y: pc.y - r, width: r * 2, height: r * 2)) }
+        p.stroke(cloud, Pal.outline, width: p.px ? 2 * p.s : 2.6)
+        ctx.saveGState()
+        ctx.addPath(cloud); ctx.setFillColor(Pal.cloud); ctx.fillPath()
+        ctx.restoreGState()
+        // 云里翻滚的阴影团和速度线
+        for i in 0..<4 {
+            let fi = CGFloat(i)
+            let ang = fi * 1.6 - t * 3
+            let pc = CGPoint(x: c.x + cos(ang) * W * 0.18, y: c.y + sin(ang) * H * 0.14)
+            p.circle(pc, H * 0.12, fill: Pal.cloudShade)
+        }
+        for i in 0..<3 {
+            let fi = CGFloat(i)
+            let ang = fi * 2.1 + t * 5
+            let arc = CGMutablePath()
+            arc.addArc(center: c, radius: H * (0.18 + 0.06 * fi), startAngle: ang, endAngle: ang + 1.1, clockwise: false)
+            p.stroke(arc, Pal.cloudLine, width: p.px ? p.s : 1.3, cap: .round)
+        }
+
+        // 星星和 !
+        for i in 0..<3 {
+            let fi = CGFloat(i)
+            let ang = fi * 2.1 + t * 2.4
+            let sc = CGPoint(x: c.x + cos(ang) * W * 0.42, y: c.y + H * 0.42 + sin(ang * 1.3) * H * 0.12)
+            star(sc, r: 4.2 + sin(t * 9 + fi) * 0.8, rot: t * 4 + fi)
+        }
+        if sin(t * 5) > -0.3 {
+            bang(CGPoint(x: c.x + W * 0.22, y: c.y + H * 0.5), tilt: -0.2)
+        }
+        if sin(t * 5 + 2.5) > -0.3 {
+            bang(CGPoint(x: c.x - W * 0.3, y: c.y + H * 0.46), tilt: 0.25)
+        }
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+    }
+
+    private func star(_ c: CGPoint, r: CGFloat, rot: CGFloat) {
+        let path = CGMutablePath()
+        for i in 0..<10 {
+            let rr = i % 2 == 0 ? r : r * 0.45
+            let ang = rot + CGFloat(i) * .pi / 5 + .pi / 2
+            let pt = CGPoint(x: c.x + cos(ang) * rr, y: c.y + sin(ang) * rr)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        p.fillStroke(path, fill: Pal.star)
+    }
+
+    private func bang(_ c: CGPoint, tilt: CGFloat) {
+        ctx.saveGState()
+        ctx.translateBy(x: c.x, y: c.y)
+        ctx.rotate(by: p.px ? 0 : tilt)
+        let bar = CGMutablePath()
+        bar.move(to: CGPoint(x: -1.6, y: 7)); bar.addLine(to: CGPoint(x: 1.6, y: 7))
+        bar.addLine(to: CGPoint(x: 0.8, y: -1.5)); bar.addLine(to: CGPoint(x: -0.8, y: -1.5)); bar.closeSubpath()
+        p.fillStroke(bar, fill: Pal.anger)
+        p.circle(CGPoint(x: 0, y: -4), 1.5, fill: Pal.anger, stroke: Pal.outline)
+        ctx.restoreGState()
+    }
+
+    // MARK: 工具
+
+    /// 按下标算的伪随机数 0…1（每帧稳定，不闪）
+    private func hash(_ i: Int, _ salt: Int) -> CGFloat {
+        let x = sin(Double(i) * 12.9898 + Double(salt) * 78.233) * 43758.5453
+        return CGFloat(x - floor(x))
+    }
+}
+
+// MARK: - 画笔：同一套形状，平滑风直接画，像素风先画到小位图再放大
+
+struct PropPainter {
+    let ctx: CGContext
+    /// 是否像素风
+    let px: Bool
+    /// 像素格大小（点）；平滑风为 1
+    let s: CGFloat
+
+    /// 最小可见尺寸：像素风一格，平滑风一点
+    var unit: CGFloat { px ? s : 1 }
+    /// 描边粗细
+    var line: CGFloat { px ? s : 1.1 }
+
+    static func paint(_ ctx: CGContext, style: RenderStyle, metrics m: PetMetrics, _ body: (PropPainter) -> Void) {
+        switch style {
+        case .smooth:
+            ctx.saveGState()
+            ctx.setShouldAntialias(true)
+            body(PropPainter(ctx: ctx, px: false, s: 1))
+            ctx.restoreGState()
+        case .pixel(let s0):
+            let s = max(1, s0)
+            // 覆盖整张宠物画布（宽 max(300, 身宽×4)，脚底下 30 点到头顶上 150 点），坐标对齐到整格
+            let half = max(300, m.bodyWidth * 4) / 2
+            let x0 = floor(-half / s), x1 = ceil(half / s)
+            let y0 = floor(-30 / s), y1 = ceil((m.height + 150) / s)
+            let cols = Int(x1 - x0), rows = Int(y1 - y0)
+            guard cols > 0, rows > 0,
+                  let bm = CGContext(data: nil, width: cols, height: rows, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            bm.setShouldAntialias(false)
+            bm.setAllowsAntialiasing(false)
+            bm.interpolationQuality = .none
+            bm.scaleBy(x: 1 / s, y: 1 / s)
+            bm.translateBy(x: -x0 * s, y: -y0 * s)
+            body(PropPainter(ctx: bm, px: true, s: s))
+            guard let img = bm.makeImage() else { return }
+            ctx.saveGState()
+            ctx.interpolationQuality = .none
+            ctx.setShouldAntialias(false)
+            ctx.draw(img, in: CGRect(x: x0 * s, y: y0 * s, width: CGFloat(cols) * s, height: CGFloat(rows) * s))
+            ctx.restoreGState()
+        }
+    }
+
+    func fillStroke(_ path: CGPath, fill: CGColor?, stroke: CGColor? = Pal.outline, width: CGFloat? = nil) {
+        ctx.saveGState()
+        ctx.setLineJoin(.round)
+        if let stroke, (width ?? line) > 0 {
+            // 描边画在外面：先粗描一遍，再把填充盖上去，这样小东西不会被线吃掉
+            ctx.addPath(path)
+            ctx.setStrokeColor(stroke)
+            ctx.setLineWidth((width ?? line) * 2)
+            ctx.strokePath()
+        }
+        if let fill {
+            ctx.addPath(path)
+            ctx.setFillColor(fill)
+            ctx.fillPath()
+        }
+        ctx.restoreGState()
+    }
+
+    func stroke(_ path: CGPath, _ color: CGColor, width: CGFloat, cap: CGLineCap = .round) {
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setStrokeColor(color)
+        ctx.setLineWidth(width)
+        ctx.setLineCap(px ? .square : cap)
+        ctx.setLineJoin(.round)
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    func circle(_ c: CGPoint, _ r: CGFloat, fill: CGColor?, stroke: CGColor? = nil, width: CGFloat? = nil) {
+        let rr = px ? max(r, s * 0.5) : r
+        ellipse(CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2), fill: fill, stroke: stroke, width: width)
+    }
+
+    func ellipse(_ r: CGRect, fill: CGColor?, stroke: CGColor? = nil, width: CGFloat? = nil) {
+        if px, r.width <= s * 1.5, r.height <= s * 1.5 {
+            // 太小的圆在像素风里就是一格
+            dot(CGPoint(x: r.midX, y: r.midY), fill ?? stroke ?? Pal.outline)
+            return
+        }
+        fillStroke(CGPath(ellipseIn: r, transform: nil), fill: fill, stroke: stroke, width: width)
+    }
+
+    /// 一个最小的点（像素风正好一格）
+    func dot(_ c: CGPoint, _ color: CGColor) {
+        ctx.saveGState()
+        ctx.setFillColor(color)
+        if px {
+            ctx.fill(CGRect(x: (c.x / s).rounded(.down) * s, y: (c.y / s).rounded(.down) * s, width: s, height: s))
+        } else {
+            ctx.fillEllipse(in: CGRect(x: c.x - 0.7, y: c.y - 0.7, width: 1.4, height: 1.4))
+        }
+        ctx.restoreGState()
+    }
+}
+
+// MARK: - 调色板（少而纯）
+
+enum Pal {
+    static func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
+        CGColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+                blue: CGFloat(hex & 0xff) / 255, alpha: a)
+    }
+    static let outline = rgb(0x0c0e2b)
+    static let white = rgb(0xffffff)
+    static let bubbleFill = rgb(0xc8ecff, 0.42)
+    static let bubbleRim = rgb(0x7cc4f2, 0.9)
+    static let dirt = rgb(0x7a5534)
+    static let dirtDark = rgb(0x553a22)
+    static let stink = rgb(0x8fa86a)
+    static let fly = rgb(0x1b1b24)
+    static let wing = rgb(0xe8f4ff)
+    static let bandage = rgb(0xf4c792)
+    static let bandagePad = rgb(0xd99a5e)
+    static let bandageLine = rgb(0x9a6436)
+    static let fish = rgb(0xc3cdd8)
+    static let fishDark = rgb(0x7f8ea3)
+    static let rice = rgb(0xfdfdf8)
+    static let nori = rgb(0x1f3a2c)
+    static let berry = rgb(0xe8344c)
+    static let leaf = rgb(0x3fae4a)
+    static let seed = rgb(0xffe27a)
+    static let cookie = rgb(0xd9a25a)
+    static let choc = rgb(0x5a3523)
+    static let glass = rgb(0xe6f6ff, 0.55)
+    static let glassSolid = rgb(0xdff2ff)
+    static let water = rgb(0x5aaef0)
+    static let waterLine = rgb(0x2d6fb0)
+    static let foamLine = rgb(0x9db6d8)
+    static let foamShade = rgb(0xd6e6f7)
+    static let anger = rgb(0xe5383b)
+    static let cap = rgb(0x4b5fd6)
+    static let capStripe = rgb(0x7487ee)
+    static let cloud = rgb(0xf2f2f4)
+    static let cloudShade = rgb(0xdcdce4)
+    static let cloudLine = rgb(0xa7a7b8)
+    static let limb = rgb(0xfafafa)
+    static let star = rgb(0xffd23f)
+}

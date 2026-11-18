@@ -31,20 +31,43 @@ protocol PetRenderer {
     /// 坐标系：原点在脚底中心，y 轴向上
     func draw(in ctx: CGContext, pose: PetPose, metrics: PetMetrics)
     /// 这个物种会做的整段动作，以及每次做多久（秒）。一次性的动作上下限相同。
+    /// 主动动作可以不声明；被动状态（Stance 里的 dragged / air / carried / floating）不在这里，必须都能画。
     var gestures: [Gesture: ClosedRange<Double>] { get }
+    /// 这一帧的挂载点（道具、被背的同伴、鼻涕泡挂在这里）
+    func anchors(for pose: PetPose, metrics: PetMetrics) -> PetAnchors
+    /// 绘制风格，道具层按它决定像素风还是平滑风
+    var style: RenderStyle { get }
 }
 
 extension PetRenderer {
     var gestures: [Gesture: ClosedRange<Double>] { [:] }
+    var style: RenderStyle { .smooth }
+
+    /// 默认挂载点：只按尺寸估算。物种绘制器应该按实际画面给出更准的位置。
+    func anchors(for pose: PetPose, metrics m: PetMetrics) -> PetAnchors {
+        let dir: CGFloat = pose.facing >= 0 ? 1 : -1
+        let w = m.bodyWidth, h = m.height
+        return PetAnchors(
+            headTop: CGPoint(x: 0, y: h),
+            face: CGPoint(x: 0, y: m.eyeHeight),
+            mouth: CGPoint(x: dir * w * 0.12, y: m.eyeHeight - h * 0.14),
+            hand: CGPoint(x: dir * w * 0.55, y: h * 0.4),
+            back: CGPoint(x: 0, y: h),
+            body: CGRect(x: -w / 2, y: h * 0.25, width: w, height: h * 0.75)
+        )
+    }
 }
 
-/// 一个物种 = 外形 + 尺寸 + 性格
+/// 一个物种 = 外形 + 尺寸 + 性格 + 声线
 struct PetSpecies {
     let id: String
     let displayName: String
     let metrics: PetMetrics
     let personality: Personality
     let renderer: PetRenderer
+    let voice: Voice
+    /// 说话用的文字：二进制 / 摩斯码 / Base64
+    let script: Script
 }
 
 enum SpeciesRegistry {
@@ -65,7 +88,10 @@ enum SpeciesRegistry {
                       "gesture.meditate": 1.1, "gesture.lookAround": 1.2, "gesture.breakdance": 0.4,
                       "gesture.spark": 0.6, "gesture.confetti": 0.5, "gesture.turnAround": 0.6]
         ),
-        renderer: ClaudeRenderer()
+        renderer: ClaudeRenderer(),
+        // 圆润、软糯、偏低一点
+        voice: Voice(pitch: 440, brightness: 0.25, wobble: 0.45, tempo: 0.9),
+        script: .morse
     )
 
     static let codex = PetSpecies(
@@ -81,10 +107,15 @@ enum SpeciesRegistry {
             sleepiness: 0.75,
             weights: ["chaseCursor": 1.2,
                       // 爱抱着电脑干活、爱蹦，偶尔才抱头
-                      "gesture.laptop": 1.4, "gesture.happyHop": 1.3, "gesture.facepalm": 0.35]
+                      "gesture.laptop": 1.4, "gesture.cheer": 1.3, "gesture.facepalm": 0.35]
         ),
-        renderer: CodexRenderer()
+        renderer: CodexRenderer(),
+        // 明亮、8bit 味、语速快
+        voice: Voice(pitch: 620, brightness: 0.75, wobble: 0.2, tempo: 1.25),
+        script: .binary
     )
 
     static let all: [PetSpecies] = [claude, codex]
+
+    static func species(id: String) -> PetSpecies? { all.first { $0.id == id } }
 }
