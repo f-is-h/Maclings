@@ -1,0 +1,462 @@
+import Foundation
+
+/// 调试模式：BYTELINGS_MEMORY_TEST=<临时目录> 在这个目录里跑记忆系统的自检
+/// （存读一致、容错、离线补算、30 天成长模拟、日志合并和滚动），打印摘要后退出。
+/// 目录必须由环境变量给出；没给就是普通启动（返回 false），给了空值或指向正式数据目录就报错退出。
+/// 绝不碰正式数据目录：所有 MemoryStore 都用 <临时目录>/memtest 下的子目录。
+enum MemorySelfTest {
+    static func runIfRequested() -> Bool {
+        guard let dir = ProcessInfo.processInfo.environment["BYTELINGS_MEMORY_TEST"] else { return false }
+        guard !dir.trimmingCharacters(in: .whitespaces).isEmpty else {
+            print("错误：BYTELINGS_MEMORY_TEST 必须是一个临时目录路径，不能为空")
+            exit(2)
+        }
+        let base = URL(fileURLWithPath: dir, isDirectory: true).standardizedFileURL
+        let real = MemoryStore.defaultRoot().standardizedFileURL.path
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].standardizedFileURL.path
+        if base.path == real || base.path.hasPrefix(real + "/") || real.hasPrefix(base.path + "/") || base.path.hasPrefix(appSupport + "/Bytelings") || base.path == appSupport {
+            print("错误：BYTELINGS_MEMORY_TEST 不能指向正式数据目录：\(base.path)")
+            exit(2)
+        }
+        var t = Runner(base: base.appendingPathComponent("memtest", isDirectory: true))
+        t.run()
+        print(t.failures == 0 ? "\n全部通过（\(t.checks) 项检查）" : "\n有 \(t.failures) 项失败（共 \(t.checks) 项）")
+        exit(t.failures == 0 ? 0 : 1)
+    }
+
+    // MARK: -
+
+    /// 模拟时钟
+    final class SimClock {
+        var t = Date(timeIntervalSince1970: 1_800_000_000)
+        func advance(_ s: Double) { t = t.addingTimeInterval(s) }
+    }
+
+    /// 固定种子的随机数，保证每次跑出来的数字一样
+    struct Rng {
+        var s: UInt64
+        mutating func next() -> Double {
+            s &+= 0x9E37_79B9_7F4A_7C15
+            var z = s
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            z ^= z >> 31
+            return Double(z >> 11) / Double(1 << 53)
+        }
+        mutating func pick<T>(_ a: [T]) -> T { a[Int(next() * Double(a.count)) % a.count] }
+    }
+
+    struct Runner {
+        let base: URL
+        var checks = 0
+        var failures = 0
+        let fm = FileManager.default
+        let species = SpeciesRegistry.claude.personality
+
+        init(base: URL) { self.base = base }
+
+        mutating func check(_ ok: Bool, _ msg: String) {
+            checks += 1
+            if !ok { failures += 1 }
+            print("  \(ok ? "通过" : "失败")  \(msg)")
+        }
+
+        func f(_ v: Double, _ d: Int = 3) -> String { String(format: "%.\(d)f", v) }
+
+        mutating func run() {
+            try? fm.removeItem(at: base)
+            try? fm.createDirectory(at: base, withIntermediateDirectories: true)
+            print("自检目录：\(base.path)")
+            basics()
+            growthSimulation()
+            logRolling()
+            offline()
+            corruption()
+            futureSchema()
+        }
+
+        // MARK: 1. 基本事件、统计、里程碑
+
+        mutating func basics() {
+            print("\n[1] 基本事件、统计、里程碑")
+            let clock = SimClock()
+            let store = MemoryStore(root: base.appendingPathComponent("basic"))
+            store.clock = { clock.t }
+            let a = store.adopt(speciesID: "claude", name: "小克")
+            clock.advance(1)
+            let b = store.adopt(speciesID: "codex", name: "小码")
+            check(a.hasMilestone("adopted") && !a.takeNewMilestones().isEmpty, "领养触发里程碑，且能被取走")
+            check(a.takeNewMilestones().isEmpty, "里程碑队列取完就空")
+
+            a.care.fullness = 0.3
+            a.record(.fed(kind: 0))
+            check(abs(a.care.fullness - 0.65) < 1e-9, "喂食 +0.35（0.3 -> 0.65）")
+            a.care.fullness = 0.9
+            a.record(.fed(kind: 1))
+            check(a.care.fullness == 1, "喂食封顶 1")
+
+            a.record(.petted(seconds: 2)); clock.advance(2)
+            a.record(.petted(seconds: 2)); clock.advance(30)
+            a.record(.petted(seconds: 3))
+            check(a.stats.pettedCount == 2 && a.stats.pettedSeconds == 7, "摸：相隔 5 秒内算同一次（2 次、7 秒）")
+
+            a.record(.poked); a.record(.watered); a.record(.bathed)
+            a.record(.pickedUp); a.record(.thrown(speed: 1200)); a.record(.knockedDizzy)
+            a.record(.behavior("walk")); a.record(.gesture("laptop")); a.record(.slept(seconds: 30)); a.record(.walked(points: 42))
+            a.record(.jumped(height: 55)); a.record(.visitedApp("Xcode")); a.record(.floatedOnBubble); a.record(.bubblePopped); a.record(.sawCursorShake)
+            a.record(.chatted(with: b.id, act: "hi")); a.record(.quarreled(with: b.id)); a.record(.fought(with: b.id, won: true))
+            a.record(.reconciled(with: b.id)); a.record(.sleptTogether(with: b.id))
+            a.record(.carried(by: b.id)); a.record(.carriedOther(b.id)); a.record(.stoodOnHead(of: b.id)); a.record(.beenStoodOn(by: b.id))
+            a.record(.imitated(b.id)); a.record(.playedHideAndSeek(with: b.id, wasHider: true, found: true)); a.record(.collided(with: b.id))
+            a.record(.lateNight(seconds: 120))
+            let s = a.stats
+            check(s.pokedCount == 1 && s.wateredCount == 1 && s.bathedCount == 1 && s.fedCount == 2, "被照顾计数")
+            check(s.pickedUpCount == 1 && s.thrownCount == 1 && s.maxThrowSpeed == 1200 && s.dizzyCount == 1, "被欺负计数和最大甩飞速度")
+            check(s.behaviorCounts["walk"] == 1 && s.gestureCounts["laptop"] == 1 && s.walkedPoints == 42 && s.sleptSeconds == 30, "行为、动作、走路、睡觉")
+            check(s.jumpCount == 1 && s.maxJumpHeight == 55 && s.appsVisited["Xcode"] == 1, "跳、去过的 App")
+            check(s.bubbleFloats == 1 && s.bubblePops == 1 && s.cursorShakesSeen == 1, "泡泡、甩鼠标")
+            check(s.chats == 1 && s.quarrels == 1 && s.fights == 1 && s.fightsWon == 1 && s.reconciles == 1 && s.sleptTogether == 1, "同伴互动计数")
+            check(s.carriedCount == 1 && s.carriedOtherCount == 1 && s.stoodOnHeadCount == 1 && s.beenStoodOnCount == 1 && s.imitateCount == 1 && s.hideAndSeekGames == 1 && s.collisions == 1, "同伴互动计数（背、坐头、模仿、捉迷藏、碰撞）")
+            check(s.lateNightSeconds == 120, "深夜时长")
+            let keys = a.milestones.map(\.key)
+            let expect = ["adopted", "firstPetted", "firstPoked", "firstFed", "firstWatered", "firstBathed", "firstPickedUp", "firstThrown", "firstDizzy",
+                          "firstApp", "firstBubbleRide", "firstBubblePop", "firstCursorShake", "firstChat", "firstQuarrel", "firstFight", "firstWin", "firstReconcile",
+                          "firstSleepTogether", "firstStoodOnHead", "firstBeenStoodOn", "firstCarried", "firstCarriedOther", "firstImitated", "firstHideAndSeek", "firstLateNight"]
+            check(expect.allSatisfy(keys.contains), "里程碑全部触发（\(keys.count) 个）")
+            let before = a.milestones.count
+            a.record(.petted(seconds: 1)); a.record(.fed(kind: 0)); a.record(.thrown(speed: 10))
+            check(a.milestones.count == before, "里程碑只触发一次")
+            check(MilestoneBook.note(for: "firstPetted", name: "小克").contains("小克"), "里程碑文案带名字")
+
+            // 里程碑：摸 100 次
+            for _ in 0 ..< 100 { clock.advance(10); a.record(.petted(seconds: 1)) }
+            check(a.hasMilestone("petted100") && !a.hasMilestone("petted1000"), "被摸 100 次里程碑")
+
+            // 心情
+            clock.advance(1)
+            let c = store.adopt(speciesID: "claude", name: "小心情")
+            c.care = CareState(fullness: 1, hydration: 1, cleanliness: 1)
+            let happy = c.mood
+            c.care = CareState(fullness: 0.05, hydration: 0.05, cleanliness: 0.05)
+            let sad = c.mood
+            check(happy > 0.4 && sad < -0.4 && c.isHungry && c.isThirsty && c.isDirty && c.needsCare, "心情：饱足开心 \(f(happy, 2))，三项见底难过 \(f(sad, 2))")
+            c.care = CareState(fullness: 0.8, hydration: 0.8, cleanliness: 0.8)
+            let calm = c.mood
+            c.record(.thrown(speed: 800))
+            check(c.mood < calm - 0.2, "刚被甩过心情下降（\(f(calm, 2)) -> \(f(c.mood, 2))）")
+            clock.advance(1200)
+            check(c.mood > calm - 0.1, "过一阵子心情恢复")
+            clock.advance(5 * 86400)
+            check(c.mood < calm - 0.2, "5 天没人理，心情低落（\(f(c.mood, 2))）")
+
+            // 存盘、重读
+            let rel = (a.id, b.id)
+            store.updateRelationship(rel.0, rel.1) { $0.chats = 3; $0.grudge = 0.4; $0.wins[a.id.uuidString] = 1; $0.lastFight = clock.t }
+            for p in store.pets { p.tick(dt: 1, awake: true, ownerActive: true, lateNight: false) }
+            store.saveAndClose()
+            let store2 = MemoryStore(root: base.appendingPathComponent("basic"))
+            store2.clock = { clock.t }
+            store2.load()
+            check(store2.pets.count == 3 && store2.loadWarnings.isEmpty, "重新读入 3 只宠物，没有警告")
+            check(sameProfiles(store, store2), "存盘再读入，快照完全一致")
+            check(store2.relationship(rel.0, rel.1) == store.relationship(rel.0, rel.1) && store2.relationship(rel.0, rel.1).chats == 3, "关系被持久化")
+            check(store2.pets.map(\.id) == store.pets.map(\.id), "宠物顺序一致")
+
+            print("  文件：")
+            for p in ["store.json", "relationships.json", "pets/\(a.id.uuidString)/profile.json", "pets/\(a.id.uuidString)/events.jsonl"] {
+                let u = base.appendingPathComponent("basic").appendingPathComponent(p)
+                let sz = (try? fm.attributesOfItem(atPath: u.path)[.size] as? Int) ?? -1
+                print("    \(p)  \(sz) 字节")
+            }
+            let log = (try? String(contentsOf: base.appendingPathComponent("basic/pets/\(a.id.uuidString)/events.jsonl"), encoding: .utf8)) ?? ""
+            print("  事件日志前 3 行：")
+            for l in log.split(separator: "\n").prefix(3) { print("    \(l)") }
+            let lines = log.split(separator: "\n")
+            check(lines.allSatisfy { l in
+                guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any] else { return false }
+                return o["t"] is String && o["e"] != nil
+            }, "事件日志每行都是 {t, e}（\(lines.count) 行）")
+        }
+
+        func sameProfiles(_ x: MemoryStore, _ y: MemoryStore) -> Bool {
+            let enc = MemoryCodec.makeEncoder(pretty: false)
+            let stamp = Date(timeIntervalSince1970: 0)
+            guard x.pets.count == y.pets.count else { return false }
+            for (p, q) in zip(x.pets, y.pets) {
+                guard let d1 = try? enc.encode(p.makeProfile(savedAt: stamp)), let d2 = try? enc.encode(q.makeProfile(savedAt: stamp)), d1 == d2 else { return false }
+            }
+            return true
+        }
+
+        // MARK: 2. 30 天模拟
+
+        mutating func growthSimulation() {
+            print("\n[2] 30 天模拟：A 正常照顾，B 没人照顾（只被甩）")
+            let clock = SimClock()
+            let root = base.appendingPathComponent("sim")
+            let store = MemoryStore(root: root)
+            store.clock = { clock.t }
+            let a = store.adopt(speciesID: "claude", name: "A")
+            clock.advance(1)
+            let b = store.adopt(speciesID: "codex", name: "B")
+            a.randomBool = { true }
+            b.randomBool = { false }
+            var rng = Rng(s: 42)
+            let behaviors = ["walk", "sit", "watchCursor", "chaseCursor", "climb", "nap"]
+            let gestures = ["laptop", "laptop", "think", "idea", "cheer", "breakdance", "meditate", "lookAround"]
+            var moodSumA = 0.0, moodSumB = 0.0, moodN = 0.0
+            let start = clock.t
+
+            for day in 0 ..< 30 {
+                let dayStart = clock.t
+                for hour in 0 ..< 10 {
+                    // 每小时的事件
+                    a.record(.petted(seconds: 4))
+                    if hour % 3 == 0 { a.record(.fed(kind: 0)) }
+                    if hour % 2 == 0 { a.record(.watered) }
+                    if hour == 0 { a.record(.bathed) }
+                    for _ in 0 ..< 20 { a.record(.behavior(rng.pick(behaviors))); b.record(.behavior(rng.pick(behaviors))) }
+                    for _ in 0 ..< 4 { a.record(.gesture(rng.pick(gestures))) }
+                    if hour < 3 { a.record(.poked); a.record(.pickedUp); a.record(.thrown(speed: 900 + rng.next() * 600)); b.record(.pickedUp); b.record(.thrown(speed: 900 + rng.next() * 600)) }
+                    if hour == 5 && day % 2 == 0 { a.record(.knockedDizzy) }
+                    for _ in 0 ..< 2 { a.record(.visitedApp(rng.pick(["Xcode", "Safari", "Terminal"]))) }
+                    a.record(.jumped(height: 30)); a.record(.floatedOnBubble)
+                    for _ in 0 ..< 2 {
+                        a.record(.chatted(with: b.id, act: "hi")); b.record(.chatted(with: a.id, act: "hi"))
+                        store.updateRelationship(a.id, b.id) { $0.chats += 1; $0.affinity += 0.002 }
+                    }
+                    if hour == 4 {
+                        a.record(.quarreled(with: b.id)); b.record(.quarreled(with: a.id))
+                        store.updateRelationship(a.id, b.id) { $0.quarrels += 1; $0.grudge += 0.3; $0.affinity -= 0.05 }
+                        if day % 3 == 0 {
+                            a.record(.fought(with: b.id, won: day % 2 == 0)); b.record(.fought(with: a.id, won: day % 2 != 0))
+                            store.updateRelationship(a.id, b.id) { $0.fights += 1; $0.grudge += 0.2; $0.lastFight = clock.t }
+                        }
+                    }
+                    if hour == 6 {
+                        a.record(.reconciled(with: b.id)); b.record(.reconciled(with: a.id))
+                        store.updateRelationship(a.id, b.id) { $0.grudge -= 0.2; $0.affinity += 0.05; $0.lastReconcile = clock.t }
+                    }
+                    if hour == 7 { a.record(.sleptTogether(with: b.id)); b.record(.sleptTogether(with: a.id)) }
+
+                    for _ in 0 ..< 720 {
+                        a.tick(dt: 5, awake: true, ownerActive: true, lateNight: false)
+                        b.tick(dt: 5, awake: true, ownerActive: true, lateNight: false)
+                        a.record(.walked(points: 3))
+                        clock.advance(5)
+                        store.tick(dt: 5)
+                    }
+                    if hour % 3 == 2 { moodSumA += a.mood; moodSumB += b.mood; moodN += 1 }
+                }
+                if day % 2 == 0 {
+                    // 深夜陪主人 1 小时
+                    for _ in 0 ..< 720 {
+                        a.tick(dt: 5, awake: true, ownerActive: true, lateNight: true)
+                        b.tick(dt: 5, awake: true, ownerActive: true, lateNight: true)
+                        clock.advance(5)
+                    }
+                }
+                // 睡 1 小时
+                a.record(.slept(seconds: 3600))
+                for _ in 0 ..< 720 {
+                    a.tick(dt: 5, awake: false, ownerActive: false, lateNight: false)
+                    b.tick(dt: 5, awake: false, ownerActive: false, lateNight: false)
+                    clock.advance(5)
+                }
+                // 剩下的时间 App 没开：一次大跳（离线补算）
+                let rest = 86400 - clock.t.timeIntervalSince(dayStart)
+                a.tick(dt: rest, awake: false, ownerActive: false, lateNight: false)
+                b.tick(dt: rest, awake: false, ownerActive: false, lateNight: false)
+                clock.advance(rest)
+                if day % 7 == 0 { store.save() }
+            }
+            // 再陪一小时，让"满 30 天"的里程碑有机会触发
+            for _ in 0 ..< 720 {
+                a.tick(dt: 5, awake: true, ownerActive: true, lateNight: false)
+                b.tick(dt: 5, awake: true, ownerActive: true, lateNight: false)
+                clock.advance(5)
+            }
+            let days = clock.t.timeIntervalSince(start) / 86400
+
+            for (name, p) in [("A", a), ("B", b)] {
+                let t = p.traits
+                print("  \(name) 的特质偏移（\(f(days, 1)) 天后）：好奇 \(f(t.curiosity)) 爱玩 \(f(t.playfulness)) 社交 \(f(t.sociability)) 冒险 \(f(t.adventurousness)) 困 \(f(t.sleepiness))")
+                print("     黏人 \(f(t.affection)) 胆量 \(f(t.boldness)) (方向 \(t.boldnessDirection)) 夜猫子 \(f(t.nightOwl)) 脾气 \(f(t.temper))")
+                let top = t.preferences.sorted { $0.value > $1.value }.prefix(4).map { "\($0.key)=\(f($0.value, 2))" }.joined(separator: " ")
+                print("     偏好：\(top)")
+                let pers = p.personality(from: species)
+                print("     性格（对比物种默认）：好奇 \(f(species.curiosity, 2))->\(f(pers.curiosity, 2)) 爱玩 \(f(species.playfulness, 2))->\(f(pers.playfulness, 2)) 社交 \(f(species.sociability, 2))->\(f(pers.sociability, 2)) 冒险 \(f(species.adventurousness, 2))->\(f(pers.adventurousness, 2)) 困 \(f(species.sleepiness, 2))->\(f(pers.sleepiness, 2))")
+                print("     照顾 饱 \(f(p.care.fullness, 2)) 渴 \(f(p.care.hydration, 2)) 净 \(f(p.care.cleanliness, 2))  现在心情 \(f(p.mood, 2))  里程碑 \(p.milestones.count) 个")
+                let s = p.stats
+                print("     统计：陪伴 \(f(s.companionSeconds / 3600, 1)) 小时，主人在场醒着 \(f(s.awakeWithOwnerSeconds / 3600, 1)) 小时，最长会话 \(f(s.longestSessionSeconds / 3600, 1)) 小时，会话 \(s.sessions) 次，摸 \(s.pettedCount) 次，甩 \(s.thrownCount) 次，深夜 \(f(s.lateNightSeconds / 3600, 1)) 小时，睡 \(f(s.sleptSeconds / 3600, 1)) 小时")
+            }
+            print("     平均心情：A \(f(moodSumA / moodN, 2))  B \(f(moodSumB / moodN, 2))")
+            print("     里程碑（A）：" + a.milestones.map(\.key).joined(separator: " "))
+            let r = store.relationship(a.id, b.id)
+            print("     A-B 关系：好感 \(f(r.affinity, 2)) 积怨 \(f(r.grudge, 2)) 聊 \(r.chats) 吵 \(r.quarrels) 打 \(r.fights)")
+
+            // 范围检查
+            for (name, p) in [("A", a), ("B", b)] {
+                let t = p.traits
+                let vals = [t.curiosity, t.playfulness, t.sociability, t.adventurousness, t.sleepiness]
+                check(vals.allSatisfy { abs($0) <= 0.4 + 1e-9 }, "\(name) 五个偏移都在 ±0.4 内")
+                check(t.affection >= 0 && t.affection <= 0.85 && t.temper >= 0.05 && t.temper <= 0.85 && abs(t.boldness) <= 0.8 && t.nightOwl >= 0 && t.nightOwl <= 0.8, "\(name) 黏人、脾气、胆量、夜猫子在上下限内")
+                let pers = p.personality(from: species)
+                check([pers.curiosity, pers.playfulness, pers.sociability, pers.adventurousness, pers.sleepiness].allSatisfy { $0 >= 0.2 && $0 <= 2.2 }, "\(name) 合成后的性格在合理范围")
+                check(t.preferences.values.allSatisfy { $0 >= -0.5 && $0 <= 0.6 }, "\(name) 偏好权重在 -0.5…0.6")
+            }
+            check(a.traits.affection - 0.3 >= 0.05 && a.traits.affection - 0.3 <= 0.5, "A 被好好照顾 30 天：黏人 +\(f(a.traits.affection - 0.3)) （明显但有限）")
+            check(a.traits.sociability > 0.02 && a.traits.sociability < 0.4, "A 社交偏移 \(f(a.traits.sociability))")
+            check(a.traits.nightOwl > 0.03, "A 常陪主人熬夜：夜猫子 \(f(a.traits.nightOwl))")
+            check(a.traits.boldnessDirection == 1 && a.traits.boldness > 0.05, "A 被甩往胆大长（\(f(a.traits.boldness))）")
+            check(b.traits.boldnessDirection == -1 && b.traits.boldness < -0.05, "B 被甩往警惕长（\(f(b.traits.boldness))）")
+            check(b.traits.affection < 0.3, "B 长期没人照顾：黏人下降到 \(f(b.traits.affection))")
+            check(moodSumB / moodN < moodSumA / moodN - 0.3 && moodSumB / moodN < 0, "没人照顾的 B 心情更低")
+            check((a.personality(from: species).weights["gesture.laptop"] ?? 0) > 1.6, "A 爱用电脑的偏好被乘进权重（\(f(a.personality(from: species).weights["gesture.laptop"] ?? 0, 2))）")
+            check(a.hasMilestone("day7") && a.hasMilestone("day30") && !a.hasMilestone("day100"), "陪伴天数里程碑")
+            // 一天的变化不应该改变性格
+            check(a.traits.affection - 0.3 < 0.5 && abs(a.traits.boldness) < 0.5, "不会被推到极端")
+
+            store.saveAndClose()
+            // 日志合并
+            let logURL = root.appendingPathComponent("pets/\(a.id.uuidString)/events.jsonl")
+            let text = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
+            var walked = 0.0, petted = 0.0, lateNight = 0.0, slept = 0.0, nWalked = 0, nTotal = 0
+            for line in text.split(separator: "\n") {
+                nTotal += 1
+                guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let e = o["e"] as? [String: Any] else { continue }
+                if let w = e["walked"] as? [String: Any] { walked += w["points"] as? Double ?? 0; nWalked += 1 }
+                if let w = e["petted"] as? [String: Any] { petted += w["seconds"] as? Double ?? 0 }
+                if let w = e["lateNight"] as? [String: Any] { lateNight += w["seconds"] as? Double ?? 0 }
+                if let w = e["slept"] as? [String: Any] { slept += w["seconds"] as? Double ?? 0 }
+            }
+            let logSize = (try? fm.attributesOfItem(atPath: logURL.path)[.size] as? Int) ?? 0
+            print("  A 的日志：\(nTotal) 行，\(logSize / 1024) KB（走路事件 \(a.stats.walkedPoints / 3) 次合并成 \(nWalked) 行）")
+            check(walked == a.stats.walkedPoints && petted == a.stats.pettedSeconds && lateNight == a.stats.lateNightSeconds && slept == a.stats.sleptSeconds, "合并后日志里的走路、摸、深夜、睡觉总和和统计一致")
+            check(Double(nWalked) < a.stats.walkedPoints / 3 / 5, "走路事件合并写入（\(nWalked) 行 < 调用 \(Int(a.stats.walkedPoints / 3)) 次的 1/5）")
+
+            // 重新读入对比
+            let store2 = MemoryStore(root: root)
+            store2.clock = { clock.t }
+            store2.load()
+            check(sameProfiles(store, store2), "模拟后存盘、重新读入，快照一致")
+            check(store2.relationship(a.id, b.id) == store.relationship(a.id, b.id), "模拟后关系一致")
+        }
+
+        // MARK: 3. 日志滚动
+
+        mutating func logRolling() {
+            print("\n[3] 日志滚动")
+            let dir = base.appendingPathComponent("roll")
+            let log = EventLog(dir: dir)
+            log.maxBytes = 4000
+            var t = Date(timeIntervalSince1970: 1_800_000_000)
+            for i in 0 ..< 300 { log.append(.behavior("b\(i)"), at: t); t.addTimeInterval(1) }
+            log.close(now: t)
+            let files = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+            let olds = files.filter { $0.hasSuffix(".jsonl.old") }
+            check(!olds.isEmpty && files.contains("events.jsonl"), "超过上限后滚动：\(files.sorted().joined(separator: ", "))")
+            let size = (try? fm.attributesOfItem(atPath: dir.appendingPathComponent("events.jsonl").path)[.size] as? Int) ?? 0
+            check(size > 0 && size <= 4000 + 200, "当前日志文件重新从头写（\(size) 字节）")
+        }
+
+        // MARK: 4. 离线补算
+
+        mutating func offline() {
+            print("\n[4] 离线补算（照顾状态下降有下限，积怨消退）")
+            let root = base.appendingPathComponent("offline")
+            let c0 = SimClock()
+            let store = MemoryStore(root: root)
+            store.clock = { c0.t }
+            let x = store.adopt(speciesID: "claude", name: "X")
+            c0.advance(1)
+            let y = store.adopt(speciesID: "codex", name: "Y")
+            c0.advance(1)
+            let z = store.adopt(speciesID: "claude", name: "Z")
+            x.care = CareState(fullness: 0.9, hydration: 0.9, cleanliness: 0.9)
+            z.care = CareState(fullness: 0.2, hydration: 0.2, cleanliness: 0.2)
+            y.isActive = false
+            store.updateRelationship(x.id, y.id) { $0.grudge = 0.5 }
+            store.saveAndClose()
+
+            func reload(after seconds: Double) -> MemoryStore {
+                let s = MemoryStore(root: root)
+                s.clock = { c0.t.addingTimeInterval(seconds) }
+                s.load()
+                return s
+            }
+            let s1 = reload(after: 2 * 3600)
+            let x1 = s1.memory(id: x.id)!
+            check(abs(x1.care.fullness - (0.9 - 2.0 / 8 * 0.5)) < 1e-6 && abs(x1.care.hydration - (0.9 - 2.0 / 6 * 0.5)) < 1e-6, "离线 2 小时：饱 \(f(x1.care.fullness)) 渴 \(f(x1.care.hydration))")
+            check(abs(s1.relationship(x.id, y.id).grudge - (0.5 - 7200 / MemoryStore.grudgeFadeSeconds)) < 1e-6, "离线 2 小时积怨 0.5 -> \(f(s1.relationship(x.id, y.id).grudge, 4))")
+            let s2 = reload(after: 3 * 86400)
+            let x2 = s2.memory(id: x.id)!, z2 = s2.memory(id: z.id)!, y2 = s2.memory(id: y.id)!
+            check(abs(x2.care.fullness - 0.35) < 1e-9 && abs(x2.care.hydration - 0.35) < 1e-9 && abs(x2.care.cleanliness - 0.35) < 1e-9, "离线 3 天：都停在下限 0.35（\(f(x2.care.fullness)) \(f(x2.care.hydration)) \(f(x2.care.cleanliness))）")
+            check(z2.care.fullness == 0.2 && z2.care.hydration == 0.2 && z2.care.cleanliness == 0.2, "本来就低于下限的不再降")
+            check(y2.care == CareState(), "被送回家的宠物不算离线下降")
+            check(s2.relationship(x.id, y.id).grudge == 0, "离线 3 天积怨消退到 0")
+        }
+
+        // MARK: 5. 损坏容错
+
+        mutating func corruption() {
+            print("\n[5] 损坏文件容错")
+            let root = base.appendingPathComponent("corrupt")
+            let clock = SimClock()
+            let store = MemoryStore(root: root)
+            store.clock = { clock.t }
+            let p1 = store.adopt(speciesID: "claude", name: "有备份的")
+            clock.advance(1)
+            let p2 = store.adopt(speciesID: "codex", name: "没备份的")
+            clock.advance(1)
+            let p3 = store.adopt(speciesID: "claude", name: "好好的")
+            for p in [p1, p2, p3] { p.record(.petted(seconds: 3)); p.record(.fed(kind: 0)) }
+            store.updateRelationship(p1.id, p3.id) { $0.chats = 5 }
+            clock.advance(10)
+            store.save()   // 第二次写：此时生成 .bak
+            p1.record(.poked)
+            clock.advance(10)
+            store.saveAndClose()
+
+            let garbage = Data("{ 这不是 json".utf8)
+            func prof(_ p: PetMemory) -> URL { root.appendingPathComponent("pets/\(p.id.uuidString)/profile.json") }
+            check(fm.fileExists(atPath: prof(p1).path + ".bak"), "第二次存盘生成了备份")
+            try? garbage.write(to: prof(p1))
+            try? garbage.write(to: prof(p2))
+            try? fm.removeItem(atPath: prof(p2).path + ".bak")
+            try? garbage.write(to: root.appendingPathComponent("relationships.json"))
+            try? garbage.write(to: root.appendingPathComponent("store.json"))
+
+            let s = MemoryStore(root: root)
+            s.clock = { clock.t }
+            s.load()
+            for w in s.loadWarnings { print("    警告：\(w)") }
+            check(s.pets.count == 2 && s.memory(id: p1.id) != nil && s.memory(id: p3.id) != nil && s.memory(id: p2.id) == nil, "损坏后仍读回其余宠物（有备份的回退、好的不受影响、没备份的丢失）")
+            check(s.memory(id: p3.id)?.stats.pettedCount == 1, "好的宠物数据完整")
+            let all = (try? fm.subpathsOfDirectory(atPath: root.path)) ?? []
+            check(all.filter { $0.contains(".corrupt-") }.count == 4, "4 个坏文件都改名备份了（.corrupt-<时间>）")
+            check(s.relationship(p1.id, p3.id).chats == 0, "关系文件损坏：回到空关系，不崩溃")
+            s.save()
+            let s2 = MemoryStore(root: root)
+            s2.clock = { clock.t }
+            s2.load()
+            check(s2.pets.count == 2 && s2.loadWarnings.isEmpty, "修复后再存、再读都正常")
+            check(p2.log != nil && fm.fileExists(atPath: root.appendingPathComponent("pets/\(p2.id.uuidString)/events.jsonl").path), "没读回来的宠物，事件日志文件仍然留在磁盘上")
+        }
+
+        // MARK: 6. 更新版本的数据
+
+        mutating func futureSchema() {
+            print("\n[6] 更新版本的数据：只读，不覆盖")
+            let root = base.appendingPathComponent("future")
+            try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+            let content = "{\"createdAt\":\"2030-01-01T00:00:00.000Z\",\"savedAt\":\"2030-01-01T00:00:00.000Z\",\"schema\":99}"
+            try? content.write(to: root.appendingPathComponent("store.json"), atomically: true, encoding: .utf8)
+            let s = MemoryStore(root: root)
+            s.load()
+            s.save()
+            let after = (try? String(contentsOf: root.appendingPathComponent("store.json"), encoding: .utf8)) ?? ""
+            check(s.isReadOnly && after == content && !fm.fileExists(atPath: root.appendingPathComponent("relationships.json").path), "schema 99：标记只读，保存不会改动任何文件")
+        }
+    }
+}
