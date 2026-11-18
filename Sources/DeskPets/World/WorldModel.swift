@@ -1,0 +1,157 @@
+import AppKit
+import CoreGraphics
+
+/// 别的 App 的一个窗口（坐标已转成 Cocoa 全局坐标：原点在主屏左下角，y 向上）
+struct WindowInfo {
+    let id: CGWindowID
+    let pid: pid_t
+    let owner: String
+    let frame: CGRect
+}
+
+/// 可以站上去的平台：某个窗口顶边上没被别的窗口挡住的一段
+struct Platform {
+    let windowID: CGWindowID
+    let y: CGFloat
+    let minX: CGFloat
+    let maxX: CGFloat
+    /// 生成这段平台时窗口的 minX，窗口移动后用来换算偏移
+    let windowMinX: CGFloat
+}
+
+/// 宠物眼中的桌面：屏幕、窗口、平台、鼠标。
+/// 读取窗口位置不需要任何系统权限。
+final class WorldModel {
+    private(set) var windows: [WindowInfo] = []
+    private(set) var platforms: [Platform] = []
+    private(set) var screenFrames: [CGRect] = []
+    private(set) var visibleFrames: [CGRect] = []
+    private var primaryHeight: CGFloat = 0
+    private let ownPID = getpid()
+
+    private(set) var cursor: CGPoint = NSEvent.mouseLocation
+    private(set) var cursorVelocity: CGVector = .zero
+    /// 鼠标静止了多久
+    private(set) var cursorStillTime: Double = 0
+    var cursorSpeed: CGFloat { cursorVelocity.length }
+
+    private var liveFrameCache: [CGWindowID: CGRect] = [:]
+    private var missingCache: Set<CGWindowID> = []
+
+    // MARK: - 每帧
+
+    func beginFrame(dt: Double) {
+        liveFrameCache.removeAll(keepingCapacity: true)
+        missingCache.removeAll(keepingCapacity: true)
+
+        let p = NSEvent.mouseLocation
+        let raw = (p - cursor) * CGFloat(1 / dt)
+        cursorVelocity = lerp(cursorVelocity, raw, smoothing(18, CGFloat(dt)))
+        if p == cursor { cursorStillTime += dt } else { cursorStillTime = 0 }
+        cursor = p
+    }
+
+    // MARK: - 屏幕
+
+    private func refreshScreens() {
+        let screens = NSScreen.screens
+        screenFrames = screens.map(\.frame)
+        visibleFrames = screens.map(\.visibleFrame)
+        primaryHeight = screens.first?.frame.height ?? 0
+    }
+
+    /// 某点所在屏幕的可用区域（去掉菜单栏和 Dock）。不在任何屏幕内就找最近的。
+    func visibleFrame(near p: CGPoint) -> CGRect {
+        if let i = screenFrames.firstIndex(where: { $0.contains(p) }) { return visibleFrames[i] }
+        var best = visibleFrames.first ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for (i, f) in screenFrames.enumerated() {
+            let dx = max(f.minX - p.x, 0, p.x - f.maxX)
+            let dy = max(f.minY - p.y, 0, p.y - f.maxY)
+            let d = dx * dx + dy * dy
+            if d < bestDist { bestDist = d; best = visibleFrames[i] }
+        }
+        return best
+    }
+
+    private func toCocoa(_ r: CGRect) -> CGRect {
+        CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
+    }
+
+    // MARK: - 窗口
+
+    /// 重新读取所有窗口并计算平台（约每 0.1 秒一次）
+    func refresh() {
+        refreshScreens()
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                    kCGNullWindowID) as? [[String: Any]] else { return }
+        var result: [WindowInfo] = []
+        for d in list {
+            // 只要普通窗口层（排除菜单栏、Dock、浮动面板等）
+            guard (d[kCGWindowLayer as String] as? Int) == 0,
+                  let pid = d[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
+                  let id = (d[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                  let bd = d[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary),
+                  r.width >= 120, r.height >= 60 else { continue }
+            if let alpha = d[kCGWindowAlpha as String] as? Double, alpha < 0.1 { continue }
+            let owner = d[kCGWindowOwnerName as String] as? String ?? ""
+            result.append(WindowInfo(id: id, pid: pid, owner: owner, frame: toCocoa(r)))
+        }
+        windows = result  // 顺序：从前到后
+        rebuildPlatforms()
+    }
+
+    private func rebuildPlatforms() {
+        var out: [Platform] = []
+        for (i, w) in windows.enumerated() {
+            let y = w.frame.maxY
+            let vf = visibleFrame(near: CGPoint(x: w.frame.midX, y: y - 1))
+            // 贴着菜单栏的窗口（最大化）顶上站不下
+            guard y < vf.maxY - 40, y > vf.minY + 10 else { continue }
+            var segs: [(CGFloat, CGFloat)] = [(max(w.frame.minX, vf.minX), min(w.frame.maxX, vf.maxX))]
+            // 扣掉被前面窗口挡住的部分
+            for j in 0..<i {
+                let f = windows[j].frame
+                guard f.minY < y + 30, f.maxY > y - 2 else { continue }
+                segs = segs.flatMap { s -> [(CGFloat, CGFloat)] in
+                    if f.maxX <= s.0 || f.minX >= s.1 { return [s] }
+                    var parts: [(CGFloat, CGFloat)] = []
+                    if f.minX > s.0 { parts.append((s.0, f.minX)) }
+                    if f.maxX < s.1 { parts.append((f.maxX, s.1)) }
+                    return parts
+                }
+            }
+            for s in segs where s.1 - s.0 > 40 {
+                out.append(Platform(windowID: w.id, y: y, minX: s.0, maxX: s.1, windowMinX: w.frame.minX))
+            }
+        }
+        platforms = out
+    }
+
+    /// 某个窗口当前的实时位置（每帧最多查一次）。窗口没了或最小化返回 nil。
+    func liveFrame(of id: CGWindowID) -> CGRect? {
+        if let f = liveFrameCache[id] { return f }
+        if missingCache.contains(id) { return nil }
+        guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]],
+              let d = list.first,
+              (d[kCGWindowIsOnscreen as String] as? Bool) == true,
+              let bd = d[kCGWindowBounds as String] as? NSDictionary,
+              let r = CGRect(dictionaryRepresentation: bd as CFDictionary) else {
+            missingCache.insert(id)
+            return nil
+        }
+        let f = toCocoa(r)
+        liveFrameCache[id] = f
+        return f
+    }
+
+    /// 从 fromY 落到 toY 的过程中，会踩到哪个平台（取最高的）
+    func landingPlatform(x: CGFloat, fromY: CGFloat, toY: CGFloat) -> Platform? {
+        var best: Platform?
+        for p in platforms where x >= p.minX && x <= p.maxX && fromY >= p.y - 0.5 && toY <= p.y {
+            if best == nil || p.y > best!.y { best = p }
+        }
+        return best
+    }
+}

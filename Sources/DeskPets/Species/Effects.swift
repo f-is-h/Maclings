@@ -1,0 +1,104 @@
+import AppKit
+
+enum ParticleKind {
+    case heart, zzz, dust, sweat
+}
+
+/// 特效粒子，坐标相对脚底（不跟随身体翻转）
+struct Particle {
+    var kind: ParticleKind
+    var pos: CGPoint
+    var vel: CGVector
+    var age: Double = 0
+    var life: Double
+    var size: CGFloat
+}
+
+/// 所有物种共用的特效（爱心、Zzz、尘土、汗滴、头晕星星、影子）
+enum EffectsRenderer {
+    private static let heartColor = CGColor(srgbRed: 1.0, green: 0.42, blue: 0.55, alpha: 1)
+    private static let dustColor = CGColor(srgbRed: 0.85, green: 0.84, blue: 0.80, alpha: 1)
+    private static let sweatColor = CGColor(srgbRed: 0.45, green: 0.72, blue: 1.0, alpha: 1)
+    private static let starColor = CGColor(srgbRed: 1.0, green: 0.84, blue: 0.25, alpha: 1)
+    private static let zzzColor = NSColor(srgbRed: 0.48, green: 0.58, blue: 0.88, alpha: 1)
+
+    static func drawShadow(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
+        guard pose.grounded else { return }
+        ctx.setFillColor(CGColor(gray: 0, alpha: 0.13))
+        let w = m.bodyWidth * 0.95 * pose.scaleX
+        ctx.fillEllipse(in: CGRect(x: -w / 2, y: -2.5, width: w, height: 5))
+    }
+
+    static func draw(in ctx: CGContext, particles: [Particle], pose: PetPose, metrics m: PetMetrics) {
+        for p in particles {
+            let t = CGFloat(p.age / p.life)
+            ctx.saveGState()
+            switch p.kind {
+            case .dust:
+                ctx.setAlpha((1 - t) * 0.6)
+                ctx.setFillColor(dustColor)
+                let r = p.size * (0.6 + t)
+                ctx.fillEllipse(in: CGRect(x: p.pos.x - r, y: p.pos.y - r, width: r * 2, height: r * 2))
+            case .heart:
+                ctx.setAlpha(t < 0.7 ? 1 : (1 - t) / 0.3)
+                let pop = min(1, t * 6)
+                ctx.setFillColor(heartColor)
+                fillHeart(ctx, center: p.pos, size: p.size * (0.5 + 0.5 * pop))
+            case .zzz:
+                ctx.setAlpha(t < 0.2 ? t / 0.2 : (1 - t) / 0.8)
+                let font = NSFont.systemFont(ofSize: p.size * (0.7 + 0.5 * t), weight: .heavy)
+                ("z" as NSString).draw(at: p.pos, withAttributes: [.font: font, .foregroundColor: zzzColor])
+            case .sweat:
+                ctx.setAlpha(1 - t)
+                ctx.setFillColor(sweatColor)
+                fillDrop(ctx, center: p.pos, size: p.size)
+            }
+            ctx.restoreGState()
+        }
+
+        // 头晕：头顶绕圈的星星
+        if pose.dizzy > 0.01 {
+            ctx.saveGState()
+            ctx.setAlpha(min(1, pose.dizzy))
+            ctx.setFillColor(starColor)
+            for i in 0..<3 {
+                let a = pose.time * 5 + Double(i) * 2.094
+                let c = CGPoint(x: CGFloat(cos(a)) * m.bodyWidth * 0.42,
+                                y: m.height + 8 + CGFloat(sin(a)) * 4)
+                fillStar(ctx, center: c, radius: 4.5)
+            }
+            ctx.restoreGState()
+        }
+    }
+
+    private static func fillHeart(_ ctx: CGContext, center c: CGPoint, size s: CGFloat) {
+        let r = s * 0.55
+        ctx.fillEllipse(in: CGRect(x: c.x - s * 0.5 - r, y: c.y + s * 0.15 - r, width: r * 2, height: r * 2))
+        ctx.fillEllipse(in: CGRect(x: c.x + s * 0.5 - r, y: c.y + s * 0.15 - r, width: r * 2, height: r * 2))
+        ctx.move(to: CGPoint(x: c.x - s * 1.03, y: c.y + s * 0.02))
+        ctx.addLine(to: CGPoint(x: c.x + s * 1.03, y: c.y + s * 0.02))
+        ctx.addLine(to: CGPoint(x: c.x, y: c.y - s * 1.05))
+        ctx.closePath()
+        ctx.fillPath()
+    }
+
+    private static func fillDrop(_ ctx: CGContext, center c: CGPoint, size s: CGFloat) {
+        ctx.fillEllipse(in: CGRect(x: c.x - s, y: c.y - s, width: s * 2, height: s * 2))
+        ctx.move(to: CGPoint(x: c.x - s * 0.9, y: c.y + s * 0.4))
+        ctx.addLine(to: CGPoint(x: c.x, y: c.y + s * 2.0))
+        ctx.addLine(to: CGPoint(x: c.x + s * 0.9, y: c.y + s * 0.4))
+        ctx.closePath()
+        ctx.fillPath()
+    }
+
+    private static func fillStar(_ ctx: CGContext, center c: CGPoint, radius r: CGFloat) {
+        for i in 0..<10 {
+            let a = CGFloat(i) * .pi / 5 + .pi / 2
+            let rr = i % 2 == 0 ? r : r * 0.45
+            let p = CGPoint(x: c.x + cos(a) * rr, y: c.y + sin(a) * rr)
+            if i == 0 { ctx.move(to: p) } else { ctx.addLine(to: p) }
+        }
+        ctx.closePath()
+        ctx.fillPath()
+    }
+}
