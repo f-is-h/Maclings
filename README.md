@@ -44,6 +44,11 @@ python3 scripts/extract-clawd.py
   Codex 会原版的 6 个（挥手、起跳、抱头、托腮思考、抱笔记本干活、开心）
 - 右键：摸摸头 / 去睡觉 / 送它回家
 
+## 开发
+
+架构、扩展步骤（加行为 / 动作 / 物种 / 反应）、关键参数、调试工具和踩坑记录见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+后续版本的方向和功能清单见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+
 ## 结构
 
 ```
