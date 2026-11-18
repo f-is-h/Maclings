@@ -4,35 +4,68 @@ import AppKit
 /// 用法：DESKPETS_SNAPSHOT=/path/out.png DeskPets
 enum Snapshot {
     static func renderIfRequested() -> Bool {
+        if let path = ProcessInfo.processInfo.environment["DESKPETS_CLIPS"] {
+            renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["DESKPETS_CLIPS_STEP"] ?? "") ?? 3)
+            return true
+        }
         guard let path = ProcessInfo.processInfo.environment["DESKPETS_SNAPSHOT"] else { return false }
+        if ProcessInfo.processInfo.environment["DESKPETS_SNAPSHOT_LOOK"] != nil {
+            // Codex 的 16 个转头方向，顺序和原版精灵图第 10、11 行一致（从正上方顺时针）
+            let looks = (0..<16).map { i -> (String, PetPose) in
+                var p = PetPose(); p.watching = true
+                p.look = CGVector(dx: sin(CGFloat(i) * .pi / 8), dy: cos(CGFloat(i) * .pi / 8))
+                return ("look\(i)", p)
+            }
+            render(looks, species: [SpeciesRegistry.codex], cols: 8, to: path)
+            return true
+        }
         let poses: [(String, PetPose)] = [
             ("normal", PetPose()),
             ("look", { var p = PetPose(); p.look = CGVector(dx: 0.9, dy: 0.4); return p }()),
-            ("walk", { var p = PetPose(); p.walkAmount = 1; p.walkPhase = 1.2; p.lift = 1.4; p.turn = 1; return p }()),
-            ("walkL", { var p = PetPose(); p.facing = -1; p.walkAmount = 1; p.walkPhase = 4; p.turn = 1; return p }()),
+            ("walk", { var p = PetPose(); p.moveSpeed = 50; p.moveTime = 0.4; p.walkAmount = 1; p.walkPhase = 1.2; p.lift = 1.4; p.turn = 1; return p }()),
+            ("walkL", { var p = PetPose(); p.facing = -1; p.moveSpeed = 50; p.moveTime = 0.6; p.walkAmount = 1; p.walkPhase = 4; p.turn = 1; return p }()),
             ("happy", { var p = PetPose(); p.expression = .happy; p.armRaise = 1; return p }()),
             ("sleep", { var p = PetPose(); p.expression = .sleeping; p.scaleY = 0.88; p.scaleX = 1.1; return p }()),
             ("squash", { var p = PetPose(); p.scaleY = 0.65; p.scaleX = 1.28; return p }()),
             ("dangle", { var p = PetPose(); p.dangle = 1; p.expression = .surprised; p.armRaise = 1; p.tilt = 0.25; return p }()),
             ("dizzy", { var p = PetPose(); p.expression = .dizzy; p.dizzy = 1; p.time = 0.3; return p }()),
             ("left", { var p = PetPose(); p.facing = -1; p.look = CGVector(dx: -0.8, dy: 0); p.expression = .focused; return p }()),
+            ("run", { var p = PetPose(); p.facing = -1; p.moveSpeed = 90; p.moveTime = 0.5; p.walkAmount = 1; return p }()),
+            ("air", { var p = PetPose(); p.grounded = false; p.velocity = CGVector(dx: 100, dy: 500); p.dangle = 1; return p }()),
+            ("drag", { var p = PetPose(); p.grounded = false; p.dragged = true; p.dangle = 1; p.armRaise = 1; return p }()),
+            ("land", { var p = PetPose(); p.sinceLanded = 0.03; p.scaleY = 0.7; p.scaleX = 1.2; return p }()),
+            ("laptop", { var p = PetPose(); p.gesture = .laptop; p.gestureTime = 3; p.gestureDuration = 10; return p }()),
+            ("hula", { var p = PetPose(); p.gesture = .hula; p.gestureTime = 1.5; p.gestureDuration = 6; p.armRaise = 1; return p }()),
+            ("watch", { var p = PetPose(); p.watching = true; p.look = CGVector(dx: 0.7, dy: 0.7); return p }()),
+            ("think", { var p = PetPose(); p.gesture = .think; p.gestureTime = 0.2; p.gestureDuration = 4; return p }()),
+            ("fail", { var p = PetPose(); p.gesture = .facepalm; p.gestureTime = 0.2; p.gestureDuration = 4; return p }()),
+            ("wave", { var p = PetPose(); p.gesture = .wave; p.gestureTime = 0.2; p.gestureDuration = 2; return p }()),
+            ("idea", { var p = PetPose(); p.gesture = .idea; p.gestureTime = 2; p.gestureDuration = 4; return p }()),
         ]
+        render(poses, species: SpeciesRegistry.all, cols: poses.count, to: path)
+        return true
+    }
+
+    /// 每个物种占若干行，每行 cols 个姿态
+    private static func render(_ poses: [(String, PetPose)], species: [PetSpecies], cols: Int, to path: String) {
         let cell: CGFloat = 130
-        let species = SpeciesRegistry.all
-        let size = CGSize(width: cell * CGFloat(poses.count), height: cell * CGFloat(species.count))
+        let rowsPer = (poses.count + cols - 1) / cols
+        let rows = rowsPer * species.count
+        let size = CGSize(width: cell * CGFloat(cols), height: cell * CGFloat(rows))
         let scale: CGFloat = 2
         guard let ctx = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
                                   bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return true }
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
         ctx.scaleBy(x: scale, y: scale)
         ctx.setFillColor(CGColor(gray: 0.93, alpha: 1))
         ctx.fill(CGRect(origin: .zero, size: size))
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-        for (row, s) in species.enumerated() {
-            for (col, (_, pose)) in poses.enumerated() {
+        for (si, s) in species.enumerated() {
+            for (i, (_, pose)) in poses.enumerated() {
+                let row = si * rowsPer + i / cols, col = i % cols
                 ctx.saveGState()
-                ctx.translateBy(x: CGFloat(col) * cell + cell / 2, y: CGFloat(species.count - 1 - row) * cell + 25)
+                ctx.translateBy(x: CGFloat(col) * cell + cell / 2, y: CGFloat(rows - 1 - row) * cell + 25)
                 EffectsRenderer.drawShadow(in: ctx, pose: pose, metrics: s.metrics)
                 ctx.saveGState()
                 s.renderer.draw(in: ctx, pose: pose, metrics: s.metrics)
@@ -42,9 +75,42 @@ enum Snapshot {
             }
         }
         if let img = ctx.makeImage() {
-            let rep = NSBitmapImageRep(cgImage: img)
-            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         }
-        return true
+    }
+
+    /// 把 Clawd 每套动画按 step 抽帧排成一行，帧号标在下面
+    private static func renderClawdClips(to path: String, step: Int) {
+        let names = ClawdSprites.names
+        let px: CGFloat = 2
+        let cellW: CGFloat = 44 * px, cellH: CGFloat = 40 * px + 12
+        let maxCols = names.map { (ClawdSprites.clip($0).count + step - 1) / step }.max() ?? 1
+        let labelW: CGFloat = 110
+        let size = CGSize(width: labelW + cellW * CGFloat(maxCols), height: cellH * CGFloat(names.count))
+        guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        ctx.setFillColor(CGColor(gray: 0.95, alpha: 1))
+        ctx.fill(CGRect(origin: .zero, size: size))
+        ctx.interpolationQuality = .none
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let font = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: 9)]
+        for (row, name) in names.enumerated() {
+            let clip = ClawdSprites.clip(name)
+            let y = size.height - CGFloat(row + 1) * cellH
+            (name as NSString).draw(at: CGPoint(x: 4, y: y + cellH / 2), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 11)])
+            for (col, f) in stride(from: 0, to: clip.count, by: step).enumerated() {
+                let x = labelW + CGFloat(col) * cellW
+                ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1))
+                ctx.stroke(CGRect(x: x, y: y, width: cellW, height: cellH))
+                if let img = clip.image(f) {
+                    ctx.draw(img, in: CGRect(x: x + 2, y: y + 12, width: CGFloat(clip.w) * px, height: CGFloat(clip.h) * px))
+                }
+                ("\(f)" as NSString).draw(at: CGPoint(x: x + 2, y: y + 1), withAttributes: font)
+            }
+        }
+        if let img = ctx.makeImage() {
+            try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
     }
 }

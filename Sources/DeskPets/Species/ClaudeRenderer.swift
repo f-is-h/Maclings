@@ -1,92 +1,191 @@
 import CoreGraphics
 import Foundation
 
-/// Claude（Clawd）：像素风，按网格一格一格画。
-/// 网格坐标：x 以脚底中心为 0（-12...12），y 以脚底为 0 向上（0...16）。
-/// 正面结构：身体 16×12、两只眼睛各 2×2、两侧手臂各 4×4、四条腿各 2×4。
+/// Claude（Clawd）：逐帧播放原版像素动画（数据见 Clawd/ClawdSprites.swift）。
+/// 选哪套动画、播哪一帧都由 pose 决定；播放参数（起始帧、循环区间、帧率）照搬原版游戏。
 struct ClaudeRenderer: PetRenderer {
-    /// 每个像素格的边长（点）
-    private static let pixel: CGFloat = 4
+    /// 每个精灵像素在屏幕上的边长（点）
+    static let pixel: CGFloat = 3
+    /// 身体 16×16 像素，眼睛在脚底往上第 13 行附近
     static let metrics = PetMetrics(bodyWidth: 16 * pixel, height: 16 * pixel, eyeHeight: 13 * pixel)
 
-    private static let bodyColor = CGColor(srgbRed: 0xd9 / 255.0, green: 0x77 / 255.0, blue: 0x57 / 255.0, alpha: 1)
-    private static let shadeColor = CGColor(srgbRed: 0xbe / 255.0, green: 0x68 / 255.0, blue: 0x4d / 255.0, alpha: 1)
-    private static let eyeColor = CGColor(srgbRed: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x13 / 255.0, alpha: 1)
+    /// 一段动画怎么播：从 start 开始，播到 end 停住；有 loop 时在区间里循环。
+    /// out 是循环动作收尾用的退出段（比如合上电脑）。
+    struct Spec {
+        var sprite: String
+        var start: Int
+        var end: Int? = nil
+        var loop: ClosedRange<Int>? = nil
+        var fps: Double
+        var out: (start: Int, end: Int, fps: Double)? = nil
 
-    func draw(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
-        let p = m.bodyWidth / 16
-        RenderKit.applyBodyTransform(ctx, pose, flip: false)
+        /// 一次性动作的自然长度（秒）
+        var length: Double { Double((end ?? start) - start + 1) / fps }
 
-        let dir: Int = pose.facing >= 0 ? 1 : -1
-        // 侧身程度量化成 0...3 格，像素风必须一格一格地变
-        let tq = Int((clamp(pose.turn, 0, 1) * 3).rounded())
-
-        /// 画一个像素矩形；x 按朝向镜像（以“面朝右”为准来写坐标）
-        func cell(_ x: Int, _ y: Int, _ w: Int = 1, _ h: Int = 1, _ color: CGColor, mirror: Bool = true) {
-            let fx = (mirror && dir < 0) ? -(x + w) : x
-            ctx.setFillColor(color)
-            ctx.fill(CGRect(x: CGFloat(fx) * p, y: CGFloat(y) * p, width: CGFloat(w) * p, height: CGFloat(h) * p))
+        func frame(at t: Double) -> Int {
+            let f = start + Int(t * fps)
+            if let l = loop, f > l.upperBound {
+                return l.lowerBound + (f - l.lowerBound) % l.count
+            }
+            return min(f, end ?? f)
         }
-
-        // 腿：两组交替抬起；悬空时变长并左右晃
-        let legXs = [-8, -4, 2, 6]
-        for (i, lx) in legXs.enumerated() {
-            let phase = pose.walkPhase + (i % 2 == 0 ? 0 : .pi)
-            let lift = Int((max(0, sin(phase)) * 2 * pose.walkAmount).rounded())
-            let swing = pose.dangle > 0.5 ? (Int((sin(pose.time * 10 + Double(i) * 1.7) * 1.4).rounded())) : 0
-            let len = pose.dangle > 0.5 ? 5 : 4
-            // 侧身时最靠后的那条腿在阴影里
-            let color = (tq >= 2 && i == 0) ? Self.shadeColor : Self.bodyColor
-            cell(lx + swing, 4 - len + lift, 2, len - lift, color)
-        }
-
-        // 手臂
-        let raise = Int((clamp(pose.armRaise, 0, 1.2) * 4).rounded())
-        let wiggle = Int((sin(pose.time * 16) * Double(pose.armWiggle) * 1.2).rounded())
-        if tq == 0 {
-            cell(-12, 8 + raise - wiggle, 4, 4, Self.bodyColor)
-            cell(8, 8 + raise + wiggle, 4, 4, Self.bodyColor)
-        } else {
-            // 四分之三侧面：后面的手臂缩到阴影里、位置更高；前面的手臂内侧有一格阴影
-            cell(-11, 10 + raise - wiggle, 3, 4, Self.shadeColor)
-            cell(8, 8 + raise + wiggle, 3, 4, Self.bodyColor)
-            cell(8, 8 + raise + wiggle, 1, 4, Self.shadeColor)
-        }
-
-        // 身体
-        cell(-8, 4, 16, 12, Self.bodyColor)
-        if tq > 0 { cell(-8, 4, tq, 12, Self.shadeColor) }
-
-        // 眼睛：侧身时整张脸往前挪，后面那只眼睛挪得多
-        let lookX = Int(clamp((pose.look.dx * 1.6).rounded(), -1, 1))
-        let lookY = Int(clamp((pose.look.dy * 1.6).rounded(), -1, 1))
-        let backShift = tq
-        let frontShift = tq >= 2 ? 1 : 0
-        // 视线在世界坐标里，画的时候要换回“面朝右”的坐标
-        let lx = lookX * dir
-        drawEye(cell, x: -6 + backShift + lx, y: 12 + lookY, pose)
-        drawEye(cell, x: 4 + frontShift + lx, y: 12 + lookY, pose)
     }
 
-    /// (x, y) 是 2×2 眼睛的左下角
-    private func drawEye(_ cell: (Int, Int, Int, Int, CGColor, Bool) -> Void, x: Int, y: Int, _ pose: PetPose) {
-        let c = Self.eyeColor
-        func dot(_ dx: Int, _ dy: Int, _ w: Int = 1, _ h: Int = 1) { cell(x + dx, y + dy, w, h, c, true) }
-        switch pose.expression {
-        case .normal:
-            if pose.eyeOpen < 0.35 { dot(0, 0, 2, 1) } else { dot(0, 0, 2, 2) }
-        case .focused:
-            dot(0, 1, 2, 1)
-        case .sleepy:
-            dot(0, 0, 2, 1)
-        case .surprised:
-            dot(0, -1, 2, 3)
-        case .happy:          // ^
-            dot(-1, 0); dot(0, 1, 2, 1); dot(2, 0)
-        case .sleeping:       // ∪
-            dot(-1, 1); dot(0, 0, 2, 1); dot(2, 1)
-        case .dizzy:          // ×
-            dot(-1, -1); dot(1, -1); dot(0, 0); dot(-1, 1); dot(1, 1)
+    /// 原版游戏里的动作表
+    static let specs: [Gesture: Spec] = [
+        .wave: Spec(sprite: "Waving", start: 3, end: 16, fps: 12),
+        .hula: Spec(sprite: "Hula", start: 6, loop: 0...53, fps: 12),
+        .dance: Spec(sprite: "DancingHappy", start: 4, loop: 6...38, fps: 12),
+        .breakdance: Spec(sprite: "BreakDancing", start: 2, loop: 4...148, fps: 14),
+        .desktop: Spec(sprite: "Desktop", start: 2, loop: 15...75, fps: 12, out: (76, 87, 16)),
+        .laptop: Spec(sprite: "Laptop", start: 2, loop: 17...33, fps: 12, out: (34, 42, 16)),
+        .lookAround: Spec(sprite: "LookingAround", start: 4, end: 30, fps: 12),
+        .sway: Spec(sprite: "Swaying", start: 4, end: 48, fps: 12),
+        .point: Spec(sprite: "Pointing", start: 3, end: 42, fps: 12),
+        .turnAround: Spec(sprite: "Turning", start: 2, end: 26, fps: 12),
+        .meditate: Spec(sprite: "Meditating", start: 2, end: 59, fps: 12),
+        .happyHop: Spec(sprite: "JumpingHappy", start: 3, end: 20, fps: 14),
+        .excited: Spec(sprite: "Excited", start: 2, end: 21, fps: 14),
+        .facepalm: Spec(sprite: "Facepalm", start: 2, end: 33, fps: 12),
+        .think: Spec(sprite: "Thinking", start: 2, end: 36, fps: 12),
+        .idea: Spec(sprite: "Lightbulb", start: 2, end: 48, fps: 12),
+        .disappointed: Spec(sprite: "Disappointed", start: 2, end: 42, fps: 12),
+        .spark: Spec(sprite: "Spark", start: 2, end: 68, fps: 13),
+        .confetti: Spec(sprite: "Confetti", start: 2, end: 33, fps: 12),
+    ]
+
+    var gestures: [Gesture: ClosedRange<Double>] {
+        var out: [Gesture: ClosedRange<Double>] = [:]
+        for (g, s) in Self.specs {
+            if s.loop != nil {
+                let tail = s.out.map { Double($0.end - $0.start + 1) / $0.fps } ?? 0
+                switch g {
+                case .desktop, .laptop: out[g] = (6 + tail)...(16 + tail)
+                case .breakdance: out[g] = 6...10
+                default: out[g] = 4...8
+                }
+            } else {
+                out[g] = s.length...s.length
+            }
         }
+        return out
+    }
+
+    func draw(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
+        let (clip, frame, flip, shift) = pick(pose)
+        guard let img = clip.image(frame) else { return }
+        let p = Self.pixel
+        ctx.interpolationQuality = .none
+        if flip { ctx.scaleBy(x: -1, y: 1) }
+        // 锚点（脚底中心）对齐原点；精灵坐标 y 向下，所以图片底边在 (ay - h) 处
+        let rect = CGRect(x: (shift.dx - clip.ax) * p, y: (clip.ay - CGFloat(clip.h) - shift.dy) * p,
+                          width: CGFloat(clip.w) * p, height: CGFloat(clip.h) * p)
+        ctx.draw(img, in: rect)
+    }
+
+    /// 根据姿态挑动画和帧。shift 是精灵像素单位的偏移（y 向下为正）。
+    private func pick(_ pose: PetPose) -> (ClawdSprites.Clip, Int, Bool, CGVector) {
+        let flip = pose.facing < 0
+        let jumping = ClawdSprites.clip("Jumping")
+
+        // 被拎着：举手、腿悬空
+        if pose.dragged { return (jumping, 11, flip, jumpShift(jumping, 11)) }
+
+        // 在空中：按竖直速度选帧（原版的规则），并把脚底对齐到第 0 帧的位置
+        if !pose.grounded {
+            let vy = -pose.velocity.dy  // 原版 y 向下
+            let f = vy < -300 ? 5 : vy < -80 ? 6 : vy < 80 ? 7 : vy < 300 ? 10 : 11
+            return (jumping, f, flip, jumpShift(jumping, f))
+        }
+
+        // 刚落地：压扁的两帧
+        if pose.sinceLanded < 0.12 { return (jumping, pose.sinceLanded < 0.06 ? 13 : 14, flip, .zero) }
+
+        if pose.expression == .dizzy {
+            let c = ClawdSprites.clip("Dizzy")
+            return (c, Spec(sprite: "", start: 3, loop: 8...30, fps: 14).frame(at: pose.time), flip, .zero)
+        }
+
+        if let g = pose.gesture, let s = Self.specs[g] {
+            let c = ClawdSprites.clip(s.sprite)
+            if let o = s.out {
+                let tail = Double(o.end - o.start + 1) / o.fps
+                let left = pose.gestureDuration - pose.gestureTime
+                if left < tail {
+                    return (c, min(o.end, o.start + Int((tail - left) * o.fps)), flip, .zero)
+                }
+            }
+            return (c, s.frame(at: pose.gestureTime), flip, .zero)
+        }
+
+        if pose.moveSpeed > 5 {
+            // 快了就跑，慢了就走；脚步频率跟着速度变
+            if pose.moveSpeed > 75 {
+                let s = Spec(sprite: "Running", start: 5, loop: 5...16, fps: 16 * Double(pose.moveSpeed) / 110)
+                return (ClawdSprites.clip("Running"), s.frame(at: pose.moveTime), flip, .zero)
+            }
+            let s = Spec(sprite: "Walking", start: 4, loop: 5...9, fps: 19 * Double(pose.moveSpeed) / 70)
+            return (ClawdSprites.clip("Walking"), s.frame(at: pose.moveTime), flip, .zero)
+        }
+
+        switch pose.expression {
+        case .sleeping:
+            // 坐下闭眼，慢慢呼吸
+            let s = Spec(sprite: "", start: 10, loop: 10...45, fps: 5)
+            return (ClawdSprites.clip("Meditating"), s.frame(at: pose.time), flip, .zero)
+        case .happy:
+            let s = Spec(sprite: "", start: 8, loop: 8...20, fps: 12)
+            return (ClawdSprites.clip("Excited"), s.frame(at: pose.time), flip, .zero)
+        case .surprised:
+            return (jumping, 7, flip, jumpShift(jumping, 7))
+        case .sleepy:
+            return (ClawdSprites.clip("Disappointed"), 24, flip, .zero)
+        default:
+            break
+        }
+
+        // 蓄力：蹲下
+        if pose.crouch < 0.9 { return (jumping, 4, flip, .zero) }
+
+        // 站着：只转眼珠看目标（原版鼠标指向的做法）
+        return eyesOnly(pose.look)
+    }
+
+    /// 空中的帧往上缩了，按原版把它的脚底挪回第 0 帧的高度、水平居中
+    private func jumpShift(_ c: ClawdSprites.Clip, _ f: Int) -> CGVector {
+        let a = c.boxes[0], b = c.boxes[f]
+        return CGVector(dx: CGFloat(a.x0 + a.x1 - b.x0 - b.x1) / 2, dy: CGFloat(a.y1 - b.y1))
+    }
+
+    /// LookingAroundEyesOnly 每帧眼睛的位置偏移，用来按视线方向挑帧
+    private static let eyeFrames: [(dx: CGFloat, dy: CGFloat, f: Int)] = {
+        let c = ClawdSprites.clip("LookingAroundEyesOnly")
+        // 最暗的颜色就是眼睛
+        func lum(_ v: UInt32) -> Double {
+            Double((v >> 16) & 0xff) * 0.3 + Double((v >> 8) & 0xff) * 0.6 + Double(v & 0xff) * 0.1
+        }
+        let eye = UInt8(c.palette.indices.min { lum(c.palette[$0]) < lum(c.palette[$1]) } ?? 0)
+        let centers: [(CGFloat, CGFloat)] = c.frames.map { f in
+            var sx = 0, sy = 0, n = 0
+            for (i, v) in f.enumerated() where v == eye { sx += i % c.w; sy += i / c.w; n += 1 }
+            return n > 0 ? (CGFloat(sx) / CGFloat(n), CGFloat(sy) / CGFloat(n)) : (0, 0)
+        }
+        var seen = Set<String>()
+        var out: [(CGFloat, CGFloat, Int)] = []
+        for (i, ctr) in centers.enumerated() {
+            let dx = (ctr.0 - centers[0].0).rounded(), dy = (ctr.1 - centers[0].1).rounded()
+            if seen.insert("\(dx),\(dy)").inserted { out.append((dx, dy, i)) }
+        }
+        return out
+    }()
+
+    private func eyesOnly(_ look: CGVector) -> (ClawdSprites.Clip, Int, Bool, CGVector) {
+        // 原版：水平 ±1，往下看的幅度加倍
+        let n = clamp(look.dx * 1.2, -1, 1)
+        let r = clamp(-look.dy * 1.2, -1, 1)
+        let tdy = r < 0 ? r : r * 2
+        let best = Self.eyeFrames.min { ($0.dx - n) * ($0.dx - n) + ($0.dy - tdy) * ($0.dy - tdy)
+            < ($1.dx - n) * ($1.dx - n) + ($1.dy - tdy) * ($1.dy - tdy) }
+        return (ClawdSprites.clip("LookingAroundEyesOnly"), best?.f ?? 0, false, .zero)
     }
 }

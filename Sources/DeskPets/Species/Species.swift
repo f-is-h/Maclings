@@ -30,6 +30,12 @@ struct Personality {
 protocol PetRenderer {
     /// 坐标系：原点在脚底中心，y 轴向上
     func draw(in ctx: CGContext, pose: PetPose, metrics: PetMetrics)
+    /// 这个物种会做的整段动作，以及每次做多久（秒）。一次性的动作上下限相同。
+    var gestures: [Gesture: ClosedRange<Double>] { get }
+}
+
+extension PetRenderer {
+    var gestures: [Gesture: ClosedRange<Double>] { [:] }
 }
 
 /// 一个物种 = 外形 + 尺寸 + 性格
@@ -53,7 +59,11 @@ enum SpeciesRegistry {
             sociability: 1.25,
             adventurousness: 0.8,
             sleepiness: 1.1,
-            weights: ["watchCursor": 1.2]
+            weights: ["watchCursor": 1.2,
+                      // 整段动作的偏好：爱敲电脑、爱想事情，不太爱跳霹雳舞
+                      "gesture.laptop": 1.6, "gesture.desktop": 1.3, "gesture.think": 1.4, "gesture.idea": 1.2,
+                      "gesture.meditate": 1.1, "gesture.lookAround": 1.2, "gesture.breakdance": 0.4,
+                      "gesture.spark": 0.6, "gesture.confetti": 0.5, "gesture.turnAround": 0.6]
         ),
         renderer: ClaudeRenderer()
     )
@@ -69,7 +79,9 @@ enum SpeciesRegistry {
             sociability: 0.9,
             adventurousness: 1.4,
             sleepiness: 0.75,
-            weights: ["chaseCursor": 1.2]
+            weights: ["chaseCursor": 1.2,
+                      // 爱抱着电脑干活、爱蹦，偶尔才抱头
+                      "gesture.laptop": 1.4, "gesture.happyHop": 1.3, "gesture.facepalm": 0.35]
         ),
         renderer: CodexRenderer()
     )

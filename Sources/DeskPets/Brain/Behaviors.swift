@@ -14,6 +14,12 @@ enum Behaviors {
         out.append(Candidate(key: "idle", score: 0.3) { IdleAction() })
         out.append(Candidate(key: "wander", score: 0.15 + n.boredom * 0.6) { WanderAction() })
 
+        // 整段动作：越无聊越想找点事做；做哪个由物种会什么和性格偏好决定
+        let known = pet.species.renderer.gestures
+        if !known.isEmpty, let g = pickGesture(pet, known, quiet: ctx.quiet) {
+            out.append(Candidate(key: "gesture", score: (0.18 + n.boredom * 0.45) * p.playfulness) { GestureAction(g) })
+        }
+
         let tired = 1 - n.energy
         if tired > 0.45 || ctx.quiet {
             out.append(Candidate(key: "sleep", score: tired * tired * 2.2 + (ctx.quiet ? 0.6 : 0)) { SleepAction() })
@@ -48,6 +54,25 @@ enum Behaviors {
             }
         }
         return out
+    }
+
+    /// 按性格权重随机挑一个动作。安静模式下只做安静的动作；困了更想冥想。
+    static func pickGesture(_ pet: Pet, _ known: [Gesture: ClosedRange<Double>], quiet: Bool) -> Gesture? {
+        let calm: Set<Gesture> = [.lookAround, .think, .meditate, .laptop, .desktop, .sway, .idea]
+        let options = known.keys.filter { !quiet || calm.contains($0) }
+        let weights = options.map { g -> Double in
+            var w = pet.personality.weight("gesture." + g.rawValue)
+            if g == .meditate { w *= 1 + (1 - pet.needs.energy) * 2 }
+            return w
+        }
+        let total = weights.reduce(0, +)
+        guard total > 0 else { return nil }
+        var r = Double.random(in: 0..<total)
+        for (g, w) in zip(options, weights) {
+            r -= w
+            if r < 0 { return g }
+        }
+        return options.last
     }
 
     /// 找一个够得着的、更高的窗口顶
@@ -106,6 +131,19 @@ final class IdleAction: PetAction {
         }
         return t < duration
     }
+}
+
+/// 做一段整段动作（挥手、草裙舞、敲电脑、灵光一闪……），做完就结束
+final class GestureAction: PetAction {
+    let key = "gesture"
+    let boredomRelief = 0.12
+    private let gesture: Gesture
+
+    init(_ g: Gesture) { gesture = g }
+
+    func start(_ pet: Pet, _ ctx: BrainContext) { pet.playGesture(gesture) }
+
+    func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool { !pet.gestureDone }
 }
 
 /// 在当前平台上随便走走
@@ -332,13 +370,17 @@ final class GreetAction: PetAction {
             }
             arrived = true
             pet.stopWalking()
-            pet.hop(vy: 320, vx: 0)
-            pet.react(.happy, 1.2)
+            // 会挥手的就挥手，不会的蹦一下
+            if !pet.playGesture(.wave) {
+                pet.hop(vy: 320, vx: 0)
+                pet.react(.happy, 1.2)
+            }
             pet.spawnHearts(2)
             other.respondToGreeting(from: pet)
             return true
         }
         celebrate += dt
+        if pet.gesture != nil { return !pet.gestureDone }
         pet.armWiggle = celebrate < 1.0 ? 1 : 0
         return celebrate < 1.3
     }

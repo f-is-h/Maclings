@@ -98,5 +98,13 @@ final class Brain {
         current = a
         currentScore = c.score
         a.start(pet, ctx)
+        if Brain.logging {
+            let g = pet.gesture.map { " \($0.rawValue) \(String(format: "%.1fs", pet.gestureDuration))" } ?? ""
+            print(String(format: "%8.1f", pet.age), pet.species.id, a.key + g)
+            fflush(stdout)
+        }
     }
+
+    /// DESKPETS_LOG=1 时把每次选中的行为打印出来，调试用
+    static let logging = ProcessInfo.processInfo.environment["DESKPETS_LOG"] != nil
 }

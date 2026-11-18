@@ -61,6 +61,11 @@ final class Pet {
     var armRaiseTarget: CGFloat = 0
     var armWiggle: CGFloat = 0
     var crouchTarget: CGFloat = 1
+    /// 正在做的整段动作（挥手、草裙舞……）
+    private(set) var gesture: Gesture?
+    private(set) var gestureTime = 0.0
+    private(set) var gestureDuration = 0.0
+    var gestureDone: Bool { gesture == nil || gestureTime >= gestureDuration }
     private var greetedAt: [UUID: Double] = [:]
     private weak var noticedPet: Pet?
     private var noticeTimer = 0.0
@@ -74,6 +79,8 @@ final class Pet {
     private var facing = Spring(1, stiffness: 220, damping: 20)
     private var arm = Spring(0, stiffness: 160, damping: 14)
     private var turn: CGFloat = 0
+    private var moveTime = 0.0
+    private var sinceLanded = 99.0
     private var lookVec = CGVector.zero
     private var idleGaze: CGPoint?
     private var idleGazeTimer = 0.0
@@ -410,6 +417,7 @@ final class Pet {
         windowVel = .zero
         timeOnSupport = 0
         airOwnedByAction = false
+        sinceLanded = 0
         // 落地压扁，冲击越大压得越扁
         squash.value = 1 - min(0.42, impact / 2600)
         squash.velocity = 0
@@ -462,8 +470,22 @@ final class Pet {
         squash.value = 1.25
     }
 
+    /// 做一段整段动作；这个物种不会就返回 false
+    @discardableResult
+    func playGesture(_ g: Gesture) -> Bool {
+        guard let range = species.renderer.gestures[g] else { return false }
+        stopWalking()
+        gesture = g
+        gestureTime = 0
+        gestureDuration = Double.random(in: range)
+        return true
+    }
+
+    func stopGesture() { gesture = nil }
+
     /// 行为结束时清理它留下的临时状态
     func resetActionState() {
+        gesture = nil
         stopWalking()
         lookOverride = nil
         expressionOverride = nil
@@ -518,7 +540,8 @@ final class Pet {
             // 松手：按拖动速度甩出去
             support = .air
             airOwnedByAction = false
-            vel = dragVelocity.clamped(to: 3000)
+            // 松手速度打六折、封顶 1600：飞得慢一点，能看清它在空中的样子
+            vel = (dragVelocity * 0.6).clamped(to: 1600)
             dragMoved = false
         } else if isSleeping {
             brain.cancel(self)
@@ -602,8 +625,12 @@ final class Pet {
         }
         tilt.step(dt)
 
+        if gesture != nil { gestureTime += dtD }
+        sinceLanded += dtD
+
         // 走路
         let moving = abs(walkVelocity) > 5 && isGrounded
+        moveTime = moving ? moveTime + dtD : 0
         walkAmount = lerp(walkAmount, moving ? 1 : 0, smoothing(10, dt))
         walkPhase += abs(walkVelocity) * dt * 0.16
         dangle = lerp(dangle, (support == .dragged || support == .air) ? 1 : 0, smoothing(12, dt))
@@ -635,6 +662,8 @@ final class Pet {
 
         // 视线
         let gaze = gazePoint(dtD, w)
+        let watching = !isSleeping && (lookOverride != nil || (noticeTimer > 0 && noticedPet != nil)
+            || w.cursor.distance(to: headPoint) < 280 && w.cursorStillTime < 4)
         var desired = CGVector.zero
         if let g = gaze {
             let d = g - headPoint
@@ -702,7 +731,17 @@ final class Pet {
             dangle: dangle,
             dizzy: dizzyAmount,
             grounded: isGrounded,
-            time: age
+            time: age,
+            gesture: gesture,
+            gestureTime: gestureTime,
+            gestureDuration: gestureDuration,
+            dragged: support == .dragged,
+            velocity: vel,
+            moveSpeed: moving ? abs(walkVelocity) : 0,
+            moveTime: moveTime,
+            sinceLanded: isGrounded ? sinceLanded : 99,
+            crouch: crouchTarget,
+            watching: watching
         )
     }
 
