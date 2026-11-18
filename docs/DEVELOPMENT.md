@@ -1,4 +1,4 @@
-# DeskPets 开发文档
+# Bytelings 开发文档
 
 给后续开发看的：架构怎么转、扩展时改哪里、参数什么意思、踩过哪些坑。
 项目简介和运行方式见 [README](../README.md)。
@@ -15,12 +15,14 @@
            │                                                    │
            └──────────────► Pet.update(dt, ctx) ◄───────────────┘
                                   │
-     ┌──────────┬─────────────┬───┴────────┬──────────────┬──────────────┐
-  updateNeeds updateReaction senseCursor  stepPhysics   brain.update   updatePose
-  精力/无聊    反应倒计时      摸头/吓到    重力/落地/骑窗  选行为/执行    → PetPose
-                                                                         │
-                                                         PetView.draw ◄──┘
-                                                 影子 → renderer.draw → 特效
+     ┌──────────┬─────────────┬───┴────────┬──────────────┬──────────────┬──────────────┬──────────────┐
+  updateNeeds updateReaction senseCursor  stepPhysics   brain.update   updateBubble   updateMemory   updatePose
+  精力/无聊    反应倒计时      摸头/吓到/   重力/落地/骑窗/ 选行为/执行/   鼻涕泡         长期记忆结算    → PetPose
+                              晃鼠标      站同伴头上      双宠会话                                       │
+                                                                                     PetView.drawPet ◄──┘
+                                                  影子 → 身后道具 → 身体 → 身前道具 → 特效 → 对话气泡
+
+  每帧最后：PetCollisions（宠物之间碰撞）→ MemoryStore.tick（关系结算）→ 每 30 秒存盘
 ```
 
 核心原则：**行为和外形完全分开**。
@@ -32,12 +34,16 @@
 
 | 目录 | 内容 |
 |---|---|
-| `App/` | 入口 `main.swift`、主循环和菜单栏 `AppDelegate`、权限 `Permissions`、调试快照 `Snapshot` |
-| `World/` | `WorldModel`：屏幕、窗口、平台、鼠标 |
-| `Pet/` | `Pet`：一只宠物的全部状态和每帧逻辑；`PetWindow`：透明小窗口、鼠标事件、右键菜单 |
-| `Brain/` | `Brain`：效用 AI 的打分和选择；`Behaviors`：所有候选行为和具体行为实现 |
-| `Species/` | `Pose`（接口）、`Species`（物种和性格）、各物种绘制器、`Effects`（通用特效）、`RenderKit` |
-| `Species/Clawd/` | Clawd 逐帧数据（生成文件）和解码器 |
+| `App/` | 入口 `main.swift`、主循环 `AppDelegate`、菜单栏 `AppDelegate+Menu`（照顾、窗口、表演）、权限、调试快照 `Snapshot*` |
+| `World/` | `WorldModel`：屏幕、窗口、平台、鼠标、晃鼠标检测 |
+| `Pet/` | `Pet`：一只宠物的状态和每帧逻辑；`Pet+Interaction`（站在同伴身上、记忆和音效小工具）、`Pet+Bubble`（鼻涕泡）、`PetCollisions`（宠物之间碰撞）、`PetWindow` |
+| `Brain/` | `Brain`：打分和选择；`Behaviors`：候选行为；`PairSession` + `Social`：双宠会话（对话、打架、生闷气、背人、叠罗汉、模仿）；`Activities`：一起睡、吃喝洗澡、抢食、晃鼠标反应、抱怨；`ChatLog`、`Diary` |
+| `Social/` | 宠物语言：`Language`（编码、三种文字、翻译）、`Phrasebook`（翻译词库）、`Dialogue`（对话决策） |
+| `Memory/` | 长期记忆：`MemoryStore`（存盘、关系）、`PetMemory`（统计、成长、照顾、里程碑、日记）、`EventLog`、`Persistence`、`MilestoneBook` |
+| `Audio/` | 合成音效：`SoundEngine`（接口和缓存）、`Synth`、`CueLibrary`（每个音效的乐谱）、`Speech`（字节念成宠物语）、`AudioOutput` |
+| `UI/` | 翻译器、成长档案、日记窗口 |
+| `Species/` | `Pose`（接口）、`Species`（物种、性格、声线）、各物种绘制器、`Props`（道具层）、`Props/SpeechBubble`、`Effects`、`RenderKit` |
+| `Species/Clawd/` | Clawd 逐帧数据（生成文件）、解码和挂载点 `ClawdClip`、部件画法 `ClawdParts` / `ClawdPoses` |
 | `Core/` | 数学小工具：向量运算、`lerp`、`smoothing`、`Spring` |
 | `scripts/` | 打包 `build.sh`、提取 Clawd 数据 `extract-clawd.py`、探针 `probe.swift` |
 
@@ -54,7 +60,7 @@
 | Codex 参考画布（`P(x, y)`） | 192×208 格子左上角，脚底在 (96, 199) | **向下** | 参考像素 |
 
 - `WorldModel.toCocoa` 负责 CG → Cocoa 的换算。
-- `Pet.pos` 是**脚底中心**的位置。宠物窗口里脚底固定在 `anchor = (宽/2, 24)`，`syncWindow` 用它算窗口位置。
+- `Pet.pos` 是**脚底中心**的位置。宠物窗口（画布 `max(300, 身宽×4)` × `身高+180`）里脚底固定在 `anchor = (宽/2, 30)`，`syncWindow` 用它算窗口位置。
 - 探针打印的 `feetY` 是 CG 坐标（y 向下），数值越大越靠屏幕底部。
 
 ---
@@ -69,11 +75,14 @@
    - 鼠标在身上慢慢移动（15~900 点/秒）累计 0.45 秒，算摸头。
    - 睡着时在 160 点内猛晃（>2000 点/秒）会吵醒它，带起床气。
    - 醒着时鼠标在 70 点内飞速冲过（>2600 点/秒）会吓它一跳。
-4. **`stepPhysics`**：按 `support`（脚下踩着什么）分四种情况。
+4. **`stepPhysics`**：按 `support`（脚下踩着什么）分六种情况。
    - `.air`：重力、撞墙反弹、撞菜单栏、单向平台落地检测（只在下落时检查）。
    - `.floor`：贴地走路。走到另一块更低的屏幕时会掉下去。
    - `.window(id)`：跟着窗口移动。窗口消失就掉下去；被猛地往下拉会腾空；被猛甩会被甩飞。
    - `.dragged`：跟着鼠标走，同时记录拖动速度，松手时用来甩出去。
+   - `.mount`：站在 / 坐在另一只宠物身上（`mount` 指向它，`mountSitting` 区分站头顶和被背着），每帧放到对方的挂载点上。对方被拎走、飘走、消失时掉下来。
+   - `.floating`：被鼻涕泡带着往上飘，到屏幕顶后左右晃，泡泡破了就掉下来，落地懵一下。
+   - 往下掉时会先检查同伴头顶（单向平台），所以把一只拖到另一只头上松手就会站上去。
 5. **`brain.update`**：执行当前行为，或者挑一个新行为（见第 4 节）。
 6. **`updateParticles`**：粒子特效。
 7. **`updatePose`**：用弹簧和插值算出这一帧的 `PetPose`（见第 6 节）。
@@ -108,11 +117,42 @@
 | `jumpUp` | (0.15 + 无聊×0.45) × 冒险 | 找一个 25~300 点高、够宽的窗口顶跳上去 |
 | `hopDown` | (0.08 + 待久了×0.35) × 冒险 | 走到窗口边，探头看一下再跳下去 |
 | `greet` | 0.7 × 社交 | 另一只在 500 点内、同一高度；每对 40 秒最多一次 |
+| `chat` | (0.08 + 无聊×0.3) × 社交 × (1 + 好感/2) | 两只都闲着、在同一高度 450 点内；开一个对话会话 |
+| `invite` | (0.06 + 无聊×0.35) × 爱玩 | 邀请一起玩（背人 / 叠罗汉 / 模仿），答应了就开对应会话 |
+| `provoke` | 积怨 × 脾气 × 0.8 | 积怨 > 0.35 时，去挑衅对方 |
+| `sleepTogether` | 困 × 1.6 × (0.5 + 好感) | 同伴在附近睡着、自己也困、好感 > 0 |
+| `complain` | 0.12～0.25 | 饿、渴、脏的时候冲主人（鼠标）抱怨 |
+| `stealFood` | (0.25 + 饿) × 爱玩 × 0.8 | 同伴手里有吃的 |
+| `chaseCursor` 加成 | ×1.8 | 另一只也在追鼠标时（抢鼠标） |
+
+不在打分里、由事件直接触发的：`cursorShake`（主人晃鼠标）、`care`（菜单里喂食 / 喂水 / 洗澡）。
 
 ### 反应（`ReactionKind`）
 
 反应优先级高于行为：`dizzy` / `surprised` / `petted` / `grumpy` 会取消当前行为，`happy` 不会。
 反应期间表情由反应决定（见 `updatePose` 里的表情优先级）。
+**注意**：在双宠会话里要表现头晕之类的反应时，直接设 `pet.reaction`，不要调 `react()`，否则会把会话打断。
+
+### 双宠会话（`PairSession`）
+
+两只一起做的事都是一个会话对象（`Brain/PairSession.swift`、`Brain/Social.swift`）：
+
+- 两只各执行一个 `SessionAction`，指向同一个会话。只有发起方 `a` 每帧调用一次 `session.step`，`b` 只看会话结束了没有。
+- 任何一方被拎走、被撞飞、被送回家，`session.partnerLeft` / `bothPresent` 会让会话结束，两边各自收场，不会有一方傻等。每个会话都有超时。
+- 开会话：`XxxSession(a, b).begin(key:ctx)`；在打分里用 `StartSessionAction` 包一层。
+- `BYTELINGS_LOG=1` 时会打印每个会话结束的时长和原因（`⏹ ChatSession 结束（12.0s）……`）。
+
+| 会话 | 流程 |
+|---|---|
+| `ChatSession` 对话 | 走近 → 轮流说话。每句：`Dialogue` 选意思 → `Language.encode` 成字节 → 按说话者的 `Script` 写成文字 → 冒气泡、`SoundEngine.speak` 念出来、记进翻译器 → 听者**只拿到文字**，`Language.read` + `decode` 解回意思 → `Dialogue.impact` 改关系和心情 → `Dialogue.reply` 决定回什么、有什么后果。带后果的最后一句说完才执行后果 |
+| 后果 `Consequence` | `.quarrel` 进入吵架（头上冒 💢）；`.fight` → `FightSession`；`.sulk` → `SulkSession`；`.reconcile` 和好（冒爱心、积怨减少）；`.accept(topic)` → 背人 / 叠罗汉 / 模仿；`.decline` 失望 |
+| `FightSession` 打架 | 走近 → 两只钻进烟尘团（身体隐藏，由平滑画风的那只画烟尘）→ 一阵乒乒乓乓 → 按胆量、脾气和运气分输赢，输的贴创可贴、头晕被弹开 → 自动进入生闷气 |
+| `SulkSession` 生闷气 | 背对背，各自时不时偷看；两只同时偷看就被抓到，赶紧转回去 → 结束后脾气软的那只先开口（`.afterFight`），可能和好也可能继续僵 |
+| `PiggybackSession` 背人 | 骑的那只走到旁边跳上背 → 下面那只驮着走几段 → 跳下来，冒爱心 |
+| `StackSession` 叠罗汉 | 跳上同伴头顶 → 站高了看能不能跳到更高的窗口，能就跳，不能就挥挥手跳下来 |
+| `ImitateSession` 模仿 | 一只做动作，另一只学；不会的动作就乱学一个，被笑 |
+
+所有宠物说过的话在 `ChatLog.shared`，菜单里的"翻译器"读它。
 
 ---
 
@@ -143,15 +183,19 @@
 
 整段动作是有名字的一段动画（挥手、草裙舞……）。行为层只说"做哪个"，每个物种自己决定怎么画、会不会做。
 
-1. 在 `Pose.swift` 的 `enum Gesture` 里加一个 case。
+整段动作 `Gesture` 有两类：
+- `.intent(Intent)`：通用意图，行为层按含义调用（挥手、出拳、吃东西、生闷气……）。在 `Pose.swift` 的 `enum Intent` 里加 case；闲着时能随便做的，在 `idleFlourish` 里返回 true。
+- `.special("名字")`：某个物种独有的特写（草裙舞、敲电脑……），不需要改 `Pose.swift`。
+
+1. 决定是意图还是特写。
 2. 在会做这个动作的物种的绘制器里：
    - 在 `gestures` 里返回它的时长范围。一次性动作上下限相同；循环动作给一个随机范围。
    - 在 `draw` 里根据 `pose.gesture` 和 `pose.gestureTime` 画出来。
 3. 不用改行为层：`pickGesture` 会自动把它算进候选。想调整出现频率，在性格里加 `"gesture.<名字>": 倍数`。
-4. 想在特定场景触发（比如打招呼挥手），在对应行为里调用 `pet.playGesture(.xxx)`。返回 `false` 表示这个物种不会，要准备退路。
+4. 想在特定场景触发（比如打招呼挥手），在对应行为里调用 `pet.playGesture(.intent(.xxx))`。返回 `false` 表示这个物种不会，要准备退路。
 
 **Clawd 加动作**：在 `ClaudeRenderer.specs` 里加一行 `Spec`，填精灵名、起始帧、结束帧或循环区间、帧率。
-用 `DESKPETS_CLIPS` 生成动画总览图来查帧号。
+用 `BYTELINGS_CLIPS` 生成动画总览图来查帧号。
 
 **Codex 加动作**：在 `CodexRenderer` 里加一个 `Row`（每帧时长 + 每帧的 `Rig` 骨架参数），然后在 `pick` 里接上。
 
@@ -160,9 +204,12 @@
 1. 写一个绘制器实现 `PetRenderer`：
    - `draw(in:pose:metrics:)`：坐标原点在脚底中心、y 向上。
    - `gestures`：会的整段动作。不实现就是什么都不会，行为层不会让它做。
+   - `anchors(for:metrics:)`：这一帧的挂载点（头顶、脸、嘴、手、背、身体框），必须和实际画出来的位置对应。道具、被背的同伴、鼻涕泡都放在这里。
+   - `style`：`.pixel(格子大小)` 或 `.smooth`，道具层按它画。
+   - 被动站姿（`Stance` 的 dragged / air / carried / floating）必须都能画，还有 carrying、sit。
    - 一个 `static let metrics`：身体宽度（也决定碰撞和走路边界）、总高度、眼睛高度（用来算视线方向）。
-2. 在 `SpeciesRegistry` 里加一个 `PetSpecies`，写好性格数值，并把它放进 `all`。
-3. 快照模式会自动给它画一行，用来检查各种姿态。
+2. 在 `SpeciesRegistry` 里加一个 `PetSpecies`，写好性格数值、声线 `Voice`、书写方式 `Script`，并把它放进 `all`。
+3. 快照模式会自动给它画一行，用来检查各种姿态；`BYTELINGS_SNAPSHOT_SET=v2` 检查新姿态、意图、道具和气泡，`=scenes` 检查和别的物种叠在一起。
 
 **画的时候要照顾到的姿态字段**：`facing`（朝向，正负号）、`expression`（7 种表情）、`dragged`、`grounded` 和 `velocity`（空中）、`moveSpeed` 和 `moveTime`（走路）、`sinceLanded`（刚落地）、`crouch`（蓄力）、`gesture`。
 其余字段（挤压、倾斜、手臂、腿悬空等）是给矢量画风用的，用不上可以忽略。
@@ -194,9 +241,13 @@
 | `dizzy` | 头晕反应 | 头顶星星强度 |
 | `gesture`、`gestureTime`、`gestureDuration` | `playGesture` | 正在做的整段动作和进度 |
 | `velocity`、`moveSpeed`、`moveTime`、`sinceLanded`、`crouch` | 物理和行为的原始状态 | 给逐帧动画选帧用 |
+| `stance` | 物理状态 > 行为指定（`stanceOverride`） | stand / walk / air / dragged / carried / carrying / sit / floating |
+| `props` | 各系统写进 `pet.props` | 鼻涕泡、脏、伤、手里的东西、泡沫、湿、生气、睡帽、打架烟尘 |
+| `speech` | 对话会话、抱怨 | 头上的气泡（文字、显示到第几个字、情绪） |
+| `hidden`、`castsShadow` | 打架、站在同伴身上 | 身体隐藏（道具照画）、要不要画影子 |
 
-**两只现在的画法不一样**
-- **Clawd**：逐帧播放原版像素动画，只用到原始状态字段来选帧。为了逐像素一致，**不做缩放和旋转**，所以没有呼吸、挤压、倾斜。
+**两只的画法不一样**（见 `docs/ROADMAP.md` 第三节的决定）
+- **Clawd**：原版 25 套动画逐帧播放，保持逐像素一致；原版没有的新姿势用同一个网格上的方块部件拼。
 - **Codex**：矢量画，每帧原画对应一组 `Rig` 骨架参数，同时用 `tilt` 和 `scaleX/Y` 叠加弹簧效果。
 
 ---
@@ -216,6 +267,8 @@
 - **空中帧对齐**：原版会把空中帧的脚底挪回第 0 帧的高度（`jumpShift`），被拎和吃惊时也要用，否则会凭空浮起来。
 - **转眼珠**：`LookingAroundEyesOnly` 每帧的眼睛重心算出偏移表，按视线方向挑最近的一帧（原版算法）。
 - **朝向**：精灵默认朝右，朝左时整体镜像。转眼珠的帧不镜像。
+- **挂载点**：`ClawdClip` 解码时逐帧算好（身体 = 身体色构成的最大实心矩形；眼睛按颜色、只在身体框附近找；手 = 贴着身体的肢体块沿外伸方向最远的一格）。不可靠的帧（霹雳舞翻转、Spark 最后一帧）沿用前一帧。`pick()` 返回 `Pick`，`draw` 和 `anchors` 共用同一套换算。
+- **新姿势**（`ClawdParts` 部件 DSL + `ClawdPoses`）：4 种站姿（被背、背人、坐、飘）和 16 个原版没有的意图。选帧优先级：被拎 → 站姿 → 空中 → 刚落地 → 头晕 → 原版动作 → 部件意图 → 走 / 跑 → 表情 → 蓄力 → 转眼珠。
 
 ### 7.2 Codex（`CodexRenderer`）
 
@@ -236,11 +289,51 @@
 
 - 原版非待机动作会连播三遍再回待机，所以 `.wave`、`.facepalm`、`.excited` 的时长是三遍。
 - **尺寸**：`k = 0.38`，参考画布 1 像素 = 0.38 点，身体约 54 点宽。
-- **骨架 `Rig`**：整体抬高 / 下蹲、头部偏移、屏幕滑动方向、脸、左右手（下垂 / 摆动 / 平举 / 上举 / 挥手 / 抱头 / 托腮 / 打字）、左右腿、笔记本。手臂画成从肩膀到手的胶囊，抱头、托腮、挥手、打字的手画在头前面。
+- **骨架 `Rig`**：整体抬高 / 下蹲、头部偏移、歪头 `headTilt`、全身倾斜 `tilt`、屏幕滑动方向、脸、左右手、左右腿、腿的姿势 `legs`（站 / 坐 / 耷拉）、背面 `back`、偷看 `peek`、笔记本。手位有下垂、摆动、平举、上举、挥手、抱头、托腮、打字、托举、捂肚、捂耳、到嘴边、出拳、搓头、挡脸、乱挥。手臂画成从肩膀到手的胶囊。
+- 0.2.0 新增 4 种站姿和 19 个意图（原版没有的都是照着原版风格设计的）。带手的动作朝左时整体镜像，原版的 5 个动作不镜像。
+
+### 7.3 道具层和对话气泡（`Props.swift`、`Props/SpeechBubble.swift`）
+
+- 只按 `PetAnchors` 定位，不判断物种。`.pixel(s)` 时先画到"1 格 = 1 像素"的小位图再最近邻放大，和 Clawd 的格子对齐；`.smooth` 时平滑、细深色描边。
+- 食物 4 种（`Props.foodNames`：小鱼干、饭团、草莓、曲奇）、一杯水、泡沫、水珠、污渍和苍蝇、创可贴、💢、睡帽、鼻涕泡、打架烟尘。
+- 气泡：等宽字体最宽 170 点、最多 3 行；逐字出现；开心 / 平静 / 难过 / 生气四种样式；始终夹在画布里。
+
+## 8. 0.2.0 新增的系统
+
+### 8.1 长期记忆（`Memory/`）
+
+- 数据目录 `~/Library/Application Support/Bytelings/`（环境变量 `BYTELINGS_DATA_DIR` 可改）：`store.json`、`relationships.json`、`pets/<uuid>/profile.json`（+ 每天一份 `.bak`）、`pets/<uuid>/events.jsonl`（事件日志，超过 5MB 滚动）。
+- 所有经历通过 `pet.remember(PetEvent)` 进入记忆：写日志、累加 `PetStats`、推动 `Traits` 成长、检查里程碑（`MilestoneBook`，26 个）。高频事件（走路、被摸、睡觉、深夜）每分钟合并一行。
+- 成长很慢、有上限、会缓慢回归中性；30 天正常相处大约让黏人、社交涨 0.2。`personality(from:)` = 物种默认 + 成长偏移 + 偏好权重。
+- 照顾：饱 8 小时、渴 6 小时、脏 36 小时见底（睡着减半）；App 没开时也会降，但最多降到 0.35。
+- 存盘：每 30 秒、系统睡眠前、正常退出和 SIGTERM 时（`saveAndClose`）。文件损坏会备份并跳过，不影响其他宠物。
+- 启动时按记忆恢复宠物名单；"送回家"只是 `isActive = false`，菜单里能叫回来。
+
+### 8.2 语言（`Social/`）
+
+- 一句话 4 字节：意思 + 强度、话题 + 情绪、变体、CRC-8 校验。同一个意思换变体，四个字节都不一样（`Utterance.varied(using:)`）。
+- 三种文字：Claude 用摩斯码（字节转 base32 再逐字母转摩斯），Codex 用二进制，日记用 Base64。都能 100% 读回。
+- 翻译 `Language.translate`：词库在 `Phrasebook.swift`，按意思、话题、情绪、强度挑说法。
+- 对话决策 `Dialogue`：由好感、积怨、心情、精力、脾气算"亲近度"和"火气"，决定接话、答应、顶嘴、动手、原谅还是生闷气。`BYTELINGS_LANG_TEST=1` 跑自检和模拟对话。
+
+### 8.3 音效（`Audio/`）
+
+- 全部代码合成，确定性（同样的输入永远同样的声音），首次合成后缓存。
+- 每个物种的 `Voice`（音高、亮度、颤音、语速）决定嗓子：Claude 软糯圆润，Codex 明亮 8bit。
+- 26 个音效的乐谱在 `CueLibrary.swift`，音高写成相对声线的半音数。
+- `speak(bytes)`：字节 → 五声音阶上的音节，情绪改变语调。
+- 没有声卡、引擎失败时静默；空闲 3 秒停引擎；同时最多 6 个声音。菜单里可以关声音、调音量。
+
+### 8.4 其他
+
+- **鼻涕泡**（`Pet+Bubble`）：睡着后随呼吸鼓缩，偶尔吹大泡泡；大到一定程度（爱冒险的更容易）会带着飘到屏幕顶，到时间、被鼠标碰到或被点一下就破，掉下来懵。
+- **碰撞**（`PetCollisions`）：同一高度走着撞上会互相弹开；被甩飞 / 撞飞的砸到另一只会把它撞飞（自己跳的不算，同一个会话里的两只也不算）。
+- **晃鼠标**：`WorldModel` 检测一秒内横向高速掉头 4 次；附近醒着的宠物害怕、兴奋或一脸不解（看胆量）。
+- **日记**（`Diary.swift`）：过零点时按当天统计的变化给每只写一篇；日记窗口里还会显示今天到现在的预览。
 
 ---
 
-## 8. 关键参数
+## 9. 关键参数
 
 | 参数 | 位置 | 现值 | 调整方向 |
 |---|---|---|---|
@@ -267,34 +360,42 @@
 
 ---
 
-## 9. 调试工具
+## 10. 调试工具
 
 | 工具 | 用法 | 用途 |
 |---|---|---|
-| 姿态快照 | `DESKPETS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
-| Codex 转头快照 | 再加 `DESKPETS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
-| Clawd 动画总览 | `DESKPETS_CLIPS=out.png DESKPETS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
-| 行为日志 | `DESKPETS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]` |
+| 姿态快照 | `BYTELINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
+| Codex 转头快照 | 再加 `BYTELINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
+| Clawd 动画总览 | `BYTELINGS_CLIPS=out.png BYTELINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
+| 0.2.0 姿态 | `BYTELINGS_SNAPSHOT_SET=v2 BYTELINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
+| 双宠场景 | `BYTELINGS_SNAPSHOT_SET=scenes BYTELINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
+| 行为日志 | `BYTELINGS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]`；还会打印每句话（原文 → 翻译）和会话结束原因 |
+| 调试模式 | debug 编译自动打开；release 包加 `BYTELINGS_DEBUG=1` | 显示"表演"菜单和"摸摸头""去睡觉吧"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
+| 自动表演 | 再加 `BYTELINGS_DEMO=1`（可选 `BYTELINGS_DEMO_SCENES=背人,打架`） | 每 22 秒自动表演"表演"菜单里的下一个场景，配合日志和探针验证 |
+| 临时数据目录 | `BYTELINGS_DATA_DIR=<目录>` | 测试时用，不碰用户的正式记忆 |
+| 音效导出 | `BYTELINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
+| 语言自检 | `BYTELINGS_LANG_TEST=1` | 编码往返、损坏检测、翻译、模拟对话 |
+| 记忆自检 | `BYTELINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟 |
 | 探针 | `swiftc -O -o .build/probe scripts/probe.swift`，然后 `.build/probe [秒数]` | 每 2 秒打印每只宠物的位置和脚下的窗口，不看屏幕也能确认没卡住 |
 
-可执行文件在 `build/DeskPets.app/Contents/MacOS/DeskPets`（打包后），或者 `.build/debug/DeskPets`（`swift build` 后）。
+可执行文件在 `build/Bytelings.app/Contents/MacOS/Bytelings`（打包后），或者 `.build/debug/Bytelings`（`swift build` 后）。
 快照和动画总览不会和正在运行的 App 冲突，它们画完就退出。
 
 **改完代码的验证流程**
 
 1. `swift build --disable-sandbox` 编译。
 2. 动了外形的话，跑快照看图。
-3. `scripts/build.sh` 打包，停掉旧进程（`pkill -x DeskPets`），重新启动。
-4. 动了行为的话，加 `DESKPETS_LOG=1` 启动，看日志确认行为真的被选中、正常结束。
+3. `scripts/build.sh` 打包，停掉旧进程（`pkill -x Bytelings`），重新启动。
+4. 动了行为的话，加 `BYTELINGS_LOG=1` 启动，看日志确认行为真的被选中、正常结束。双宠互动用 `BYTELINGS_DEMO=1` 自动触发，并且一定加 `BYTELINGS_DATA_DIR` 指向临时目录。
 5. 动了物理或平台的话，跑探针。
 
 ---
 
-## 10. 踩过的坑
+## 11. 踩过的坑
 
 - **SwiftPM 在 Claude Code 的沙盒里报 "Invalid manifest"**：`swift build` 要加 `--disable-sandbox`（`build.sh` 已经加了）。
 - **运行 App、`pkill`、探针要在沙盒外**：沙盒里连不上窗口服务器，也看不到别的进程。
-- **权限每次重编都丢**：`build.sh` 默认用临时签名（ad-hoc），系统每次都当成新 App。设置环境变量 `DESKPETS_SIGN_IDENTITY` 用固定证书签名可以避免。
+- **权限每次重编都丢**：`build.sh` 默认用临时签名（ad-hoc），系统每次都当成新 App。设置环境变量 `BYTELINGS_SIGN_IDENTITY` 用固定证书签名可以避免。
 - **后台运行时日志是空的**：输出到管道时 stdout 是整块缓冲的，打印后要 `fflush(stdout)`。
 - **SwiftPM 的产物路径**：打包脚本用 `swift build --show-bin-path` 取路径，实际在 `.build/out/Products/Release`，不是 `.build/release`。
 - **Swift 编译器报"表达式太复杂"**：长的 CGFloat 算式拆成几个带类型的 `let`。
@@ -302,13 +403,18 @@
 - **窗口被菜单栏挤下来**：`PetPanel.constrainFrameRect` 已经重写成不做限制，宠物才能贴着屏幕顶。
 - **Codex 转头的 3D 版本试过又撤掉了**：整个脑袋按 3D 旋转、屏幕做透视投影。实际效果不如简单的屏幕滑动，见 git 历史。
 - **CGContext 渐变不会自动延伸**：`drawLinearGradient` 不加 `.drawsBeforeStartLocation / .drawsAfterEndLocation` 时，超出起止点的区域不上色。
+- **`react()` 会打断当前行为**：`dizzy` 等反应会 `brain.cancel`，在会话里用它会把会话提前结束（打架结束后直接没了生闷气）。会话里直接设 `pet.reaction`。
+- **碰撞把自己跳的当成被扔的**：跳上同伴背的那一下速度很快，被当成"砸过来"把同伴撞飞。现在只有不是自己发起的飞行才算，同一个会话里的两只也不碰撞。
+- **`brain.cancel` 会清掉睡觉和整段动作**：跨越"离开地面"的状态（被鼻涕泡带着飘、被背着）不能只靠行为维持。飘着用独立的 `support = .floating`，被背着用 `support = .mount`。
+- **退出时只调 `save()` 会丢不到一分钟的合并日志**：退出要用 `saveAndClose()`。`pkill` 发的是 SIGTERM，`applicationWillTerminate` 不会被调用，所以单独用信号源处理。
+- **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Bytelings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 
 ---
 
-## 11. 已知限制和后续方向
+## 12. 已知限制和后续方向
 
-- **还没做的**：宠物之间打架和受伤、恶作剧、和更多桌面元素互动（Dock 图标、菜单栏、文件等，需要辅助功能权限）。权限申请入口已经在菜单里。
+- **还没做的**：捉迷藏（需要"躲到窗口后面"的遮挡裁剪，放到 0.3.0 和"探头看窗口里面"一起做）、恶作剧、和更多桌面元素互动。详见 `docs/ROADMAP.md`。
 - **Clawd 的数据是原版素材**：公开发布前需要替换成自己画的。
-- **Codex 只做了原版 6 个动作**：原版 16 方向转头没有照搬。
+- **Codex 的原版 16 方向转头没有照搬**；0.2.0 新增的动作是照着原版风格设计的。
 - **只在单屏上测过**：多屏的地面高度切换有代码，但没实测。
 - **没有自动化测试**：目前靠快照、日志和探针手动验证。

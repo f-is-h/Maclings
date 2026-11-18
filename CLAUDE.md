@@ -1,4 +1,4 @@
-# DeskPets
+# Bytelings
 
 macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没有实用功能，只负责可爱和调皮。
 完整的架构、扩展步骤、参数和踩坑记录见 `docs/DEVELOPMENT.md`，动手前先读相关章节。
@@ -7,11 +7,19 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 
 - 代码注释、文档、提交信息用简体中文。
 - **行为和外形分开**：行为层只产出 `PetPose`，绘制器只读 `PetPose`。不要在绘制器里改状态，也不要在行为里写死某个物种的画法。
-- 物种特有的动作用 `Gesture` + 绘制器的 `gestures` 声明，行为层通过 `pet.playGesture` 调用，并处理"这个物种不会"的情况。
+- 整段动作 `Gesture` 分两类：`.intent(Intent)` 是行为层按含义调用的通用意图（挥手、出拳、吃东西……）；`.special("名字")` 是物种独有的特写（草裙舞、敲电脑……）。绘制器在 `gestures` 里声明会哪些，行为层通过 `pet.playGesture` 调用，并处理"这个物种不会"的情况。
+- 被动状态（`Stance` 里的 dragged / air / carried / floating）是用户或同伴强加的，每个物种都必须能画。
+- 道具、对话气泡、被背的同伴都按挂载点 `PetAnchors` 放，不要在道具代码里判断物种。
+- 不让用户直接给宠物下命令：直接触发行为的入口（"表演"菜单、"摸摸头""去睡觉吧"之类）只在调试模式（`DebugMode.enabled`）出现。照顾类（喂食、喂水、洗澡）和查看类（档案、日记、翻译器）可以正常给。
 - 性格差异用 `Personality.weights` 表达（`"行为key"` 或 `"gesture.<名字>"`），不要在行为里判断物种。
-- `Sources/DeskPets/Species/Clawd/ClawdSprites.swift` 是生成文件，**不要手改**，用 `python3 scripts/extract-clawd.py` 重新生成。
-- Clawd 要保持和原版逐像素一致：不做缩放、旋转，选帧参数照搬原版游戏。
+- `Sources/Bytelings/Species/Clawd/ClawdSprites.swift` 是生成文件，**不要手改**，用 `python3 scripts/extract-clawd.py` 重新生成。
+- Clawd 的原版 25 套动画保持逐像素一致（不缩放、不任意角度旋转），选帧参数照搬原版游戏。原版没有的新姿势用方块部件按同样的格子拼；贴墙、倒挂允许 90° / 180° 旋转；挤压按整格变化。
 - Codex 是矢量重画，帧序和每帧时长照搬 ChatGPT 原版。
+
+## 长期记忆
+
+- 数据在 `~/Library/Application Support/Bytelings/`，是用户的宠物成长记录，**不要删除或覆盖**。
+- 开发测试时用环境变量 `BYTELINGS_DATA_DIR` 指向临时目录。快照、动画总览等调试模式不读写数据。
 
 ## 构建与验证
 
@@ -19,20 +27,23 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 
 ```bash
 swift build --disable-sandbox                                   # 编译
-DESKPETS_SNAPSHOT=$TMPDIR/s.png .build/debug/DeskPets           # 姿态快照，改外形后必看
-scripts/build.sh                                                # 打包到 build/DeskPets.app
-pkill -x DeskPets                                               # 停掉旧进程
-build/DeskPets.app/Contents/MacOS/DeskPets                      # 启动（后台运行）
-DESKPETS_LOG=1 build/DeskPets.app/Contents/MacOS/DeskPets       # 带行为日志启动
+BYTELINGS_SNAPSHOT=$TMPDIR/s.png .build/debug/Bytelings           # 姿态快照，改外形后必看
+scripts/build.sh                                                # 打包到 build/Bytelings.app
+pkill -x Bytelings                                               # 停掉旧进程
+build/Bytelings.app/Contents/MacOS/Bytelings                      # 启动（后台运行）
+BYTELINGS_LOG=1 build/Bytelings.app/Contents/MacOS/Bytelings       # 带行为日志启动
 swiftc -O -o .build/probe scripts/probe.swift && .build/probe   # 探针：位置和脚下的窗口
 ```
 
 - 改了外形：看快照。
-- 改了行为：用 `DESKPETS_LOG=1` 跑，确认行为真的被选中、正常结束。
+- 改了行为：用 `BYTELINGS_LOG=1` 跑，确认行为真的被选中、正常结束。双宠互动加 `BYTELINGS_DEMO=1` 自动表演各个场景，并用 `BYTELINGS_DATA_DIR` 指向临时目录。
+- 改了道具或姿势：再看 `BYTELINGS_SNAPSHOT_SET=v2` 和 `=scenes` 两张快照。
 - 改了物理或平台：跑探针。
 - 拖拽、点击、摸头这类手感只能让用户上手试，汇报时要说明哪些没有实测。
+- 子代理（subagent）只用快照等调试模式验证，不要启动或结束正在运行的 App（用户的宠物正在运行，并且在积累记忆）。
 
 ## 版本
 
 - 版本号写在 `scripts/build.sh` 生成的 Info.plist 里（`CFBundleShortVersionString`），发版时同步改，并打 `vX.Y.Z` 标签。
-- 当前：v0.1.0（两只宠物外形和原版动作基本复刻完成）。之后的新功能从 0.2.0 开始。
+- v0.1.0：两只宠物外形和原版动作基本复刻完成。
+- v0.2.0：两只之间的物理和交流、成长和照顾、音效、鼻涕泡。之后的新功能从 0.3.0 开始。
