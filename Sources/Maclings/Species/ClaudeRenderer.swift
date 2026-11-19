@@ -80,6 +80,10 @@ struct ClaudeRenderer: PetRenderer {
                 out[.intent(i)] = a.length...a.length
             }
         }
+        // 用腿做文章的部件特写
+        for (name, a) in ClawdParts.legSpecials {
+            out[.special(name)] = a.loop ? (ClawdParts.legSpecialDurations[name] ?? 2...4) : a.length...a.length
+        }
         return out
     }
 
@@ -186,6 +190,9 @@ struct ClaudeRenderer: PetRenderer {
             return Pick(clip: c, frame: s.frame(at: pose.gestureTime), flip: flip)
         }
 
+        if case .special(let n)? = pose.gesture, let a = ClawdParts.legSpecials[n] {
+            return parts(a.fig(at: pose.gestureTime))
+        }
         // 原版没有动画的通用意图：部件拼的
         if case .intent(let i)? = pose.gesture, let a = ClawdParts.intents[i] {
             return parts(a.fig(at: pose.gestureTime))

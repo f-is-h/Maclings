@@ -156,6 +156,23 @@ extension AppDelegate {
         for (title, _) in showOffScenes() {
             m.addItem(ClosureMenuItem(title: title) { [weak self] in self?.perform(scene: title) })
         }
+        // 单只做某个整段动作（这个物种会的全部列出来）
+        m.addItem(.separator())
+        for pet in pets {
+            let sub = NSMenuItem(title: "\(pet.name) 做动作", action: nil, keyEquivalent: "")
+            let sm = NSMenu()
+            for g in pet.species.renderer.gestures.keys.sorted(by: { $0.name < $1.name }) {
+                sm.addItem(ClosureMenuItem(title: g.name) { [weak self, weak pet] in
+                    guard let self, let pet else { return }
+                    let ctx = self.lastContext
+                    pet.session?.end()
+                    if pet.isSleeping { pet.brain.cancel(pet) }
+                    pet.brain.force(GestureAction(g), pet, ctx)
+                })
+            }
+            sub.submenu = sm
+            m.addItem(sub)
+        }
         item.submenu = m
         return item
     }

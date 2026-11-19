@@ -93,7 +93,9 @@ enum SpeciesRegistry {
                       // 整段动作的偏好：爱敲电脑、爱想事情，不太爱跳霹雳舞
                       "gesture.laptop": 1.6, "gesture.desktop": 1.3, "gesture.think": 1.4, "gesture.idea": 1.2,
                       "gesture.meditate": 1.1, "gesture.lookAround": 1.2, "gesture.breakdance": 0.4,
-                      "gesture.spark": 0.6, "gesture.confetti": 0.5, "gesture.turnAround": 0.6]
+                      "gesture.spark": 0.6, "gesture.confetti": 0.5, "gesture.turnAround": 0.6,
+                      // 用腿做文章的小动作：偶尔来一下
+                      "gesture.tapFoot": 0.6, "gesture.kick": 0.5, "gesture.march": 0.5, "gesture.tiptoe": 0.6, "gesture.paw": 0.3]
         ),
         renderer: ClaudeRenderer(),
         // 圆润、软糯、偏低一点

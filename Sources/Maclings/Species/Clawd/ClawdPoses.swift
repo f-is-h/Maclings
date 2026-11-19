@@ -153,7 +153,8 @@ extension ClawdParts {
         .scared: even(12, loop: true, [
             fig { $0.eyes = .tall; $0.ground = 3; $0.legs = Fig.legs([3, 3, 3, 3])
                 $0.arms = [R(-3, 1, 3, 4), R(16, 1, 3, 4)] },
-            fig { $0.eyes = .tall; $0.ground = 3; $0.x = -7; $0.legs = Fig.legs([3, 3, 3, 3], dx: -1)
+            // 腿发软：中间两条腿抖得离了地
+            fig { $0.eyes = .tall; $0.ground = 3; $0.x = -7; $0.legs = legs([.down(3), .up(2), .up(2), .down(3)], ground: 3, dx: -1)
                 $0.arms = [R(-3, 1, 3, 4), R(16, 1, 3, 4)] },
         ]),
     ]
