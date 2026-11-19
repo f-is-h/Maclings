@@ -138,9 +138,26 @@ enum SystemEventReactions {
     private static func react(_ e: SystemEvents.Event, _ pet: Pet, _ ctx: BrainContext) {
         // 关睡帽这种不用动的，先做
         if case .darkMode(false) = e { pet.nightcapUntil = .distantPast }
+        if case .userBack = e, pet.sleepHold || pet.isSleeping {
+            // 你回来时它们还睡着：先让你看一会儿睡相，再慢慢醒过来，打个大哈欠、伸懒腰
+            pet.sleepHold = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 1.8...3)) { [weak pet] in
+                guard let pet, pet.isAlive, pet.isSleeping, pet.session == nil else { return }
+                pet.brain.cancel(pet)
+                pet.brain.force(GestureSequenceAction(key: "userBack", [[.intent(.yawn)], [.intent(.stretch)], [.intent(.lookAround)]]),
+                                pet, ctx)
+            }
+            return
+        }
         guard pet.isGrounded, !pet.isCarried, pet.session == nil else { return }
         let action: PetAction
         switch e {
+        case .userAway:
+            // 你走开了：就地睡下，一直睡到你回来
+            pet.sleepHold = true
+            if pet.isSleeping { return }
+            pet.needs.energy = min(pet.needs.energy, 0.6)
+            action = SleepAction()
         case .userBack:
             // 你回来了：醒过来揉揉眼（打哈欠）、伸个懒腰
             if pet.isSleeping { pet.brain.cancel(pet) }

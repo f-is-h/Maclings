@@ -7,6 +7,9 @@ extension ClawdParts {
     // MARK: 通用意图
 
     /// 问号（眼睛色）
+    /// 捂耳朵的手：从身体侧面伸出 → 往上折 → 小手钩过头顶两角
+    private static let earArms = [R(-3, 4, 3, 2), R(-4, -1, 2, 7), R(-3, -2, 4, 2),
+                                  R(16, 4, 3, 2), R(18, -1, 2, 7), R(15, -2, 4, 2)]
     private static let question = ["EEE", "..E", ".EE", "...", ".E."]
 
     /// 背面：没有眼睛，两侧和手脚用阴影色，看起来是圆圆的后背
@@ -70,9 +73,10 @@ extension ClawdParts {
             (0.3, fig { $0.eyes = .flat }),
         ], loop: false),
         // 捂耳朵：两只手贴在脑袋两边，> <
-        .coverEars: even(6, loop: true, [
-            fig { $0.eyes = .squeeze; $0.arms = [R(-3, 0, 3, 4), R(16, 0, 3, 4)] },
-            fig { $0.eyes = .squeeze; $0.arms = [R(-3, 0, 3, 4), R(16, 0, 3, 4)]; $0.h = 11 },
+        .coverEars: even(5, loop: true, [
+            // 胳膊肘往外撑、往上折，小手钩住头顶两角（像死死按住耳朵），脑袋左右晃
+            fig { $0.eyes = .squeeze; $0.x = -9; $0.arms = earArms },
+            fig { $0.eyes = .squeeze; $0.x = -7; $0.h = 11; $0.arms = earArms },
         ]),
         // 吃：手把吃的送到嘴边（闭眼享受），放到胸前嚼
         .eat: Anim(frames: [

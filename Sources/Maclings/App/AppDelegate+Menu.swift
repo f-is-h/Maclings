@@ -202,7 +202,7 @@ extension AppDelegate {
         toggle("假装是深夜", ev.fakeLateNight != nil) { ev.fakeLateNight = ev.fakeLateNight == nil ? true : nil }
         // 假装系统事件（点一下触发一次）
         m.addItem(.separator())
-        for (title, e) in [("假装：你回来了（屏幕唤醒）", SystemEvents.Event.userBack), ("假装：切到深色模式", .darkMode(true)),
+        for (title, e) in [("假装：你走开了（锁屏）", SystemEvents.Event.userAway), ("假装：你回来了（屏幕唤醒）", .userBack), ("假装：切到深色模式", .darkMode(true)),
                            ("假装：切到浅色模式", .darkMode(false)), ("假装：插上电源", .pluggedIn), ("假装：音量开到最大", .loud)] {
             m.addItem(ClosureMenuItem(title: title) { ev.fire(e) })
         }

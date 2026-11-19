@@ -1116,7 +1116,7 @@ struct CodexRenderer: PetRenderer {
         case .typing: hand = CGPoint(x: side < 0 ? 104 : 120, y: 184 - up)
         case .hold: hand = rel(48, 96)
         case .belly: hand = CGPoint(x: 96 + side * 9, y: 170 - up)
-        case .ears: hand = CGPoint(x: 96 + side * 70, y: 100 - up)
+        case .ears: hand = CGPoint(x: 96 + side * 60, y: 96 - up)
         case .mouth: hand = CGPoint(x: 96 + side * 30, y: 126 - up)
         case .punch(let e): hand = rel(16 + 30 * e, 8)
         case .scrub(let s): hand = CGPoint(x: 96 + side * (38 + 8 * s), y: 30 - up - 3 * s)
@@ -1419,7 +1419,8 @@ struct CodexRenderer: PetRenderer {
     ///（攀爬时侧面看膝盖顶向墙、脚尖踩墙）；正面时膝盖往外撇。远处那条腿颜色暗一点
     private func drawFeetLeg(_ ctx: CGContext, _ s: CGFloat, _ foot: CGPoint, side: CGFloat, up: CGFloat, o: CGFloat, far: Bool) {
         let i = s < 0 ? 0 : 1
-        let hip = CGPoint(x: Self.hipX[i] * (1 - side) + (96 + (s < 0 ? -2 : 4)) * side, y: Self.hipY - up)
+        // 侧身（攀岩）时胯长在躯干靠墙的那一半，腿才能斜着蹬到墙上，又不用把腿拉长
+        let hip = CGPoint(x: Self.hipX[i] * (1 - side) + (96 + (s < 0 ? 18 : 26)) * side, y: Self.hipY - up)
         // 给的是脚掌中心，腿的底边再往外延半个脚掌
         let dx = foot.x - hip.x, dy = foot.y - hip.y
         let d = max(0.001, hypot(dx, dy))
@@ -1469,6 +1470,21 @@ struct CodexRenderer: PetRenderer {
         if case .typing = arm {
             // 打字：只露出搭在键盘边上的小手
             let c = circle(hand.x, hand.y, 9)
+            ctx.saveGState()
+            ctx.setFillColor(Self.bodyTop)
+            ctx.setStrokeColor(Self.outline)
+            ctx.setLineWidth(R(o * 2))
+            ctx.addEllipse(in: c)
+            ctx.drawPath(using: .fillStroke)
+            ctx.restoreGState()
+            return
+        }
+        if case .ears = arm {
+            // 捂耳朵：胳膊肘往外撑开，小臂折回来，手掌按在脑袋侧面（盖在脑袋前面）
+            let elbow = CGPoint(x: 96 + side * 86, y: 146 - up)
+            capsule(ctx, from: shoulder, to: elbow, width: 19, color: Self.bodyTop, o: o)
+            capsule(ctx, from: elbow, to: hand, width: 19, color: Self.bodyTop, o: o)
+            let c = circle(hand.x, hand.y, 12)
             ctx.saveGState()
             ctx.setFillColor(Self.bodyTop)
             ctx.setStrokeColor(Self.outline)

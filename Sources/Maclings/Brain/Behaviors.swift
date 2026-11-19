@@ -301,7 +301,8 @@ final class SleepAction: PetAction {
             pet.crouchTarget = t < 0.9 ? 1.08 : 0.95
             return true
         }
-        if pet.needs.energy < 0.98 && waking == 0 {
+        // sleepHold：你锁屏走开了，一直睡到你回来
+        if (pet.needs.energy < 0.98 || pet.sleepHold) && waking == 0 {
             pet.isSleeping = true
             pet.armRaiseTarget = 0
             pet.crouchTarget = 0.86
@@ -314,6 +315,12 @@ final class SleepAction: PetAction {
         pet.crouchTarget = waking < 0.5 ? 1.12 : 1
         pet.armRaiseTarget = waking < 0.8 ? 1 : 0
         return waking < 1.3
+    }
+
+    func stop(_ pet: Pet) {
+        // 被拎走、被打断了就不再"等你回来"
+        pet.sleepHold = false
+        pet.resetActionState()
     }
 }
 

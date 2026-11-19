@@ -14,6 +14,8 @@ final class SystemEvents {
     static let shared = SystemEvents()
 
     enum Event: Equatable {
+        /// 你走开了：锁屏或屏幕睡了
+        case userAway
         /// 你回来了：屏幕唤醒且没锁，或者刚解锁
         case userBack
         case darkMode(Bool)
@@ -65,7 +67,7 @@ final class SystemEvents {
     /// 调试：MACLINGS_FAKE_EVENTS=userBack,dark,light,plug,loud 从第 5 秒起每 7 秒触发一个
     private func scheduleFakeEvents() {
         guard DebugMode.enabled, let list = ProcessInfo.processInfo.environment["MACLINGS_FAKE_EVENTS"] else { return }
-        let map: [String: Event] = ["userBack": .userBack, "dark": .darkMode(true), "light": .darkMode(false), "plug": .pluggedIn, "loud": .loud]
+        let map: [String: Event] = ["away": .userAway, "userBack": .userBack, "dark": .darkMode(true), "light": .darkMode(false), "plug": .pluggedIn, "loud": .loud]
         for (i, name) in list.split(separator: ",").enumerated() {
             guard let e = map[String(name)] else { continue }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5 + Double(i) * 7) { [weak self] in self?.fire(e) }
@@ -80,6 +82,12 @@ final class SystemEvents {
         }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
             self?.userBack()
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.userAway()
+        }
+        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.userAway()
         }
         lastDark = Self.isDark
         appearanceObs = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
@@ -100,9 +108,18 @@ final class SystemEvents {
         onEvent?(e)
     }
 
+    private var away = false
+
+    private func userAway() {
+        guard !away else { return }
+        away = true
+        fire(.userAway)
+    }
+
     private func userBack() {
         // 唤醒和解锁常常前后脚到，30 秒内只算一次
-        guard Date().timeIntervalSince(lastBackAt) > 30 else { return }
+        guard away || Date().timeIntervalSince(lastBackAt) > 30 else { return }
+        away = false
         lastBackAt = Date()
         fire(.userBack)
     }

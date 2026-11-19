@@ -87,6 +87,8 @@ final class Pet {
     var systemReadyAt: [String: Date] = [:]
     /// 切到深色模式时戴上睡帽，戴到这个时间（nil 表示不归系统事件管）
     var nightcapUntil: Date?
+    /// 你锁屏 / 屏幕睡了：睡着等你回来（睡饱了也不醒）
+    var sleepHold = false
     var talkReadyAt = Date().addingTimeInterval(.random(in: 20...60))
     /// 说完一次话后安静一会儿（只会往后推，不会提前）
     func quietDown(_ range: ClosedRange<Double>) {
