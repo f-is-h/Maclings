@@ -40,6 +40,16 @@ final class WorldModel {
     private var lastShakeDir: CGFloat = 0
     private var clock: Double = 0
 
+    /// 前台调度（Stage Manager）左侧挂起的缩略图。它们在窗口列表里是 App 自己的小窗口，
+    /// 和系统 WindowManager 的一个窗口完全重叠，靠这个认出来
+    private(set) var stageThumbnails: Set<CGWindowID> = []
+    /// 缩略图是斜着的：看得见的顶边比外框低一截（占外框高度的比例）。没有截图校准前先用估计值
+    static var stageTopInsetRatio: CGFloat = 0.03
+    /// 最近新出现的窗口（宠物会被吓一跳）
+    private(set) var newWindows: [(frame: CGRect, at: Double)] = []
+    private var knownIDs: Set<CGWindowID> = []
+    private var firstRefresh = true
+
     private var liveFrameCache: [CGWindowID: CGRect] = [:]
     private var missingCache: Set<CGWindowID> = []
 
@@ -95,6 +105,10 @@ final class WorldModel {
         return best
     }
 
+    private func toCG(_ r: CGRect) -> CGRect {
+        CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
+    }
+
     private func toCocoa(_ r: CGRect) -> CGRect {
         CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
     }
@@ -107,7 +121,15 @@ final class WorldModel {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[String: Any]] else { return }
         var result: [WindowInfo] = []
+        var wmRects: [CGRect] = []
         for d in list {
+            if (d[kCGWindowOwnerName as String] as? String) == "WindowManager",
+               (d[kCGWindowLayer as String] as? Int) == 0,
+               let bd = d[kCGWindowBounds as String] as? NSDictionary,
+               let r = CGRect(dictionaryRepresentation: bd as CFDictionary) {
+                wmRects.append(r)
+                continue
+            }
             // 只要普通窗口层（排除菜单栏、Dock、浮动面板等）
             guard (d[kCGWindowLayer as String] as? Int) == 0,
                   let pid = d[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
@@ -120,21 +142,47 @@ final class WorldModel {
             result.append(WindowInfo(id: id, pid: pid, owner: owner, frame: toCocoa(r)))
         }
         windows = result  // 顺序：从前到后
+        // 和 WindowManager 窗口完全重叠的小窗口就是前台调度的缩略图
+        let thumbs = result.filter { w in
+            w.frame.width < 260 && wmRects.contains { abs($0.width - w.frame.width) < 1 && abs($0.height - w.frame.height) < 1 && abs(primaryHeight - $0.maxY - w.frame.minY) < 1 }
+        }
+        stageThumbnails = Set(thumbs.map(\.id))
+        // 有屏幕录制权限时，量一下缩略图真实的斜边
+        StageCalibrator.shared.calibrate(thumbnails: thumbs.map { ($0.frame.size, toCG($0.frame)) })
+        // 新出现的窗口：一次冒出很多的（切换桌面、取消隐藏、前台调度换组）不算
+        let ids = Set(result.map(\.id))
+        let fresh = ids.subtracting(knownIDs)
+        if !firstRefresh && fresh.count <= 2 {
+            for w in result where fresh.contains(w.id) && w.frame.width > 200 && w.frame.height > 150 && !stageThumbnails.contains(w.id) {
+                newWindows.append((w.frame, clock))
+            }
+        }
+        newWindows.removeAll { clock - $0.at > 1.5 }
+        knownIDs = ids
+        firstRefresh = false
         rebuildPlatforms()
     }
 
     private func rebuildPlatforms() {
         var out: [Platform] = []
         for (i, w) in windows.enumerated() {
-            let y = w.frame.maxY
+            let y = w.frame.maxY - topInset(of: w.id, frame: w.frame)
             let vf = visibleFrame(near: CGPoint(x: w.frame.midX, y: y - 1))
             // 贴着菜单栏的窗口（最大化）顶上站不下
             guard y < vf.maxY - 40, y > vf.minY + 10 else { continue }
-            var segs: [(CGFloat, CGFloat)] = [(max(w.frame.minX, vf.minX), min(w.frame.maxX, vf.maxX))]
-            // 扣掉被前面窗口挡住的部分
+            var lo = w.frame.minX, hi = w.frame.maxX
+            if stageThumbnails.contains(w.id), let shape = StageCalibrator.shared.shape(for: w.frame.size) {
+                // 量过的缩略图：只有看得见的那段能站
+                lo = w.frame.minX + w.frame.width * shape.minX + 4
+                hi = w.frame.minX + w.frame.width * shape.maxX - 4
+            }
+            var segs: [(CGFloat, CGFloat)] = [(max(lo, vf.minX), min(hi, vf.maxX))]
+            // 扣掉被前面窗口挡住的部分。普通窗口：顶边上方 30 点内有窗口也算挡住（站不下）；
+            // 前台调度缩略图上下只隔十几点，宠物又浮在所有窗口上面，只扣真正压住顶边的
+            let thumb = stageThumbnails.contains(w.id)
             for j in 0..<i {
                 let f = windows[j].frame
-                guard f.minY < y + 30, f.maxY > y - 2 else { continue }
+                guard f.minY < y + (thumb ? 2 : 30), f.maxY > y - 2 else { continue }
                 segs = segs.flatMap { s -> [(CGFloat, CGFloat)] in
                     if f.maxX <= s.0 || f.minX >= s.1 { return [s] }
                     var parts: [(CGFloat, CGFloat)] = []
@@ -148,6 +196,24 @@ final class WorldModel {
             }
         }
         platforms = out
+    }
+
+    /// 站在这个窗口上时脚底比外框顶边低多少（只有前台调度缩略图不是 0）。
+    /// 量过真实轮廓的缩略图顶边是斜的，按 x 在左右两端之间插值；没量过用估计值
+    func topInset(of id: CGWindowID, frame: CGRect, x: CGFloat? = nil) -> CGFloat {
+        guard stageThumbnails.contains(id) else { return 0 }
+        guard let s = StageCalibrator.shared.shape(for: frame.size) else { return frame.height * WorldModel.stageTopInsetRatio }
+        guard let x else { return frame.height * (s.leftInset + s.rightInset) / 2 }
+        let x0 = frame.minX + frame.width * s.minX, x1 = frame.minX + frame.width * s.maxX
+        let t = x1 > x0 ? clamp((x - x0) / (x1 - x0), 0, 1) : 0.5
+        return frame.height * (s.leftInset + (s.rightInset - s.leftInset) * t)
+    }
+
+    /// 宠物所在的屏幕上有没有全屏应用（有窗口盖满了整块屏幕）
+    func isFullscreen(near p: CGPoint) -> Bool {
+        guard let screen = screenFrames.first(where: { $0.contains(p) }) ?? screenFrames.first else { return false }
+        return windows.contains { $0.frame.minX <= screen.minX + 1 && $0.frame.maxX >= screen.maxX - 1
+            && $0.frame.minY <= screen.minY + 1 && $0.frame.maxY >= screen.maxY - 1 }
     }
 
     /// 某个窗口当前的实时位置（每帧最多查一次）。窗口没了或最小化返回 nil。

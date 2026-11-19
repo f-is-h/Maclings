@@ -9,7 +9,7 @@ import CoreGraphics
 import Foundation
 
 /// 宠物窗口里，脚底离窗口底边的距离（见 Pet.anchor）
-let anchorY: CGFloat = 30
+let anchorY: CGFloat = 60
 
 let seconds = CommandLine.arguments.count > 1 ? Int(CommandLine.arguments[1]) ?? 24 : 24
 for round in 0..<max(1, seconds / 2) {
@@ -22,8 +22,8 @@ for round in 0..<max(1, seconds / 2) {
     func layer(_ d: [String: Any]) -> Int { d[kCGWindowLayer as String] as? Int ?? 0 }
 
     // 宠物窗口（排除菜单栏图标所在的第 25 层）和其他 App 的普通窗口
-    let pets = list.filter { owner($0) == "Bytelings" && layer($0) != 25 }
-    let others = list.filter { owner($0) != "Bytelings" && layer($0) == 0 }
+    let pets = list.filter { owner($0) == "Maclings" && layer($0) != 25 }
+    let others = list.filter { owner($0) != "Maclings" && layer($0) == 0 }
 
     var line = "t=\(round * 2)s"
     if pets.isEmpty { line += " | 没找到宠物窗口（App 没运行，或者在沙盒里跑的）" }

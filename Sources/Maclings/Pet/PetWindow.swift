@@ -36,8 +36,17 @@ final class PetView: NSView {
         guard let pet, let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
         ctx.translateBy(x: pet.anchor.x, y: pet.anchor.y)
+        PetView.clipOccluders(ctx, pet.pose, bounds: bounds.offsetBy(dx: -pet.anchor.x, dy: -pet.anchor.y))
         PetView.drawPet(in: ctx, species: pet.species, pose: pet.pose, particles: pet.particles)
         ctx.restoreGState()
+    }
+
+    /// 遮挡：把被窗口挡住的区域从画布里抠掉（身体、道具、特效、气泡都会被挡）
+    static func clipOccluders(_ ctx: CGContext, _ pose: PetPose, bounds: CGRect) {
+        guard !pose.occluders.isEmpty else { return }
+        ctx.addRect(bounds)
+        for r in pose.occluders { ctx.addRect(r) }
+        ctx.clip(using: .evenOdd)
     }
 
     /// 画一只宠物（原点在脚底中心）：影子 → 身后道具 → 身体 → 身前道具 → 特效 → 对话气泡。快照模式也用它。
@@ -45,7 +54,7 @@ final class PetView: NSView {
         let r = species.renderer
         let m = species.metrics
         let anchors = r.anchors(for: pose, metrics: m)
-        EffectsRenderer.drawShadow(in: ctx, pose: pose, metrics: m)
+        EffectsRenderer.drawShadow(in: ctx, pose: pose, metrics: m, style: r.style)
         ctx.saveGState()
         PropsRenderer.drawBehind(in: ctx, props: pose.props, anchors: anchors, style: r.style, pose: pose, metrics: m)
         ctx.restoreGState()

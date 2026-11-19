@@ -22,11 +22,36 @@ enum EffectsRenderer {
     private static let starColor = CGColor(srgbRed: 1.0, green: 0.84, blue: 0.25, alpha: 1)
     private static let zzzColor = NSColor(srgbRed: 0.48, green: 0.58, blue: 0.88, alpha: 1)
 
-    static func drawShadow(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
+    /// 接触阴影：宠物站的都是一条边（窗口顶、Dock 上沿），侧面看没有"地面"可以投影，
+    /// 所以不画椭圆（下半个会落进窗口内容里，像个黑团），只在边线下面贴一条薄薄的暗带，像脚把边压下去一点。
+    /// 中间深、两头渐隐；像素风是一排半透明的格子；斜着的边（前台调度缩略图）跟着斜
+    static func drawShadow(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics, style: RenderStyle) {
         guard pose.grounded, pose.castsShadow, !pose.hidden else { return }
-        ctx.setFillColor(CGColor(gray: 0, alpha: 0.13))
-        let w = m.bodyWidth * 0.95 * pose.scaleX
-        ctx.fillEllipse(in: CGRect(x: -w / 2, y: -2.5, width: w, height: 5))
+        let w = m.bodyWidth * 0.8 * pose.scaleX
+        ctx.saveGState()
+        if pose.groundSlope != 0 { ctx.rotate(by: atan(pose.groundSlope)) }
+        switch style {
+        case .pixel(let s):
+            // 一排格子：中间 0.2，最外两格 0.1
+            let n = max(2, Int((w / s).rounded()))
+            for i in 0..<n {
+                let edge = i == 0 || i == n - 1
+                ctx.setFillColor(CGColor(gray: 0, alpha: edge ? 0.1 : 0.2))
+                ctx.fill(CGRect(x: (CGFloat(i) - CGFloat(n) / 2) * s, y: -s, width: s, height: s))
+            }
+        case .smooth:
+            // 两条叠起来：贴着边线的深一点，下面一条淡一点；左右用渐变收尾
+            let colors = [CGColor(gray: 0, alpha: 0), CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)]
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceGray(), colors: colors as CFArray, locations: [0, 0.3, 0.7, 1]) else { break }
+            for (y0, h, a) in [(CGFloat(-1.3), CGFloat(1.3), CGFloat(0.22)), (-2.6, 1.3, 0.1)] {
+                ctx.saveGState()
+                ctx.clip(to: CGRect(x: -w / 2, y: y0, width: w, height: h))
+                ctx.setAlpha(a)
+                ctx.drawLinearGradient(g, start: CGPoint(x: -w / 2, y: 0), end: CGPoint(x: w / 2, y: 0), options: [])
+                ctx.restoreGState()
+            }
+        }
+        ctx.restoreGState()
     }
 
     static func draw(in ctx: CGContext, particles: [Particle], pose: PetPose, metrics m: PetMetrics) {

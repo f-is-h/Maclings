@@ -26,10 +26,28 @@ final class PetCollisions {
         // 正在一起做事（背人、叠罗汉、打架……）的两只不互相弹开
         if let s = a.session, s === b.session { return }
         if a.support == .dragged || b.support == .dragged || a.support == .floating || b.support == .floating { return }
+        if a.isClimbing || b.isClimbing { return }
         let k = key(a, b)
         let ready = (cooldown[k] ?? 0) <= 0
 
         // 空中高速撞上另一只
+        // 两只同时扑鼠标，在空中撞成一团
+        if a.pouncing && b.pouncing && ready && a.bodyRect.intersects(b.bodyRect) {
+            let dir: CGFloat = b.pos.x >= a.pos.x ? 1 : -1
+            a.pouncing = false
+            b.pouncing = false
+            a.vel = CGVector(dx: -dir * 220, dy: 150)
+            b.vel = CGVector(dx: dir * 220, dy: 150)
+            a.reaction = Reaction(kind: .dizzy, remaining: 1.6)
+            b.reaction = Reaction(kind: .dizzy, remaining: 1.6)
+            a.sound(.punch, intensity: 0.7)
+            b.spawnDust(count: 5)
+            a.remember(.collided(with: b.id))
+            b.remember(.collided(with: a.id))
+            cooldown[k] = 2
+            return
+        }
+
         // 只有被甩飞 / 被撞飞的才算"砸过来"，自己跳的不算
         func flying(_ p: Pet) -> Bool { p.support == .air && !p.airOwnedByAction && p.vel.length > 520 }
         let flyer: Pet? = flying(a) ? a : (flying(b) ? b : nil)
