@@ -6,10 +6,9 @@ enum Props {
 }
 
 extension AppDelegate {
-    // MARK: - 每只宠物的菜单：照顾、档案、日记
+    // MARK: - 每只宠物的右键菜单：照顾、档案、日记（调试模式下还有摸头、睡觉、做动作）
 
-    func petMenu(_ pet: Pet) -> NSMenuItem {
-        let item = NSMenuItem(title: pet.name, action: nil, keyEquivalent: "")
+    func petMenu(_ pet: Pet) -> NSMenu {
         let m = NSMenu()
         if let mem = pet.memory {
             let c = mem.care
@@ -18,9 +17,6 @@ extension AppDelegate {
             info.isEnabled = false
             m.addItem(info)
             m.addItem(.separator())
-        }
-        if DebugMode.enabled {
-            m.addItem(ClosureMenuItem(title: "摸摸头（调试）") { [weak pet] in pet?.react(.petted, 1.6); pet?.pettedAccum += 1.6 })
         }
         let food = NSMenuItem(title: "喂零食", action: nil, keyEquivalent: "")
         let foodMenu = NSMenu()
@@ -49,12 +45,45 @@ extension AppDelegate {
             guard let pet else { return }
             self?.showDiary(pet)
         })
+        if DebugMode.enabled {
+            m.addItem(.separator())
+            m.addItem(ClosureMenuItem(title: "摸摸头（调试）") { [weak pet] in pet?.react(.petted, 1.6); pet?.pettedAccum += 1.6 })
+            m.addItem(ClosureMenuItem(title: "去睡觉吧（调试）") { [weak self, weak pet] in
+                guard let self, let pet, pet.isGrounded else { return }
+                pet.session?.end()
+                pet.needs.energy = min(pet.needs.energy, 0.3)
+                pet.brain.force(SleepAction(), pet, self.lastContext)
+            })
+            m.addItem(gestureMenu(pet))
+        }
         m.addItem(.separator())
         m.addItem(ClosureMenuItem(title: "送 \(pet.name) 回家") { [weak pet] in
             guard let pet else { return }
             pet.onRemove?(pet)
         })
-        item.submenu = m
+        return m
+    }
+
+    /// 调试：让这一只做某个整段动作（这个物种会的全部列出来，通用动作在前、独有特写在后）
+    private func gestureMenu(_ pet: Pet) -> NSMenuItem {
+        let item = NSMenuItem(title: "做动作（调试）", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        let all = pet.species.renderer.gestures.keys
+        func isIntent(_ g: Gesture) -> Bool { if case .intent = g { return true } else { return false } }
+        let intents = all.filter(isIntent).sorted { $0.displayName < $1.displayName }
+        let specials = all.filter { !isIntent($0) }.sorted { $0.displayName < $1.displayName }
+        for (i, group) in [intents, specials].enumerated() {
+            if i == 1 && !group.isEmpty { sm.addItem(.separator()) }
+            for g in group {
+                sm.addItem(ClosureMenuItem(title: g.displayName) { [weak self, weak pet] in
+                    guard let self, let pet else { return }
+                    pet.session?.end()
+                    if pet.isSleeping { pet.brain.cancel(pet) }
+                    pet.brain.force(GestureAction(g), pet, self.lastContext)
+                })
+            }
+        }
+        item.submenu = sm
         return item
     }
 
@@ -168,23 +197,6 @@ extension AppDelegate {
         toggle("假装内存很紧", mon.fakeMemory != nil) { mon.fakeMemory = mon.fakeMemory == nil ? 2 : nil }
         toggle("假装断网", mon.fakeOffline != nil) { mon.fakeOffline = mon.fakeOffline == nil ? true : nil }
 
-        // 单只做某个整段动作（这个物种会的全部列出来）
-        m.addItem(.separator())
-        for pet in pets {
-            let sub = NSMenuItem(title: "\(pet.name) 做动作", action: nil, keyEquivalent: "")
-            let sm = NSMenu()
-            for g in pet.species.renderer.gestures.keys.sorted(by: { $0.name < $1.name }) {
-                sm.addItem(ClosureMenuItem(title: g.name) { [weak self, weak pet] in
-                    guard let self, let pet else { return }
-                    let ctx = self.lastContext
-                    pet.session?.end()
-                    if pet.isSleeping { pet.brain.cancel(pet) }
-                    pet.brain.force(GestureAction(g), pet, ctx)
-                })
-            }
-            sub.submenu = sm
-            m.addItem(sub)
-        }
         item.submenu = m
         return item
     }

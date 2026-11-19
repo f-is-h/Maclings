@@ -79,39 +79,8 @@ final class PetView: NSView {
     override func mouseUp(with event: NSEvent) { pet?.mouseUp() }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let pet else { return }
-        let menu = NSMenu()
-        if DebugMode.enabled {
-            menu.addItem(ClosureMenuItem(title: "摸摸头（调试）") { [weak pet] in pet?.react(.petted, 1.6); pet?.pettedAccum += 1.6 })
-        }
-        if let app = NSApp.delegate as? AppDelegate {
-            for (k, name) in Props.foodNames.enumerated() {
-                menu.addItem(ClosureMenuItem(title: "喂\(name)") { [weak pet, weak app] in
-                    if let pet { app?.care(pet, EatAction(kind: k)) }
-                })
-            }
-            menu.addItem(ClosureMenuItem(title: "喂水") { [weak pet, weak app] in
-                if let pet { app?.care(pet, DrinkAction()) }
-            })
-            menu.addItem(ClosureMenuItem(title: "洗澡") { [weak pet, weak app] in
-                if let pet { app?.care(pet, BathAction()) }
-            })
-            menu.addItem(ClosureMenuItem(title: "成长档案…") { [weak pet, weak app] in
-                if let pet { app?.showProfile(pet) }
-            })
-        }
-        if DebugMode.enabled {
-            menu.addItem(ClosureMenuItem(title: "去睡觉吧（调试）") { [weak pet] in
-                guard let pet, let ctx = pet.lastContext, pet.isGrounded else { return }
-                pet.needs.energy = min(pet.needs.energy, 0.3)
-                pet.brain.force(SleepAction(), pet, ctx)
-            })
-        }
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "送 \(pet.species.displayName) 回家") { [weak pet] in
-            guard let pet else { return }
-            pet.onRemove?(pet)
-        })
+        guard let pet, let app = NSApp.delegate as? AppDelegate else { return }
+        let menu = app.petMenu(pet)
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 }

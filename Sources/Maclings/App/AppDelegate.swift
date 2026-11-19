@@ -182,12 +182,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        for pet in pets { menu.addItem(petMenu(pet)) }
         if pets.count > 1 {
             menu.addItem(ClosureMenuItem(title: "给大家分零食") { [weak self] in
                 self?.pets.forEach { self?.care($0, EatAction(kind: .random(in: 0..<Props.foodNames.count))) }
             })
         }
+        let hint = NSMenuItem(title: "右键点宠物可以喂它、看档案和日记", action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        menu.addItem(hint)
         menu.addItem(ClosureMenuItem(title: "翻译器…") { [weak self] in self?.showTranslator() })
         if DebugMode.enabled && pets.count >= 2 { menu.addItem(showOffMenu()) }
         menu.addItem(soundMenu())

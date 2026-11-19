@@ -86,6 +86,25 @@ enum Gesture: Hashable {
         case .special(let s): return s
         }
     }
+
+    /// 菜单里显示的中文名
+    var displayName: String {
+        let names: [String: String] = [
+            // 通用意图
+            "wave": "挥手", "cheer": "欢呼", "excited": "兴奋", "think": "思考", "idea": "想到了",
+            "lookAround": "东张西望", "facepalm": "捂脸", "sad": "难过", "talk": "说话",
+            "laugh": "大笑", "angry": "生气跺脚", "punch": "出拳", "hurt": "被打中",
+            "coverEars": "捂耳朵", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
+            "shakeDry": "甩干", "yawn": "打哈欠", "stretch": "伸懒腰", "sulk": "生闷气",
+            "peekBack": "偷偷回头看", "confused": "歪头不解", "scared": "害怕发抖",
+            // 物种特写
+            "breakdance": "霹雳舞", "confetti": "撒彩带", "dance": "跳舞", "desktop": "敲台式电脑",
+            "hula": "草裙舞", "laptop": "敲笔记本", "meditate": "打坐", "point": "指一指",
+            "spark": "冒火花", "sway": "摇摆", "turnAround": "转身",
+            "tapFoot": "不耐烦地点脚", "kick": "踢一脚", "march": "踏步", "tiptoe": "踮脚张望", "paw": "刨地",
+        ]
+        return names[name] ?? name
+    }
 }
 
 /// 绘制风格：道具层按它来决定怎么画
