@@ -341,3 +341,82 @@ extension Behaviors {
         }]
     }
 }
+
+extension Pet {
+    /// 被放到窗口侧边旁边（身子挨着侧边、高度在窗口范围里）：扒住侧边，然后自己决定往上爬、往下爬还是跳下去
+    func grabWindowSideIfNear() -> Bool {
+        guard let ctx = lastContext else { return false }
+        let w = ctx.world
+        let half = metrics.bodyWidth / 2
+        for win in w.windows where !w.stageThumbnails.contains(win.id) {
+            // 用实时位置（爬的时候也按它找墙线），拿不到就不抓
+            guard let f = w.liveFrame(of: win.id) else { continue }
+            // 脚在窗口下沿附近到顶边下面一个身高之间才抓得住
+            guard pos.y > f.minY - metrics.height * 0.4, pos.y + metrics.height * 0.8 < f.maxY else { continue }
+            let side: CGFloat
+            if abs(pos.x - (f.minX - half)) < 26 { side = 1 } else if abs(pos.x - (f.maxX + half)) < 26 { side = -1 } else { continue }
+            if Brain.logging { print("    \(name) 被放到窗口边上，扒住了（\(win.owner)）"); fflush(stdout) }
+            // 先换动作再扒墙：换动作时旧动作收尾会松手
+            brain.force(GrabbedWindowAction(window: win.id, side: side), self, ctx)
+            return true
+        }
+        return false
+    }
+}
+
+/// 被放到窗口侧边上扒住以后：愣一下，然后往上爬翻上去、往下爬到底，或者干脆跳下去
+final class GrabbedWindowAction: PetAction {
+    let key = "grabbedWindow"
+    private enum Plan { case up, down, jump }
+    private var plan: Plan = .up
+    private var t = 0.0
+    private let window: CGWindowID
+    private let side: CGFloat
+
+    init(window: CGWindowID, side: CGFloat) {
+        self.window = window
+        self.side = side
+    }
+
+    func start(_ pet: Pet, _ ctx: BrainContext) {
+        pet.startClimbing(side: side, window: window, ctx.world)
+        pet.facingOverride = side
+        // 窗口顶贴着菜单栏就翻不上去，不往上爬
+        let f = ctx.world.liveFrame(of: window)
+        let canTop = f.map { $0.maxY < ctx.world.visibleFrame(near: pet.pos).maxY - 40 } ?? false
+        // 爱冒险的多往上爬，累了的多往下、多跳
+        let brave = pet.personality.adventurousness
+        let r = Double.random(in: 0...1)
+        let up = !canTop ? 0 : pet.stamina > 0.4 ? 0.45 + 0.2 * brave : 0.1
+        plan = r < up ? .up : (r < up + 0.3 ? .down : .jump)
+        pet.spawnSweat()
+        if Brain.logging { print(String(format: "    扒住窗口边，打算：%@ 体力 %.2f", "\(plan)", pet.stamina)); fflush(stdout) }
+    }
+
+    func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
+        t += dt
+        guard pet.wallSide != nil else {
+            if Brain.logging && t < 30 { print(String(format: "    扒窗口结束：%@ y=%.0f t=%.1f", "\(pet.support)", pet.pos.y, t)); fflush(stdout); t = 30 }
+            return !pet.isGrounded && t < 38
+        }
+        if pet.stamina < 0.12 { pet.letGo(); return false }
+        if t < 0.8 { pet.climbVelocity = 0; return true }   // 先扒稳、喘口气
+        switch plan {
+        case .up: pet.climbVelocity = 75
+        case .down: pet.climbVelocity = -75
+        case .jump:
+            if t > 1.6 {
+                let side = pet.wallSide ?? 0
+                pet.letGo()
+                pet.hop(vy: 180, vx: -side * 120)
+                return false
+            }
+        }
+        return t < 60
+    }
+
+    func stop(_ pet: Pet) {
+        pet.climbVelocity = 0
+        pet.resetActionState()
+    }
+}

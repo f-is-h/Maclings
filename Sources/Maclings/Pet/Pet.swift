@@ -794,6 +794,8 @@ final class Pet {
             // 松手速度打六折、封顶 1600：飞得慢一点，能看清它在空中的样子
             vel = (dragVelocity * 0.6).clamped(to: 1600)
             dragMoved = false
+            // 轻轻放在窗口侧边旁边：自己伸手扒住
+            if vel.length < 350, grabWindowSideIfNear() { return }
             if vel.length > 500 {
                 remember(.thrown(speed: Double(vel.length)))
                 sound(.jump, intensity: 0.8)
@@ -1014,7 +1016,7 @@ final class Pet {
         pose.stance = currentStance(moving: moving)
         pose.stanceProgress = CGFloat(mantleProgress ?? 0)
         // 窗口边和屏幕边缘用同一套攀岩姿势（四条腿交替、Codex 腿长统一）；旧的"抱着边爬"手长腿短，不再用
-        pose.climbHug = false
+        pose.climbHug = wallWindow != nil   // 爬的是窗口边：姿势和屏幕边一样，Clawd 的手伸进窗口那一侧
         if case .wall = support, mantleProgress == nil { fillClimbPose(&pose) }
         pose.grounded = isGrounded
         pose.hidden = hidden

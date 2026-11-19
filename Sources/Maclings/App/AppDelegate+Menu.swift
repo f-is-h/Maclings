@@ -55,6 +55,16 @@ extension AppDelegate {
                 pet.brain.force(SleepAction(), pet, self.lastContext)
             })
             m.addItem(gestureMenu(pet))
+            if pets.count >= 2 {
+                // 调试：让这一只当主角表演
+                let show = NSMenuItem(title: "表演（调试，\(pet.name) 主演）", action: nil, keyEquivalent: "")
+                let sm = NSMenu()
+                for (title, _) in showOffScenes() {
+                    sm.addItem(ClosureMenuItem(title: title) { [weak self, weak pet] in self?.perform(scene: title, lead: pet) })
+                }
+                show.submenu = sm
+                m.addItem(show)
+            }
         }
         m.addItem(.separator())
         m.addItem(ClosureMenuItem(title: "送 \(pet.name) 回家") { [weak pet] in
@@ -211,16 +221,19 @@ extension AppDelegate {
         return item
     }
 
-    func perform(scene title: String) {
+    /// 表演一个场景。lead：主角（单只的场景就是它来演，两只的场景它是先动的那只），不给就是第一只
+    func perform(scene title: String, lead: Pet? = nil) {
         guard pets.count >= 2, let run = showOffScenes().first(where: { $0.0 == title })?.1 else { return }
-        let a = pets[0], b = pets[1]
+        let a = lead.flatMap { l in pets.first { $0 === l } } ?? pets[0]
+        guard let b = pets.first(where: { $0 !== a }) else { return }
         for p in [a, b] {
             p.session?.end()
             // 先叫醒、从鼻涕泡上下来，再表演
             if p.support == .floating { p.popBubble() }
             if p.isSleeping { p.brain.cancel(p) }
         }
-        if Brain.logging { print("==== 表演：\(title)"); fflush(stdout) }
+        lastLead = a
+        if Brain.logging { print("==== 表演：\(title)（\(a.name) 主演）"); fflush(stdout) }
         run(a, b, lastContext)
     }
 
@@ -249,7 +262,7 @@ extension AppDelegate {
         let fy = ctx.world.visibleFrame(near: a.pos).minY + 40
         if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: fy)) }
         if b.support != .floor { b.place(at: CGPoint(x: b.pos.x, y: fy)) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.perform(scene: scene) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.perform(scene: scene, lead: self?.lastLead) }
         return false
     }
 
@@ -307,7 +320,7 @@ extension AppDelegate {
             // 从地面开始爬：不在地面就先放下来
             guard a.support == .floor else {
                 a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 40))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "攀岩爬窗口") }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "攀岩爬窗口", lead: self?.lastLead) }
                 return
             }
             a.stamina = 1
@@ -337,6 +350,15 @@ extension AppDelegate {
             // 丢到最前面那个能站的窗口的右边沿附近，配合 scripts/testwindow.swift shrink 测窗口缩小时站不稳
             guard let p = ctx.world.platforms.first else { return }
             a.place(at: CGPoint(x: p.maxX - a.metrics.bodyWidth * 0.3, y: p.y + 30))
+        }
+        add("放到窗口侧边") { a, _, ctx in
+            // 模拟用鼠标拎起来放到某个窗口的侧边旁边
+            guard let win = ctx.world.windows.first(where: { !ctx.world.stageThumbnails.contains($0.id) && $0.frame.height > 300 }) else { return }
+            let f = win.frame, half = a.metrics.bodyWidth / 2
+            let left = f.minX - half > ctx.world.visibleFrame(near: f.origin).minX + 10
+            a.place(at: CGPoint(x: left ? f.minX - half : f.maxX + half, y: f.midY))
+            a.support = .air
+            if !a.grabWindowSideIfNear() && Brain.logging { print("    没扒住"); fflush(stdout) }
         }
         add("捉迷藏") { [weak self] a, b, ctx in
             // 两只都得在地面上：不在就先放下来，落地后再开始

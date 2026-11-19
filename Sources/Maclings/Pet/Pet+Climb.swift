@@ -96,6 +96,7 @@ extension Pet {
         let b = w.visibleFrame(near: pos)
         guard let line = wallLine(side, w) else {
             // 爬着的窗口没了
+            if Brain.logging { print("    \(name) 爬着的窗口没了"); fflush(stdout) }
             wallWindow = nil
             mantleProgress = nil
             fall()
@@ -135,6 +136,7 @@ extension Pet {
             }
             // 往下爬到窗口下沿以下：抓不住了
             if pos.y < f.minY - metrics.height * 0.5 {
+                if Brain.logging { print(String(format: "    %@ 爬到窗口下沿以下 y=%.0f 下沿 %.0f", name, pos.y, f.minY)); fflush(stdout) }
                 if pos.y <= b.minY { landOnFloorFromWall(side, b) } else { letGo() }
                 return
             }

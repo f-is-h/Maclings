@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTick = CACurrentMediaTime()
     private var worldRefreshCountdown = 0.0
     var quietMode = false
+    /// 上一次表演的主角（场景需要等落地再重试时沿用）
+    weak var lastLead: Pet?
     /// 长期记忆：所有宠物的身份、统计、成长、关系
     let store = MemoryStore(root: MemoryStore.defaultRoot())
     private var saveCountdown = 30.0

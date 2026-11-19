@@ -192,7 +192,8 @@ enum ClawdTerrain {
     /// - nearRow / farRow：近处（身体色）和远处（阴影色）那只手的行
     /// - 其余参数同 climbFig
     static func climbGrip(nearRow rn: Int, farRow rf: Int, lift: Int, near: Int, far: Int, back: (Int, Int),
-                          eyes: ClawdParts.Eyes, look: (Int, Int), glance: Bool = false, backKick: Int = 0) -> Framed {
+                          eyes: ClawdParts.Eyes, look: (Int, Int), glance: Bool = false, backKick: Int = 0,
+                          reach: Bool = false) -> Framed {
         var f = Fig()
         f.ground = 4 + lift
         var over = [R(0, 0, 2, 12, .shade)]
@@ -209,6 +210,11 @@ enum ClawdTerrain {
         } else {
             let r = min(rn, 9)
             over += [R(12, r, 4, 2), R(11, r, 1, 2, .shade), R(11, r + 2, 5, 1, .shade)]
+        }
+        // 爬窗口边：手越过墙线扒在窗口这一侧（露出两格），远处的手露出一个指尖
+        if reach {
+            over.append(R(16, min(max(rn, -2), 9) + (rn <= 3 ? 0 : 0), 2, 2))
+            f.arms.append(R(16, min(max(rf, -1), 9) + 1, 1, 1, .shade))
         }
         f.over = over
         func wallLeg(_ len: Int, _ ink: ClawdParts.Ink) -> [R] {
@@ -266,7 +272,7 @@ enum ClawdTerrain {
         let glance = ph < 0 && !pose.climbResting && pose.time.truncatingRemainder(dividingBy: 4.5) > 3.6
         let kick = 0
         return climbGrip(nearRow: rn, farRow: rf, lift: lift, near: near, far: far, back: back,
-                         eyes: eyes, look: glance ? (0, 0) : look, glance: glance, backKick: kick)
+                         eyes: eyes, look: glance ? (0, 0) : look, glance: glance, backKick: kick, reach: pose.climbHug)
     }
 
     // MARK: 抱着窗口边爬（像爬树；朝右拼：窗口侧边在 x = 16，窗口在右边）
@@ -508,13 +514,6 @@ extension ClaudeRenderer {
             let eyes = ClawdTerrain.tiredEyes(pose)
             // 只有停下来的时候才哆嗦
             let dy = pose.climbPhase < 0 ? jitter : 0
-            if pose.climbHug {
-                // 抱着窗口边：一下分四拍（手往上挪两拍、收腿蹭上去两拍）
-                let k = pose.climbPhase >= 0
-                    ? ClawdTerrain.hugCycle(min(3, Int(pose.climbPhase * 4)), down: pose.climbDir < 0, eyes: eyes)
-                    : ClawdTerrain.hugStill(pose)
-                return Pick(clip: k.clip, frame: 0, flip: flip, shift: CGVector(dx: 0, dy: dy))
-            }
             let k = ClawdTerrain.climbPose(pose, eyes: eyes)
             return Pick(clip: k.clip, frame: 0, flip: flip, shift: CGVector(dx: 0, dy: dy))
 

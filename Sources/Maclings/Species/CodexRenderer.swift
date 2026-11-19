@@ -793,7 +793,7 @@ struct CodexRenderer: PetRenderer {
     private func climbRig(_ pose: PetPose) -> (Rig, Bool) {
         let f: CGFloat = pose.facing >= 0 ? 1 : -1
         let tired = min(1, max(0, pose.props.tired))
-        let hug = pose.climbHug
+        let hug = false   // 窗口边也用攀岩姿势（旧的"抱着边爬"手长腿短）
         let l = hug ? hugLimbs(pose) : climbLimbs(pose)
         // 抱着窗口边时身子贴得更紧
         let shift = hug ? Self.climbShift + 6 : Self.climbShift
@@ -1480,17 +1480,21 @@ struct CodexRenderer: PetRenderer {
             return
         }
         if case .ears = arm {
-            // 捂耳朵：胳膊肘往外撑开，小臂折回来，手掌按在脑袋侧面（盖在脑袋前面）
-            let elbow = CGPoint(x: 96 + side * 86, y: 146 - up)
-            capsule(ctx, from: shoulder, to: elbow, width: 19, color: Self.bodyTop, o: o)
-            capsule(ctx, from: elbow, to: hand, width: 19, color: Self.bodyTop, o: o)
-            let c = circle(hand.x, hand.y, 12)
+            // 捂耳朵：胳膊顺着一道往外鼓的弧线绕上去，手按在脑袋侧面（一整条，不分两节）
+            let ctrl = CGPoint(x: 96 + side * 92, y: 132 - up)
+            let path = CGMutablePath()
+            path.move(to: P(shoulder.x, shoulder.y))
+            path.addQuadCurve(to: P(hand.x, hand.y), control: P(ctrl.x, ctrl.y))
             ctx.saveGState()
-            ctx.setFillColor(Self.bodyTop)
+            ctx.setLineCap(.round)
+            ctx.addPath(path)
             ctx.setStrokeColor(Self.outline)
-            ctx.setLineWidth(R(o * 2))
-            ctx.addEllipse(in: c)
-            ctx.drawPath(using: .fillStroke)
+            ctx.setLineWidth(R(19 + o * 2))
+            ctx.strokePath()
+            ctx.addPath(path)
+            ctx.setStrokeColor(Self.bodyTop)
+            ctx.setLineWidth(R(19))
+            ctx.strokePath()
             ctx.restoreGState()
             return
         }
