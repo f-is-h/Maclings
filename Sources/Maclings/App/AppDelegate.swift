@@ -19,11 +19,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var diaryCheck = 60.0
     /// 打开着的信息窗口（翻译器、成长档案、日记）
     var windows: [String: InfoWindow] = [:]
-    var lastContext: BrainContext { BrainContext(world: world, pets: pets, quiet: quietMode, store: store) }
+    var lastContext: BrainContext { BrainContext(world: world, pets: pets, quiet: quietMode || SystemEvents.shared.inMeeting, store: store) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         world.refresh()
         SystemMonitor.shared.start()
+        SystemEvents.shared.start()
+        SystemEvents.shared.onEvent = { [weak self] e in
+            guard let self else { return }
+            SystemEventReactions.handle(e, pets: self.pets) { [unowned self] in self.lastContext }
+        }
         setupStatusItem()
         restoreRoster()
         handleTermination()
@@ -54,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         world.beginFrame(dt: dt)
 
-        let ctx = BrainContext(world: world, pets: pets, quiet: quietMode, store: store)
+        let ctx = BrainContext(world: world, pets: pets, quiet: quietMode || SystemEvents.shared.inMeeting, store: store)
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
         for pet in pets.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
         collisions.resolve(pets, dt: dt)

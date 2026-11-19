@@ -143,12 +143,21 @@ final class TeeterAction: PetAction {
     let key = "teeter"
     private let dir: CGFloat
     private var t = 0.0
-    private let saved = Double.random(in: 0...1) < 0.65
+    private let saved: Bool
+    private let slipTo: CGFloat?
+    private var backing = false
 
-    init(dir: CGFloat) { self.dir = dir }
+    /// - slipTo：开始时脚下滑到哪（脚底中心 x），自己走到边上探头时用
+    /// - saveChance：稳住的概率
+    init(dir: CGFloat, slipTo: CGFloat? = nil, saveChance: Double = 0.65) {
+        self.dir = dir
+        self.slipTo = slipTo
+        saved = Double.random(in: 0...1) < saveChance
+    }
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         pet.stopWalking()
+        if let x = slipTo { pet.pos.x = x }
         pet.isTeetering = true
         pet.stanceOverride = .teeter
         pet.facingOverride = dir
@@ -159,14 +168,20 @@ final class TeeterAction: PetAction {
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
         if t < 1.1 { return pet.isGrounded }
-        pet.isTeetering = false
+        if backing {
+            // 退回站稳的地方之前一直算"站不稳"（脚下余量放宽），免得退着退着掉下去
+            if pet.walkArrived || t > 3 { pet.isTeetering = false; return false }
+            return pet.isGrounded
+        }
         pet.stanceOverride = nil
         if saved {
             // 稳住了，往里退几步，擦汗
             pet.facingOverride = nil
             pet.walk(to: pet.pos.x - dir * 45, speed: 1.2)
-            return false
+            backing = true
+            return true
         }
+        pet.isTeetering = false
         pet.hop(vy: 120, vx: dir * 80)
         pet.sound(.surprised)
         return false
@@ -305,5 +320,24 @@ final class WindowClimbAction: PetAction {
             return !pet.isGrounded || t < 51.2
         }
         return true
+    }
+}
+
+extension Behaviors {
+    /// 站在窗口边上（走到头了）：往下看一眼，脚下一滑，手乱挥保持平衡。大多能稳住，偶尔掉下去
+    static func edgeCandidates(_ pet: Pet, _ ctx: BrainContext) -> [Candidate] {
+        guard case .window(let id) = pet.support, !pet.isTeetering, pet.systemReady("edgeTeeter"),
+              let f = ctx.world.liveFrame(of: id) else { return [] }
+        let inset = pet.windowEdgeInset
+        // 只算真正的窗口边（不是被别的窗口挡住的那一段的边）
+        let dir: CGFloat
+        if pet.pos.x - (f.minX + inset) < 5 { dir = -1 } else if (f.maxX - inset) - pet.pos.x < 5 { dir = 1 } else { return [] }
+        let p = pet.personality
+        return [Candidate(key: "edgeTeeter", score: (0.5 + 0.4 * p.curiosity) * p.weight("edgeTeeter")) {
+            pet.systemCooldown("edgeTeeter", 25...60)
+            // 滑到半个身子探出去、只剩一只脚踩着的位置
+            let x = dir < 0 ? f.minX + pet.metrics.bodyWidth * 0.15 : f.maxX - pet.metrics.bodyWidth * 0.15
+            return TeeterAction(dir: dir, slipTo: x, saveChance: 0.85)
+        }]
     }
 }

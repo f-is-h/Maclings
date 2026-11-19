@@ -76,7 +76,7 @@ final class SoundEngine {
             DispatchQueue.main.async { self.play(cue, voice: voice, pan: pan, intensity: intensity) }
             return
         }
-        guard enabled, !suppressed, volume > 0 else { return }
+        guard enabled, !suppressed, !SystemEvents.shared.inMeeting, volume > 0 else { return }
         let q = Self.quantize(intensity)
         let key = "\(cue.rawValue)|\(Self.voiceKey(voice))|\(q)"
         let samples: [Float]
@@ -100,7 +100,7 @@ final class SoundEngine {
             DispatchQueue.main.async { self.speak(bytes, voice: voice, mood: mood, pan: pan) }
             return plan.duration
         }
-        guard enabled, !suppressed, volume > 0 else { return plan.duration }
+        guard enabled, !suppressed, !SystemEvents.shared.inMeeting, volume > 0 else { return plan.duration }
         let key = "\(bytes.map { String($0, radix: 16) }.joined(separator: "."))|\(Self.voiceKey(voice))|\(mood)"
         let samples: [Float]
         if let cached = speechCache.get(key) {

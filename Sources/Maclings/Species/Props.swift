@@ -19,7 +19,8 @@ enum PropsRenderer {
                 switch props.fallGear {
                 case .parachute: s.parachute(props.parachute)
                 case .umbrella: s.umbrella(props.parachute)
-                case .skirt, .flap: break   // 物种自己画
+                case .skirt: s.skirtCanopy(props.parachute)
+                case .flap: break   // 物种自己画
                 }
             }
             if props.wet > 0.5 && pose.grounded && pose.stance != .carried { s.puddle(props.wet) }  // 脚踩着地才有水洼
@@ -728,6 +729,59 @@ private struct Scene {
         // 伞尖
         p.circle(CGPoint(x: base.x, y: base.y + hh + 1.5), p.px ? p.s : 1.6, fill: Pal.outline, stroke: nil)
         ctx.restoreGState()
+    }
+
+    // MARK: 草裙兜风
+
+    /// 把草裙脱下来当伞：两只手撑开裙腰，腰带在头顶上拱成一道弧，草叶被风兜得往上翻、鼓成一团，叶尖乱抖。
+    /// 0…0.25 是刚撑开（叶子还耷拉着），之后鼓起来
+    func skirtCanopy(_ v: CGFloat) {
+        let open = min(1, max(0, (v - 0.1) / 0.6))
+        let (hl, hr) = a.hand.x <= a.otherHand.x ? (a.hand, a.otherHand) : (a.otherHand, a.hand)
+        let ceiling = m.height + 150 - 6
+        let top = min(a.headTop.y + 10 + 6 * open, ceiling - 40)
+        let line = p.px ? p.s : 1.2
+        // 腰带：从左手经过头顶到右手的一道弧
+        func band(_ u: CGFloat) -> CGPoint {
+            let x = hl.x + (hr.x - hl.x) * u
+            let lift = sin(.pi * u)
+            return CGPoint(x: x, y: hl.y + (hr.y - hl.y) * u + (top - (hl.y + hr.y) / 2) * lift)
+        }
+        let n = p.px ? 7 : 15
+        let grass = [Pal.rgb(0x8cc152), Pal.rgb(0x6ea83a), Pal.rgb(0x9bd060)]
+        // 草叶：从腰带往外、往上翻，越靠中间越竖
+        var blades: [CGPath] = []
+        for i in 0..<n {
+            let u = CGFloat(i) / CGFloat(n - 1)
+            let root = band(u)
+            let out = (u - 0.5) * 2                        // -1 左 … 1 右
+            let len = (20 + 12 * (1 - abs(out))) * (0.55 + 0.45 * open) + (p.px ? 2 : 0)
+            let flutter = sin(t * 13 + CGFloat(i) * 1.7) * (2 + 2 * open)
+            // 没鼓起来时往下耷拉，鼓起来往上翻
+            let ang = (-.pi / 2 - out * 0.3) * (1 - open) + (.pi / 2 - out * 0.95) * open
+            let tip = CGPoint(x: root.x + cos(ang) * len + flutter * 0.4, y: root.y + sin(ang) * len + flutter * 0.3)
+            let ctrl = CGPoint(x: root.x + cos(ang) * len * 0.5 - out * 4, y: root.y + sin(ang) * len * 0.6 + 3 * open)
+            let blade = CGMutablePath()
+            blade.move(to: root); blade.addQuadCurve(to: tip, control: ctrl)
+            blades.append(blade)
+        }
+        // 先描完所有叶子的边，再统一上色：叶子挤在一起时不会糊成一团黑
+        for b in blades { p.stroke(b, Pal.outline, width: p.px ? 3 * p.s : 4.2, cap: .round) }
+        for (i, b) in blades.enumerated() { p.stroke(b, grass[i % 3], width: p.px ? 1.6 * p.s : 2.4, cap: .round) }
+        // 腰带本身和一朵小花
+        let belt = CGMutablePath()
+        for k in 0...12 {
+            let pt = band(CGFloat(k) / 12)
+            if k == 0 { belt.move(to: pt) } else { belt.addLine(to: pt) }
+        }
+        p.stroke(belt, Pal.outline, width: p.px ? 3 * p.s : 4.4, cap: .round)
+        p.stroke(belt, Pal.rgb(0xc9a15a), width: p.px ? p.s : 2.4, cap: .round)
+        let flower = band(0.5)
+        for k in 0..<5 {
+            let ang = CGFloat(k) / 5 * 2 * .pi + t * 0.5
+            p.circle(CGPoint(x: flower.x + cos(ang) * 2.6, y: flower.y + sin(ang) * 2.6), 2, fill: Pal.rgb(0xe86a92), stroke: Pal.outline, width: line * 0.7)
+        }
+        p.circle(flower, 1.4, fill: Pal.rgb(0xf6d860), stroke: nil)
     }
 
     // MARK: 降落伞

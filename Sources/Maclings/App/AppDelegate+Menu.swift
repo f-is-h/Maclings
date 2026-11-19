@@ -196,6 +196,16 @@ extension AppDelegate {
         toggle("假装电脑很热（CPU 95%）", mon.fakeCPU != nil) { mon.fakeCPU = mon.fakeCPU == nil ? 0.95 : nil }
         toggle("假装内存很紧", mon.fakeMemory != nil) { mon.fakeMemory = mon.fakeMemory == nil ? 2 : nil }
         toggle("假装断网", mon.fakeOffline != nil) { mon.fakeOffline = mon.fakeOffline == nil ? true : nil }
+        let ev = SystemEvents.shared
+        toggle("假装电量低", ev.fakeLowBattery != nil) { ev.fakeLowBattery = ev.fakeLowBattery == nil ? true : nil }
+        toggle("假装在开会", ev.fakeMeeting != nil) { ev.fakeMeeting = ev.fakeMeeting == nil ? true : nil }
+        toggle("假装是深夜", ev.fakeLateNight != nil) { ev.fakeLateNight = ev.fakeLateNight == nil ? true : nil }
+        // 假装系统事件（点一下触发一次）
+        m.addItem(.separator())
+        for (title, e) in [("假装：你回来了（屏幕唤醒）", SystemEvents.Event.userBack), ("假装：切到深色模式", .darkMode(true)),
+                           ("假装：切到浅色模式", .darkMode(false)), ("假装：插上电源", .pluggedIn), ("假装：音量开到最大", .loud)] {
+            m.addItem(ClosureMenuItem(title: title) { ev.fire(e) })
+        }
 
         item.submenu = m
         return item

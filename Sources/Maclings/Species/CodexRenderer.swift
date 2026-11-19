@@ -9,7 +9,7 @@ struct CodexRenderer: PetRenderer {
     /// 参考画布 1 像素 = k 点
     private static let k: CGFloat = 0.38
     static let metrics = PetMetrics(bodyWidth: 143 * k, height: 169 * k, eyeHeight: 99 * k,
-                                    climbStride: 16, climbGrip: 66)
+                                    climbStride: 16, climbGrip: 66, footReach: 22 * k)
 
     var style: RenderStyle { .smooth }
 

@@ -85,6 +85,8 @@ final class Pet {
     /// 到这个时间之前不主动开口（聊天、邀请、挑衅、跟主人抱怨），免得说个不停
     /// 对电脑状态的反应各自的冷却到期时间
     var systemReadyAt: [String: Date] = [:]
+    /// 切到深色模式时戴上睡帽，戴到这个时间（nil 表示不归系统事件管）
+    var nightcapUntil: Date?
     var talkReadyAt = Date().addingTimeInterval(.random(in: 20...60))
     /// 说完一次话后安静一会儿（只会往后推，不会提前）
     func quietDown(_ range: ClosedRange<Double>) {
@@ -268,6 +270,10 @@ final class Pet {
         let w = ctx.world
         updateNeeds(dt)
         updateReaction(dt)
+        if let until = nightcapUntil {
+            props.nightcap = Date() < until
+            if !props.nightcap { nightcapUntil = nil }
+        }
         recoverStamina(dt)
         moodBoost *= exp(-dt / 60)
         senseCursor(dt, w)
@@ -290,7 +296,9 @@ final class Pet {
             needs.energy = min(1, needs.energy + dt / 35)
         } else {
             let active = abs(walkVelocity) > 1 || support == .air
-            needs.energy = max(0, needs.energy - dt / (active ? 220 : 400) * personality.sleepiness)
+            // 深夜困得快
+            let night = SystemEvents.shared.lateNight ? 1.6 : 1
+            needs.energy = max(0, needs.energy - dt / (active ? 220 : 400) * personality.sleepiness * night)
         }
         let relief = brain.current?.boredomRelief ?? 0
         let grow = isSleeping ? -0.01 : 1.0 / 50.0
@@ -549,7 +557,9 @@ final class Pet {
         let r = walkableRange(w)
         let tx = clamp(target, r.lowerBound, r.upperBound)
         let d = tx - pos.x
-        let tiredMul: CGFloat = needs.energy < 0.25 ? 0.6 : 1
+        // 累了、电量低没精神、你在开会（蹑手蹑脚）都走得慢
+        let ev = SystemEvents.shared
+        let tiredMul: CGFloat = (needs.energy < 0.25 || ev.lowBattery ? 0.6 : 1) * (ev.inMeeting ? 0.6 : 1)
         let speed = personality.walkSpeed * walkSpeedMul * tiredMul
         if abs(d) <= max(1.5, speed * dt) {
             pos.x = tx
@@ -563,6 +573,15 @@ final class Pet {
     }
 
     /// 当前脚下能走的范围（脚底中心的 x）
+    /// macOS 窗口顶角的圆角半径（各版本、各种窗口不一样，取个中间值）
+    static let windowCorner: CGFloat = 12
+
+    /// 站在窗口顶上时，中心离窗口左右边至少多远：脚的外沿刚好踩在圆角以内
+    var windowEdgeInset: CGFloat {
+        let reach = metrics.footReach > 0 ? metrics.footReach : metrics.bodyWidth * 0.3
+        return max(metrics.bodyWidth * 0.3, Self.windowCorner + reach)
+    }
+
     func walkableRange(_ w: WorldModel) -> ClosedRange<CGFloat> {
         let half = metrics.bodyWidth * 0.5
         var lo: CGFloat
@@ -570,14 +589,16 @@ final class Pet {
         switch support {
         case .window(let id):
             guard let f = w.liveFrame(of: id) else { return pos.x...pos.x }
-            lo = f.minX + half * 0.6
-            hi = f.maxX - half * 0.6
+            // 窗口顶角是圆的：脚要踩在平的那一段上，不然看起来一只脚悬空
+            let inset = windowEdgeInset
+            lo = f.minX + inset
+            hi = f.maxX - inset
             // 优先限制在没被挡住的那一段
             for p in w.platforms where p.windowID == id {
                 let off = f.minX - p.windowMinX
                 if pos.x >= p.minX + off - 2 && pos.x <= p.maxX + off + 2 {
-                    lo = p.minX + off + half * 0.6
-                    hi = p.maxX + off - half * 0.6
+                    lo = p.minX + off + inset
+                    hi = p.maxX + off - inset
                     break
                 }
             }
@@ -990,7 +1011,8 @@ final class Pet {
         )
         pose.stance = currentStance(moving: moving)
         pose.stanceProgress = CGFloat(mantleProgress ?? 0)
-        pose.climbHug = wallWindow != nil
+        // 窗口边和屏幕边缘用同一套攀岩姿势（四条腿交替、Codex 腿长统一）；旧的"抱着边爬"手长腿短，不再用
+        pose.climbHug = false
         if case .wall = support, mantleProgress == nil { fillClimbPose(&pose) }
         pose.grounded = isGrounded
         pose.hidden = hidden

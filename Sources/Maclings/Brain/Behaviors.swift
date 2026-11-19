@@ -121,6 +121,8 @@ enum Behaviors {
 
         // 电脑状态：热、挤、断网
         out += systemCandidates(pet, ctx)
+        out += systemEventCandidates(pet, ctx)
+        out += edgeCandidates(pet, ctx)
 
         // 饿了、渴了、脏了：跟主人抱怨
         if let m = pet.memory, !ctx.quiet {

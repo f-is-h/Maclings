@@ -11,6 +11,8 @@ struct PetMetrics {
     /// 攀岩：相邻两个岩点的距离（每一下爬多高），和扒着不动时高处那只手抓的高度（离脚底）
     var climbStride: CGFloat = 16
     var climbGrip: CGFloat = 60
+    /// 站着时最外侧那只脚的外沿离中心多远（站在窗口顶上时不让脚踩到圆角外面）。0 表示按身宽的 0.3 估
+    var footReach: CGFloat = 0
 }
 
 /// 性格：同一套行为，乘上不同的权重就是不同的性格

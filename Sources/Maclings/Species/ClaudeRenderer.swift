@@ -9,7 +9,7 @@ struct ClaudeRenderer: PetRenderer {
     /// 身体 16×16 像素，眼睛在脚底往上第 13 行附近
     /// 攀岩一下爬 5 格；高处的手抓在身体顶上方半格（手掌顶露出身体一格），低处的手正好在胸前
     static let metrics = PetMetrics(bodyWidth: 16 * pixel, height: 16 * pixel, eyeHeight: 13 * pixel,
-                                    climbStride: 5 * pixel, climbGrip: 16.5 * pixel)
+                                    climbStride: 5 * pixel, climbGrip: 16.5 * pixel, footReach: 5.5 * pixel)
 
     /// 一段动画怎么播：从 start 开始，播到 end 停住；有 loop 时在区间里循环。
     /// out 是循环动作收尾用的退出段（比如合上电脑）。
@@ -162,11 +162,6 @@ struct ClaudeRenderer: PetRenderer {
 
         // 在空中：按竖直速度选帧（原版的规则），并把脚底对齐到第 0 帧的位置
         if !pose.grounded {
-            if pose.props.parachute > 0.2 && pose.props.fallGear == .skirt {
-                // 草裙鼓起来当伞：直接放原版草裙舞的帧，边扭边慢慢落
-                let c = ClawdSprites.clip("Hula")
-                return Pick(clip: c, frame: Spec(sprite: "", start: 6, loop: 0...53, fps: 12).frame(at: pose.time), flip: flip)
-            }
             let vy = -pose.velocity.dy  // 原版 y 向下
             let f = vy < -300 ? 5 : vy < -80 ? 6 : vy < 80 ? 7 : vy < 300 ? 10 : 11
             return Pick(clip: jumping, frame: f, flip: flip, shift: jumpShift(jumping, f))
