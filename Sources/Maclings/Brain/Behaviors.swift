@@ -119,6 +119,9 @@ enum Behaviors {
             }
         }
 
+        // 电脑状态：热、挤、断网
+        out += systemCandidates(pet, ctx)
+
         // 饿了、渴了、脏了：跟主人抱怨
         if let m = pet.memory, !ctx.quiet {
             if m.isHungry { out.append(Candidate(key: "complain", score: 0.25) { ComplainAction(topic: .food) }) }

@@ -119,6 +119,10 @@ struct PetAnchors {
 enum HeldItem: Equatable {
     case food(Int)   // 种类编号，道具层决定画成什么
     case water
+    /// 扇子（热的时候扇风）
+    case fan
+    /// 天线（断网时举着找信号）；found 是刚找到信号
+    case antenna(found: Bool)
 }
 
 /// 身上的道具和状态效果。由 Pet 每帧填好，道具层只读。

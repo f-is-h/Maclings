@@ -198,6 +198,18 @@ struct ClaudeRenderer: PetRenderer {
             return parts(a.fig(at: pose.gestureTime))
         }
 
+        // 站着举扇子 / 天线：前手举起来（部件拼的）
+        if pose.stance == .stand, pose.grounded, pose.moveSpeed <= 5 {
+            switch pose.props.held {
+            case .fan?:
+                let up = Int(pose.time * 8) % 2
+                return parts(ClawdParts.fig { $0.eyes = .flat; $0.arms = [ClawdParts.R(-4, 4, 4, 4), ClawdParts.R(16, 1 + up, 3, 4)] })
+            case .antenna?:
+                return parts(ClawdParts.fig { $0.look = (0, -1); $0.arms = [ClawdParts.R(-4, 4, 4, 4), ClawdParts.R(16, -3, 3, 6)] })
+            default: break
+            }
+        }
+
         if pose.moveSpeed > 5 {
             // 快了就跑，慢了就走；脚步频率跟着速度变
             if pose.moveSpeed > 75 {

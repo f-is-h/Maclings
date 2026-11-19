@@ -455,7 +455,19 @@ struct CodexRenderer: PetRenderer {
 
     // MARK: - 选帧
 
+    /// 选骨架，再按手里拿的东西调整手臂：扇子举到脸旁边来回扇，天线举过头顶
     private func pick(_ pose: PetPose) -> (Rig, mirror: Bool) {
+        var (r, mirror) = pickBase(pose)
+        guard pose.stance == .stand, pose.grounded, pose.gesture == nil, !pose.dragged else { return (r, mirror) }
+        switch pose.props.held {
+        case .fan?: r.armR = .rel(30, 30 + 4 * CGFloat(sin(pose.time * 16)))
+        case .antenna?: r.armR = .rel(16, 40)
+        default: break
+        }
+        return (r, mirror)
+    }
+
+    private func pickBase(_ pose: PetPose) -> (Rig, mirror: Bool) {
         let left = pose.facing < 0
         let t = pose.time
         if pose.dragged || pose.stance == .dragged {

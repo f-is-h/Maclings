@@ -359,6 +359,13 @@
 - **两只一起扑鼠标**：都在扑（`pet.pouncing`）时空中撞上会撞成一团、各自头晕。
 - **调试**：`MACLINGS_SNAPSHOT_SET=v3` 画新站姿和参考线；`MACLINGS_LOG=1` 会打印支撑面变化（`↕︎ floor → wall(1.0)`）和谁打断了行为（`✋`）；`scripts/testwindow.swift` 在另一个进程里开测试窗口（缩小、弹出、全屏、贴着 Dock）；配合调试场景「放到窗口边上」（`MACLINGS_DEMO_SCENES=放到窗口边上 MACLINGS_DEMO_INTERVAL=5`）测站不稳。开着前台调度时新开的测试窗口会被收进左边的缩略图里。
 
+### 8.6 0.4.0：感知真实世界
+
+- **电脑状态**（`World/SystemMonitor.swift`，不需要权限）：每 2 秒采样。CPU 用 `host_statistics(HOST_CPU_LOAD_INFO)` 算近 20 秒平均（超过 80% 算热）；内存压力读 `kern.memorystatus_vm_pressure_level`（警告 = 1、严重 = 2）；网络用 `NWPathMonitor`。
+- **反应**（`Brain/SystemReactions.swift`）：热 → 掏出扇子扇风、冒汗（`HotAction`）；内存紧 → 跑到同伴身边挤着发抖，没有同伴就缩到屏幕角落（`CrampedAction`）；断网 → 举着天线慢慢走来走去找信号，网回来时天线变绿、跳一下（`SearchSignalAction`）。都是闲着时的候选，每种各有冷却（`Pet.systemReadyAt`），性格权重键是 `hot` / `cramped` / `offline`。
+- 扇子、天线是手持道具（`HeldItem.fan` / `.antenna`）。站着拿着时两个绘制器各自把前手举起来（Codex 改骨架手臂，Clawd 用部件拼一个举手站姿），这是绘制器读 `props.held` 决定的，行为层不管手怎么摆。
+- 调试：`MACLINGS_FAKE_CPU=0.95`、`MACLINGS_FAKE_MEM=2`、`MACLINGS_FAKE_OFFLINE=1` 覆盖真实值；调试版"表演"菜单里有"假装电脑很热 / 内存很紧 / 断网"开关。`MACLINGS_LOG=1` 时电脑状态一变就打一行日志。
+
 ## 9. 关键参数
 
 | 参数 | 位置 | 现值 | 调整方向 |

@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         world.refresh()
+        SystemMonitor.shared.start()
         setupStatusItem()
         restoreRoster()
         handleTermination()

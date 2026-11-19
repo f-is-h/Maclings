@@ -83,6 +83,8 @@ final class Pet {
     /// 正在说的话
     var speech: SpeechState?
     /// 到这个时间之前不主动开口（聊天、邀请、挑衅、跟主人抱怨），免得说个不停
+    /// 对电脑状态的反应各自的冷却到期时间
+    var systemReadyAt: [String: Date] = [:]
     var talkReadyAt = Date().addingTimeInterval(.random(in: 20...60))
     /// 说完一次话后安静一会儿（只会往后推，不会提前）
     func quietDown(_ range: ClosedRange<Double>) {

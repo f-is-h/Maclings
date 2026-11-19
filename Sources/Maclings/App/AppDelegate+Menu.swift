@@ -156,6 +156,18 @@ extension AppDelegate {
         for (title, _) in showOffScenes() {
             m.addItem(ClosureMenuItem(title: title) { [weak self] in self?.perform(scene: title) })
         }
+        // 假装电脑状态（覆盖真实值，再点一次恢复）
+        m.addItem(.separator())
+        let mon = SystemMonitor.shared
+        func toggle(_ title: String, _ on: Bool, _ flip: @escaping () -> Void) {
+            let it = ClosureMenuItem(title: title, handler: flip)
+            it.state = on ? .on : .off
+            m.addItem(it)
+        }
+        toggle("假装电脑很热（CPU 95%）", mon.fakeCPU != nil) { mon.fakeCPU = mon.fakeCPU == nil ? 0.95 : nil }
+        toggle("假装内存很紧", mon.fakeMemory != nil) { mon.fakeMemory = mon.fakeMemory == nil ? 2 : nil }
+        toggle("假装断网", mon.fakeOffline != nil) { mon.fakeOffline = mon.fakeOffline == nil ? true : nil }
+
         // 单只做某个整段动作（这个物种会的全部列出来）
         m.addItem(.separator())
         for pet in pets {

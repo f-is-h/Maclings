@@ -205,8 +205,58 @@ private struct Scene {
             default: s.cookie()
             }
         case .water: s.cup()
+        case .fan: s.fan()
+        // 天线顶要高过头顶一截（不同物种手的高度差很多）
+        case .antenna(let found): s.antenna(found: found, height: max(20, (a.headTop.y + 12 - c.y) / z))
         }
         ctx.restoreGState()
+    }
+
+    /// 折扇：扇骨从手里散开，扇面朝着脸，快速来回摆
+    fileprivate func fan() {
+        let swing = sin(t * 16) * 0.45
+        ctx.saveGState()
+        ctx.rotate(by: 0.5 + swing)
+        let r: CGFloat = 11, r0: CGFloat = 3
+        let a0: CGFloat = .pi * 0.15, a1: CGFloat = .pi * 0.85
+        let face = CGMutablePath()
+        face.addArc(center: .zero, radius: r, startAngle: a0, endAngle: a1, clockwise: false)
+        face.addArc(center: .zero, radius: r0, startAngle: a1, endAngle: a0, clockwise: true)
+        face.closeSubpath()
+        p.fillStroke(face, fill: Pal.fanPaper)
+        // 扇骨
+        // 像素风格子粗，扇骨多了会把扇面盖满，只画两根
+        let ribs = CGMutablePath()
+        for i in (p.px ? [1, 3] : Array(0...4)) {
+            let ang = a0 + (a1 - a0) * CGFloat(i) / 4
+            ribs.move(to: CGPoint(x: cos(ang) * r0, y: sin(ang) * r0))
+            ribs.addLine(to: CGPoint(x: cos(ang) * r * 0.95, y: sin(ang) * r * 0.95))
+        }
+        p.stroke(ribs, Pal.fanRib, width: p.px ? p.s : 0.8)
+        p.circle(.zero, p.px ? p.s : 1.4, fill: Pal.fanRib)
+        ctx.restoreGState()
+    }
+
+    /// 天线：一根杆子举过头顶，顶上一个小球；没信号时冒灰色的问号弧线，找到时绿色的信号波一圈圈往外扩
+    fileprivate func antenna(found: Bool, height: CGFloat) {
+        let top = CGPoint(x: 0, y: height)
+        let pole = CGMutablePath(); pole.move(to: CGPoint(x: 0, y: -3)); pole.addLine(to: top)
+        p.stroke(pole, Pal.outline, width: p.px ? p.s : 1.3)
+        p.circle(top, p.px ? 1.5 * p.s : 2.2, fill: found ? Pal.signalOn : Pal.signalOff, stroke: Pal.outline)
+        // 信号波：两侧各两道弧
+        let ph = (t * (found ? 2.2 : 1.2)).truncatingRemainder(dividingBy: 1)
+        for k in 0..<2 {
+            let u = (ph + CGFloat(k) * 0.5).truncatingRemainder(dividingBy: 1)
+            let rr = 4 + u * 7
+            let alpha = found ? (1 - u) : (1 - u) * 0.6
+            let color = (found ? Pal.signalOn : Pal.signalOff).copy(alpha: alpha) ?? Pal.signalOff
+            for side: CGFloat in [-1, 1] {
+                let arc = CGMutablePath()
+                let mid: CGFloat = side > 0 ? 0 : .pi
+                arc.addArc(center: top, radius: rr, startAngle: mid - 0.6, endAngle: mid + 0.6, clockwise: false)
+                p.stroke(arc, color, width: p.px ? p.s : 1)
+            }
+        }
     }
 
     /// 小鱼干：银灰色的小鱼，叉形尾巴
@@ -937,6 +987,10 @@ enum Pal {
     static let bandagePad = rgb(0xd99a5e)
     static let bandageLine = rgb(0x9a6436)
     static let fish = rgb(0xc3cdd8)
+    static let fanPaper = rgb(0xf6e7c8)
+    static let fanRib = rgb(0x9b6b3d)
+    static let signalOn = rgb(0x4cc96f)
+    static let signalOff = rgb(0x9aa3ad)
     static let fishDark = rgb(0x7f8ea3)
     static let rice = rgb(0xfdfdf8)
     static let nori = rgb(0x1f3a2c)

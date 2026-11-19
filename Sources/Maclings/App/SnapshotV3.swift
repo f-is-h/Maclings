@@ -50,6 +50,9 @@ enum SnapshotV3 {
         }
         add("站着累了", .none) { $0.props.tired = 1 }
         add("躲在窗口后面", .none) { $0.occluders = [CGRect(x: 8, y: -100, width: 200, height: 300)] }
+        add("热：扇扇子", .none) { $0.props.held = .fan }
+        add("断网：举天线", .none) { $0.props.held = .antenna(found: false) }
+        add("找到信号", .none) { $0.props.held = .antenna(found: true); $0.time = 0.2 }
         // Clawd 用腿做文章的特写（Codex 不会，画成站着）
         for (name, t) in [("tapFoot", 0.1), ("kick", 0.05), ("kick", 0.4), ("march", 0.0), ("march", 0.3), ("tiptoe", 0.5), ("paw", 0.0)] {
             add("\(name) \(t)", .none) { $0.gesture = .special(name); $0.gestureTime = t; $0.gestureDuration = 3 }
