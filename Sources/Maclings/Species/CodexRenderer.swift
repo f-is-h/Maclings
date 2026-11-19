@@ -1280,28 +1280,100 @@ struct CodexRenderer: PetRenderer {
     }
 
     /// 原版的方块腿：蹲下时变短
+    // MARK: 腿（统一画法）
+    //
+    // 每条腿都是"胯 → 脚"：胯在身体底下固定的两个位置（藏在身子后面），脚由姿势给。
+    // 腿是一个顺着胯→脚方向的圆角长条（宽 18、圆角 8，竖直时和原版站姿逐像素一致）；
+    // 胯到脚比自然长度短时膝盖弯成两段，比最长还远时脚被拉回最长处，所以任何姿势里腿都不会忽长忽短。
+
+    /// 腿的宽度和圆角（参考像素）
+    private static let legWidth: CGFloat = 18, legCorner: CGFloat = 8
+    /// 自然长度：胯的顶边到脚底（原版站姿 176 → 199）
+    static let legLength: CGFloat = 23
+    /// 最长能伸多长（够墙、蹬地时）
+    private static let legReach: CGFloat = 30
+    /// 两条腿的中线和胯的顶边
+    private static let hipX: [CGFloat] = [83, 109]
+    private static let hipY: CGFloat = 176
+
+    /// 参考画布坐标 → 画布坐标（和 P 一样）
+    private var refToCanvas: CGAffineTransform {
+        CGAffineTransform(a: Self.k, b: 0, c: 0, d: -Self.k, tx: -96 * Self.k, ty: 199 * Self.k)
+    }
+
+    /// 一段腿：从 a（顶边中点）到 b（底边中点）的圆角长条
+    private func legSegment(_ a: CGPoint, _ b: CGPoint) -> CGPath {
+        let dx = b.x - a.x, dy = b.y - a.y
+        if dx == 0 && dy > 0 {
+            // 竖直的腿直接按原版的矩形画，保证站姿逐像素一致
+            let w = Self.legWidth
+            let r = rect(a.x - w / 2, a.y, a.x + w / 2, a.y + max(10, dy))
+            return CGPath(roundedRect: r, cornerWidth: R(Self.legCorner), cornerHeight: R(Self.legCorner), transform: nil)
+        }
+        let len = max(10, hypot(dx, dy))
+        // 局部坐标：y 轴顺着 a → b
+        let ang = atan2(dy, dx) - .pi / 2
+        var t = CGAffineTransform(rotationAngle: ang).concatenating(CGAffineTransform(translationX: a.x, y: a.y)).concatenating(refToCanvas)
+        let w = Self.legWidth
+        return CGPath(roundedRect: CGRect(x: -w / 2, y: 0, width: w, height: len),
+                      cornerWidth: Self.legCorner, cornerHeight: Self.legCorner, transform: &t)
+    }
+
+    /// 画一条腿。knee：膝盖往哪边弯（参考画布方向，y 向下）；straight：不弯（站姿的腿按原版伸缩）
+    private func drawLeg(_ ctx: CGContext, hip: CGPoint, foot: CGPoint, knee: CGVector, o: CGFloat,
+                         color: CGColor? = nil, straight: Bool = false) {
+        var f = foot
+        var dx = f.x - hip.x, dy = f.y - hip.y
+        var d = max(0.001, hypot(dx, dy))
+        if !straight && d > Self.legReach {
+            f = CGPoint(x: hip.x + dx / d * Self.legReach, y: hip.y + dy / d * Self.legReach)
+            dx = f.x - hip.x; dy = f.y - hip.y; d = Self.legReach
+        }
+        var segs = [legSegment(hip, f)]
+        if !straight && d < Self.legLength - 0.5 {
+            // 两段各占一半长度，膝盖从中点往 knee 那一侧顶出去
+            let half = Self.legLength / 2
+            let bulge = sqrt(max(0, half * half - d * d / 4))
+            var nx = -dy / d, ny = dx / d
+            if nx * knee.dx + ny * knee.dy < 0 { nx = -nx; ny = -ny }
+            let k = CGPoint(x: (hip.x + f.x) / 2 + nx * bulge, y: (hip.y + f.y) / 2 + ny * bulge)
+            segs = [legSegment(hip, k), legSegment(k, f)]
+        }
+        // 先把所有段的描边画完，再填色，关节处不会有一道缝
+        ctx.saveGState()
+        ctx.setStrokeColor(Self.outline)
+        ctx.setLineWidth(R(o) * 2)
+        ctx.setLineJoin(.round)
+        for p in segs { ctx.addPath(p); ctx.strokePath() }
+        ctx.setFillColor(color ?? Self.bodyBottom)
+        for p in segs {
+            ctx.saveGState(); ctx.addPath(p); ctx.clip(); ctx.fill(p.boundingBoxOfPath); ctx.restoreGState()
+        }
+        ctx.restoreGState()
+    }
+
+    /// 站着、走路、跳：两条腿竖直向下，按原版的 legL / legR 平移和收短
     private func drawStandingLegs(_ ctx: CGContext, _ rig: Rig, pose: PetPose, o: CGFloat) {
-        for (i, x) in [CGFloat(74), 100].enumerated() {
+        for i in 0..<2 {
             let leg = i == 0 ? rig.legL : rig.legR
             let dragged = pose.dragged || pose.stance == .dragged
             let swing = CGFloat(sin(pose.time * 9 + Double(i) * 2)) * (dragged ? 4 : 0)
-            let top = 176 - rig.lift + rig.squat * 0.6
-            let bottom = 199 - rig.lift - leg.lift + (dragged ? 5 : 0)
-            let r = rect(x + leg.dx + swing, top, x + 18 + leg.dx + swing, max(bottom, top + 10))
-            fillWithOutline(ctx, CGPath(roundedRect: r, cornerWidth: R(8), cornerHeight: R(8), transform: nil), o) {
-                ctx.setFillColor(Self.bodyBottom); ctx.fill(r)
-            }
+            let top = Self.hipY - rig.lift + rig.squat * 0.6
+            let bottom = Self.hipY + Self.legLength - rig.lift - leg.lift + (dragged ? 5 : 0)
+            let x = Self.hipX[i] + leg.dx + swing
+            drawLeg(ctx, hip: CGPoint(x: x, y: top), foot: CGPoint(x: x, y: max(bottom, top + 10)),
+                    knee: CGVector(dx: 0, dy: -1), o: o, straight: true)
         }
     }
 
     /// 坐着：两条腿朝前摊开，露出脚掌
     private func drawSittingLegs(_ ctx: CGContext, up: CGFloat, o: CGFloat) {
-        for s: CGFloat in [-1, 1] {
-            let hip = CGPoint(x: 96 + s * 13, y: 182 - up)
-            let foot = CGPoint(x: 96 + s * 30, y: 194)
-            capsule(ctx, from: hip, to: foot, width: 17, color: Self.bodyBottom, o: o)
+        for (i, s) in [CGFloat(-1), 1].enumerated() {
+            let hip = CGPoint(x: Self.hipX[i], y: Self.hipY - up)
+            let foot = CGPoint(x: 96 + s * 30, y: 199)
+            drawLeg(ctx, hip: hip, foot: foot, knee: CGVector(dx: s, dy: -1), o: o)
             // 脚掌朝着镜头，是一个扁扁的椭圆
-            let sole = circle(foot.x + s * 2, foot.y - 1, 9).insetBy(dx: 0, dy: R(1.5))
+            let sole = circle(foot.x + s * 2, foot.y - 6, 9).insetBy(dx: 0, dy: R(1.5))
             ctx.saveGState()
             ctx.setFillColor(Self.bodyTop)
             ctx.setStrokeColor(Self.outline)
@@ -1312,43 +1384,34 @@ struct CodexRenderer: PetRenderer {
         }
     }
 
-    /// 悬空耷拉：从屁股往下垂，前后晃
+    /// 悬空耷拉：腿伸直往下垂，绕胯前后晃（长度和站着时一样）
     private func drawDanglingLegs(_ ctx: CGContext, up: CGFloat, phase: CGFloat, o: CGFloat) {
-        for (i, s) in [CGFloat(-1), 1].enumerated() {
-            let sw = sin(phase * 3.2 + CGFloat(i) * 2.1) * 5
-            let hip = CGPoint(x: 96 + s * 12, y: 180 - up)
-            // 和站着时一样短：胶囊的圆头（半径约 8.5）底边落在 y ≈ 199，只比身子多露出一小截
-            let foot = CGPoint(x: 96 + s * 14 + sw * 0.6, y: 191 - up)
-            capsule(ctx, from: hip, to: foot, width: 17, color: Self.bodyBottom, o: o)
+        for i in 0..<2 {
+            let a = sin(phase * 3.2 + CGFloat(i) * 2.1) * 0.22
+            let hip = CGPoint(x: Self.hipX[i], y: Self.hipY - up)
+            let foot = CGPoint(x: hip.x + sin(a) * Self.legLength, y: hip.y + cos(a) * Self.legLength)
+            drawLeg(ctx, hip: hip, foot: foot, knee: CGVector(dx: 0, dy: -1), o: o)
         }
     }
 
-    /// 从屁股连到指定的脚（参考画布绝对坐标）
+    /// 从胯连到指定的脚（参考画布绝对坐标，给的是脚掌中心）
     private func drawFeetLegs(_ ctx: CGContext, _ a: CGPoint, _ b: CGPoint, up: CGFloat, o: CGFloat, side: CGFloat = 0) {
         for (s, foot) in [(CGFloat(-1), a), (1, b)] {
             drawFeetLeg(ctx, s, foot, side: side, up: up, o: o, far: false)
         }
     }
 
-    /// 一条钉在指定位置的腿。side > 0 时两个胯往中间并（侧面看重在一起），腿长不够伸直时膝盖往上弯
-    ///（攀爬时侧面看膝盖顶向墙、脚尖踩墙）；远处那条腿颜色暗一点
+    /// 一条钉在指定位置的腿。side > 0 时两个胯往中间并（侧面看重在一起），膝盖往上弯
+    ///（攀爬时侧面看膝盖顶向墙、脚尖踩墙）；正面时膝盖往外撇。远处那条腿颜色暗一点
     private func drawFeetLeg(_ ctx: CGContext, _ s: CGFloat, _ foot: CGPoint, side: CGFloat, up: CGFloat, o: CGFloat, far: Bool) {
-        let hip = CGPoint(x: 96 + s * 12 * (1 - side) + side * (s < 0 ? -2 : 4), y: 180 - up)
+        let i = s < 0 ? 0 : 1
+        let hip = CGPoint(x: Self.hipX[i] * (1 - side) + (96 + (s < 0 ? -2 : 4)) * side, y: Self.hipY - up)
+        // 给的是脚掌中心，腿的底边再往外延半个脚掌
         let dx = foot.x - hip.x, dy = foot.y - hip.y
         let d = max(0.001, hypot(dx, dy))
-        let rest: CGFloat = 46
-        let bulge = side * sqrt(max(0, rest * rest / 4 - d * d / 4))
-        // 垂直于胯→脚的两个方向里取朝上的那个（参考画布 y 向下）：侧面看膝盖往上顶、脚尖蹬墙，屁股撅在外面
-        var nx = -dy / d, ny = dx / d
-        if ny > 0 { nx = -nx; ny = -ny }
-        let knee = CGPoint(x: (hip.x + foot.x) / 2 + nx * bulge, y: (hip.y + foot.y) / 2 + ny * bulge)
-        let path = CGMutablePath()
-        path.move(to: P(hip.x, hip.y)); path.addLine(to: P(knee.x, knee.y)); path.addLine(to: P(foot.x, foot.y))
-        ctx.saveGState()
-        ctx.setLineCap(.round); ctx.setLineJoin(.round)
-        ctx.addPath(path); ctx.setStrokeColor(Self.outline); ctx.setLineWidth(R(17 + o * 2)); ctx.strokePath()
-        ctx.addPath(path); ctx.setStrokeColor(far ? Self.farLimb : Self.bodyBottom); ctx.setLineWidth(R(17)); ctx.strokePath()
-        ctx.restoreGState()
+        let end = CGPoint(x: foot.x + dx / d * Self.legWidth / 2, y: foot.y + dy / d * Self.legWidth / 2)
+        let knee = side > 0.5 ? CGVector(dx: 0, dy: -1) : CGVector(dx: s, dy: 0)
+        drawLeg(ctx, hip: hip, foot: end, knee: knee, o: o, color: far ? Self.farLimb : nil)
     }
 
     /// 后脑勺：几道散热缝
