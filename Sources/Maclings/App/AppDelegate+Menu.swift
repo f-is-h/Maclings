@@ -133,6 +133,21 @@ extension AppDelegate {
         return item
     }
 
+    // MARK: - 权限
+
+    /// 前台调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
+    func stageMenuItem() -> NSMenuItem {
+        let c = StageCalibrator.shared
+        var title = "让宠物看清前台调度的缩略图"
+        if c.enabled && !c.hasPermission { title += "（等待屏幕录制权限）" }
+        let it = ClosureMenuItem(title: title) {
+            if c.enabled { c.enabled = false } else { c.enable() }
+        }
+        it.state = c.enabled ? .on : .off
+        it.toolTip = "需要屏幕录制权限：只截前台调度缩略图那一小块，用来量出它斜着的顶边，让宠物站得更准。截图不保存、不上传。"
+        return it
+    }
+
     // MARK: - 表演：直接触发各种场景（看效果、调试用）
 
     func showOffMenu() -> NSMenuItem {
@@ -158,19 +173,33 @@ extension AppDelegate {
         run(a, b, lastContext)
     }
 
-    /// 调试模式 BYTELINGS_DEMO=1：每隔一段时间自动表演下一个场景
+    /// 调试模式 MACLINGS_DEMO=1：每隔一段时间自动表演下一个场景
     func startDemoIfRequested() {
-        guard DebugMode.enabled, ProcessInfo.processInfo.environment["BYTELINGS_DEMO"] != nil else { return }
+        guard DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_DEMO"] != nil else { return }
         var scenes = showOffScenes().map(\.0)
-        if let only = ProcessInfo.processInfo.environment["BYTELINGS_DEMO_SCENES"] {
+        if let only = ProcessInfo.processInfo.environment["MACLINGS_DEMO_SCENES"] {
             let want = only.split(separator: ",").map(String.init)
             scenes = scenes.filter { want.contains($0) }
         }
         var i = 0
-        Timer.scheduledTimer(withTimeInterval: 22, repeats: true) { [weak self] _ in
+        let interval = Double(ProcessInfo.processInfo.environment["MACLINGS_DEMO_INTERVAL"] ?? "") ?? 22
+        // MACLINGS_DEMO_ONCE=1：只表演一次（盯一个场景的完整过程时用）
+        let once = ProcessInfo.processInfo.environment["MACLINGS_DEMO_ONCE"] != nil
+        Timer.scheduledTimer(withTimeInterval: interval, repeats: !once) { [weak self] _ in
             self?.perform(scene: scenes[i % scenes.count])
             i += 1
         }
+    }
+
+    /// 需要两只在同一高度的场景：不在一起就先都放到地面上，落地后再表演
+    func together(_ a: Pet, _ b: Pet, _ ctx: BrainContext, retry scene: String) -> Bool {
+        if a.support == .floor && b.support == .floor { return true }
+        if a.isGrounded && b.isGrounded && abs(a.pos.y - b.pos.y) < 30 && a.support != .mount && b.support != .mount { return true }
+        let fy = ctx.world.visibleFrame(near: a.pos).minY + 40
+        if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: fy)) }
+        if b.support != .floor { b.place(at: CGPoint(x: b.pos.x, y: fy)) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.perform(scene: scene) }
+        return false
     }
 
     func showOffScenes() -> [(String, (Pet, Pet, BrainContext) -> Void)] {
@@ -183,9 +212,18 @@ extension AppDelegate {
         }
         add("打架") { a, b, ctx in FightSession(a, b).begin(key: "fight", ctx) }
         add("生闷气") { a, b, ctx in SulkSession(a, b).begin(key: "sulk", ctx) }
-        add("背人") { a, b, ctx in PiggybackSession(rider: a, carrier: b).begin(key: "piggyback", ctx) }
-        add("叠罗汉") { a, b, ctx in StackSession(climber: a, base: b).begin(key: "stack", ctx) }
-        add("模仿") { a, b, ctx in ImitateSession(imitator: b, model: a).begin(key: "imitate", ctx) }
+        add("背人") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "背人") == true else { return }
+            PiggybackSession(rider: a, carrier: b).begin(key: "piggyback", ctx)
+        }
+        add("叠罗汉") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "叠罗汉") == true else { return }
+            StackSession(climber: a, base: b).begin(key: "stack", ctx)
+        }
+        add("模仿") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "模仿") == true else { return }
+            ImitateSession(imitator: b, model: a).begin(key: "imitate", ctx)
+        }
         add("站到对方头上") { a, b, _ in
             guard b.isGrounded else { return }
             a.place(at: CGPoint(x: b.pos.x, y: b.headTopWorld.y + 80))
@@ -208,6 +246,67 @@ extension AppDelegate {
         }
         add("喂水") { [weak self] a, _, _ in self?.care(a, DrinkAction()) }
         add("洗澡") { [weak self] a, _, _ in self?.care(a, BathAction()) }
+        // 0.3.0
+        add("爬墙") { a, _, ctx in
+            if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 5)) }
+            a.stamina = 1
+            a.brain.force(ClimbAction(), a, ctx)
+        }
+        add("攀岩爬窗口") { [weak self] a, _, ctx in
+            // 从地面开始爬：不在地面就先放下来
+            guard a.support == .floor else {
+                a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 40))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "攀岩爬窗口") }
+                return
+            }
+            a.stamina = 1
+            if let (win, side, x) = WindowClimbAction.target(for: a, ctx.world) {
+                a.brain.force(WindowClimbAction(window: win, side: side, startX: x), a, ctx)
+            } else if Brain.logging {
+                let r = a.walkableRange(ctx.world)
+                print("    附近没有能爬的窗口：\(a.name) \(a.support) x=\(Int(a.pos.x)) y=\(Int(a.pos.y)) 可走 \(Int(r.lowerBound))…\(Int(r.upperBound))")
+                for w in ctx.world.windows {
+                    let f = w.frame
+                    print("      \(w.owner) x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY)) 缩略图=\(ctx.world.stageThumbnails.contains(w.id))")
+                }
+                fflush(stdout)
+            }
+        }
+        add("降落伞") { a, _, ctx in
+            let b = ctx.world.visibleFrame(near: a.pos)
+            a.place(at: CGPoint(x: b.midX, y: b.maxY - 120))
+            a.parachuting = true
+        }
+        add("坐在边上") { a, _, ctx in a.brain.force(SitEdgeAction(), a, ctx) }
+        add("趴着往下看") { a, _, ctx in
+            if case .window = a.support { a.brain.force(PeekOverAction(), a, ctx) }
+        }
+        add("站不稳") { a, _, ctx in a.brain.force(TeeterAction(dir: Bool.random() ? 1 : -1), a, ctx) }
+        add("放到窗口边上") { a, _, ctx in
+            // 丢到最前面那个能站的窗口的右边沿附近，配合 scripts/testwindow.swift shrink 测窗口缩小时站不稳
+            guard let p = ctx.world.platforms.first else { return }
+            a.place(at: CGPoint(x: p.maxX - a.metrics.bodyWidth * 0.3, y: p.y + 30))
+        }
+        add("捉迷藏") { [weak self] a, b, ctx in
+            // 两只都得在地面上：不在就先放下来，落地后再开始
+            guard a.support == .floor && b.support == .floor else {
+                _ = self?.together(a, b, ctx, retry: "捉迷藏")
+                return
+            }
+            guard let (win, x) = HideSeekSession.hidingSpot(for: a, ctx.world), b.support == .floor else {
+                if Brain.logging {
+                    print("    捉迷藏没开始：\(a.name) \(a.support) y=\(Int(a.pos.y))，\(b.name) \(b.support)；窗口：",
+                          ctx.world.windows.map { "\($0.owner) y\(Int($0.frame.minY))-\(Int($0.frame.maxY))" })
+                    fflush(stdout)
+                }
+                return
+            }
+            HideSeekSession(hider: a, seeker: b, window: win, spotX: x).begin(key: "hideSeek", ctx)
+        }
+        add("一起扑鼠标") { a, b, ctx in
+            a.brain.force(ChaseCursorAction(), a, ctx)
+            b.brain.force(ChaseCursorAction(), b, ctx)
+        }
         add("晃鼠标的反应") { a, b, ctx in
             a.brain.force(CursorShakeReaction(), a, ctx)
             b.brain.force(CursorShakeReaction(), b, ctx)

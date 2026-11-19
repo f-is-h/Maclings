@@ -1,24 +1,28 @@
 import AppKit
 
 /// 调试用：把每个物种的各种姿态画到一张 PNG 上，方便检查外形，不用盯着桌面看。
-/// 用法：BYTELINGS_SNAPSHOT=/path/out.png Bytelings
+/// 用法：MACLINGS_SNAPSHOT=/path/out.png Maclings
 enum Snapshot {
     static func renderIfRequested() -> Bool {
-        if let path = ProcessInfo.processInfo.environment["BYTELINGS_CLIPS"] {
-            renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["BYTELINGS_CLIPS_STEP"] ?? "") ?? 3)
+        if let path = ProcessInfo.processInfo.environment["MACLINGS_CLIPS"] {
+            renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["MACLINGS_CLIPS_STEP"] ?? "") ?? 3)
             return true
         }
-        guard let path = ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT"] else { return false }
-        if ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT_SET"] == "scenes" {
+        guard let path = ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT"] else { return false }
+        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "v3" {
+            SnapshotV3.render(to: path)
+            return true
+        }
+        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "scenes" {
             SnapshotScenes.render(to: path)
             return true
         }
-        if ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT_SET"] == "v2" {
+        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "v2" {
             // 0.2.0 的新姿态、意图、道具、对话气泡，每格带名字
             render(SnapshotV2.poses, species: SpeciesRegistry.all, cols: 8, to: path, cell: 170, labels: true)
             return true
         }
-        if ProcessInfo.processInfo.environment["BYTELINGS_SNAPSHOT_LOOK"] != nil {
+        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_LOOK"] != nil {
             // Codex 的 16 个转头方向，顺序和原版精灵图第 10、11 行一致（从正上方顺时针）
             let looks = (0..<16).map { i -> (String, PetPose) in
                 var p = PetPose(); p.watching = true

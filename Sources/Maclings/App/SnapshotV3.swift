@@ -1,0 +1,125 @@
+import AppKit
+
+/// 0.3.0 的新站姿和道具：MACLINGS_SNAPSHOT_SET=v3。每格画了参考线（墙、天花板、窗口边），检查原点约定对不对。
+enum SnapshotV3 {
+    enum Guide { case none, wall, ceiling, edge, windowBelow, corner }
+
+    static var poses: [(String, PetPose, Guide)] {
+        var out: [(String, PetPose, Guide)] = []
+        func add(_ name: String, _ g: Guide, _ f: (inout PetPose) -> Void) {
+            var p = PetPose()
+            p.time = 0.7
+            f(&p)
+            out.append((name, p, g))
+        }
+        // 攀岩一下一下的：climbPhase < 0.5 伸手、≥ 0.5 拉身子；手的高度和岩点在渲染时按物种尺寸算（见 render）
+        func climb(_ p: inout PetPose, facing: CGFloat, phase: CGFloat, step: Int = 0, dir: CGFloat = 1) {
+            p.stance = .climb; p.facing = facing; p.grounded = false
+            p.climbPhase = phase; p.climbStep = step; p.climbDir = dir
+        }
+        add("攀岩 扒住不动", .wall) { climb(&$0, facing: -1, phase: -1, step: 1) }
+        add("攀岩 近手伸向岩点", .wall) { climb(&$0, facing: 1, phase: 0.3) }
+        add("攀岩 近手抓到", .wall) { climb(&$0, facing: 1, phase: 0.5) }
+        add("攀岩 拉身子", .wall) { climb(&$0, facing: 1, phase: 0.72) }
+        add("攀岩 远手伸", .wall) { climb(&$0, facing: -1, phase: 0.35, step: 1) }
+        add("攀岩 往下", .wall) { climb(&$0, facing: -1, phase: 0.3, dir: -1) }
+        add("攀岩 累了歇着", .wall) { climb(&$0, facing: 1, phase: -1, step: 1); $0.climbResting = true; $0.props.tired = 1 }
+        add("抱着窗口爬 伸", .wall) { climb(&$0, facing: 1, phase: 0.3); $0.climbHug = true }
+        add("抱着窗口爬 蹭", .wall) { climb(&$0, facing: 1, phase: 0.75); $0.climbHug = true }
+        add("抱着窗口 左", .wall) { climb(&$0, facing: -1, phase: -1, step: 1); $0.climbHug = true }
+        for (i, prog) in [0.0, 0.35, 0.7, 1.0].enumerated() {
+            add("mantle 右 \(i)", .corner) { $0.stance = .mantle; $0.facing = 1; $0.stanceProgress = CGFloat(prog) }
+        }
+        add("mantle 左 0.5", .corner) { $0.stance = .mantle; $0.facing = -1; $0.stanceProgress = 0.5 }
+        add("hang 不动", .ceiling) { $0.stance = .hang; $0.grounded = false }
+        add("hang 荡向右", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.velocity = CGVector(dx: 50, dy: 0); $0.moveSpeed = 50; $0.moveTime = 0.4 }
+        add("hang 荡向左", .ceiling) { $0.stance = .hang; $0.facing = -1; $0.grounded = false; $0.velocity = CGVector(dx: -50, dy: 0); $0.moveSpeed = 50; $0.moveTime = 0.9 }
+        add("hang 累了", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.props.tired = 1 }
+        add("sitEdge", .edge) { $0.stance = .sitEdge }
+        add("sitEdge 晃腿", .edge) { $0.stance = .sitEdge; $0.time = 1.4; $0.look = CGVector(dx: 0.3, dy: -0.8) }
+        add("peekOver 右", .windowBelow) { $0.stance = .peekOver; $0.facing = 1 }
+        add("peekOver 左", .windowBelow) { $0.stance = .peekOver; $0.facing = -1; $0.time = 1.3 }
+        add("teeter", .edge) { $0.stance = .teeter; $0.facing = 1 }
+        add("teeter 左", .edge) { $0.stance = .teeter; $0.facing = -1; $0.time = 1.2 }
+        add("parachute 半开", .none) { $0.stance = .air; $0.grounded = false; $0.velocity = CGVector(dx: 20, dy: -200); $0.props.parachute = 0.5; $0.dangle = 1 }
+        add("parachute 打开", .none) { $0.stance = .air; $0.grounded = false; $0.velocity = CGVector(dx: 30, dy: -60); $0.props.parachute = 1; $0.dangle = 1 }
+        add("雨伞", .none) { $0.stance = .air; $0.grounded = false; $0.velocity = CGVector(dx: 30, dy: -110); $0.props.parachute = 1; $0.props.fallGear = .umbrella; $0.dangle = 1 }
+        add("草裙 / 扑腾", .none) { p in
+            p.stance = .air; p.grounded = false; p.velocity = CGVector(dx: 0, dy: -100); p.props.parachute = 1; p.dangle = 1
+            p.props.fallGear = .skirt   // Codex 不会草裙，渲染时换成扑腾
+        }
+        add("站着累了", .none) { $0.props.tired = 1 }
+        add("躲在窗口后面", .none) { $0.occluders = [CGRect(x: 8, y: -100, width: 200, height: 300)] }
+        return out
+    }
+
+    static func render(to path: String) {
+        let species = SpeciesRegistry.all
+        let ps = poses
+        let cols = 6, cell: CGFloat = 190
+        let rowsPer = (ps.count + cols - 1) / cols
+        let rows = rowsPer * species.count
+        let size = CGSize(width: cell * CGFloat(cols), height: cell * CGFloat(rows))
+        let scale: CGFloat = 2
+        guard let ctx = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        ctx.scaleBy(x: scale, y: scale)
+        ctx.setFillColor(CGColor(gray: 0.93, alpha: 1))
+        ctx.fill(CGRect(origin: .zero, size: size))
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (si, s) in species.enumerated() {
+            for (i, (name, pose0, guide)) in ps.enumerated() {
+                var pose = pose0
+                if !s.renderer.fallGears.contains(pose.props.fallGear) { pose.props.fallGear = .flap }
+                if pose.stance == .climb {
+                    // 攀岩的手和岩点按这个物种的尺寸算（脚底正好在一个岩点格上）
+                    let ph = pose.climbPhase
+                    let u = min(1, max(0, (ph - 0.5) / 0.5))
+                    let q = ph >= 0.5 ? u * u * (3 - 2 * u) : 0
+                    ClimbMove.layout(&pose, metrics: s.metrics, pulled: q,
+                                     holdOffset: s.metrics.climbGrip - pose.climbDir * s.metrics.climbStride * q, holds: !pose.climbHug)
+                }
+                let row = si * rowsPer + i / cols, col = i % cols
+                let ox = CGFloat(col) * cell, oy = CGFloat(rows - 1 - row) * cell
+                ctx.saveGState()
+                ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1))
+                ctx.stroke(CGRect(x: ox, y: oy, width: cell, height: cell))
+                (name as NSString).draw(at: CGPoint(x: ox + 4, y: oy + 4),
+                                        withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.darkGray])
+                ctx.translateBy(x: ox + cell / 2, y: oy + 70)
+                // 参考线
+                let m = s.metrics
+                ctx.setStrokeColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.9, alpha: 0.8))
+                ctx.setFillColor(CGColor(srgbRed: 0.75, green: 0.82, blue: 0.95, alpha: 1))
+                ctx.setLineWidth(1.5)
+                let f: CGFloat = pose.facing >= 0 ? 1 : -1
+                switch guide {
+                case .wall:
+                    let x = f * m.bodyWidth / 2
+                    ctx.fill(CGRect(x: f > 0 ? x : x - 12, y: -60, width: 12, height: 170))
+                case .ceiling:
+                    ctx.fill(CGRect(x: -90, y: m.height, width: 180, height: 10))
+                case .edge:
+                    ctx.fill(CGRect(x: -90, y: -60, width: 180, height: 60))
+                    ctx.setFillColor(CGColor(srgbRed: 0.55, green: 0.65, blue: 0.85, alpha: 1))
+                    ctx.fill(CGRect(x: -90, y: -3, width: 180, height: 3))
+                case .windowBelow:
+                    // 趴在窗口顶边中间：窗口在身体正下方
+                    ctx.fill(CGRect(x: -80, y: -60, width: 160, height: 60))
+                case .corner:
+                    // 窗口在 facing 那一侧，顶角在原点
+                    ctx.fill(CGRect(x: f > 0 ? 0 : -150, y: -60, width: 150, height: 60))
+                case .none:
+                    break
+                }
+                PetView.clipOccluders(ctx, pose, bounds: CGRect(x: -cell / 2, y: -70, width: cell, height: cell))
+                PetView.drawPet(in: ctx, species: s, pose: pose, particles: [])
+                ctx.restoreGState()
+            }
+        }
+        if let img = ctx.makeImage() {
+            try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+    }
+}

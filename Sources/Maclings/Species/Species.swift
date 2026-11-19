@@ -8,6 +8,9 @@ struct PetMetrics {
     var height: CGFloat
     /// 眼睛中心离脚底的高度，用来算视线方向
     var eyeHeight: CGFloat
+    /// 攀岩：相邻两个岩点的距离（每一下爬多高），和扒着不动时高处那只手抓的高度（离脚底）
+    var climbStride: CGFloat = 16
+    var climbGrip: CGFloat = 60
 }
 
 /// 性格：同一套行为，乘上不同的权重就是不同的性格
@@ -33,6 +36,8 @@ protocol PetRenderer {
     /// 这个物种会做的整段动作，以及每次做多久（秒）。一次性的动作上下限相同。
     /// 主动动作可以不声明；被动状态（Stance 里的 dragged / air / carried / floating）不在这里，必须都能画。
     var gestures: [Gesture: ClosedRange<Double>] { get }
+    /// 从高处落下时会用的减速方式
+    var fallGears: [FallGear] { get }
     /// 这一帧的挂载点（道具、被背的同伴、鼻涕泡挂在这里）
     func anchors(for pose: PetPose, metrics: PetMetrics) -> PetAnchors
     /// 绘制风格，道具层按它决定像素风还是平滑风
@@ -41,6 +46,7 @@ protocol PetRenderer {
 
 extension PetRenderer {
     var gestures: [Gesture: ClosedRange<Double>] { [:] }
+    var fallGears: [FallGear] { [.parachute, .umbrella] }
     var style: RenderStyle { .smooth }
 
     /// 默认挂载点：只按尺寸估算。物种绘制器应该按实际画面给出更准的位置。
@@ -52,6 +58,7 @@ extension PetRenderer {
             face: CGPoint(x: 0, y: m.eyeHeight),
             mouth: CGPoint(x: dir * w * 0.12, y: m.eyeHeight - h * 0.14),
             hand: CGPoint(x: dir * w * 0.55, y: h * 0.4),
+            otherHand: CGPoint(x: -dir * w * 0.55, y: h * 0.4),
             back: CGPoint(x: 0, y: h),
             body: CGRect(x: -w / 2, y: h * 0.25, width: w, height: h * 0.75)
         )

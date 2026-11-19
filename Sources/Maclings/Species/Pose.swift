@@ -21,6 +21,28 @@ enum Stance: Equatable {
     case carrying   // 背着 / 举着同伴
     case sit        // 坐在地上（一起睡觉、生闷气）
     case floating   // 被鼻涕泡带着飘
+    // MARK: 0.3.0：屏幕就是地形。原点（pos）的约定见每一项
+    /// 攀岩：贴在竖直的墙上往上爬（屏幕左右边缘、窗口侧边）。facing 指向墙那一侧。
+    /// 身体是竖直的（头朝上），正面朝墙、侧面对着观众；墙在 x = facing × metrics.bodyWidth / 2（身体靠墙那一侧的边），
+    /// 原点仍是脚底中心（脚蹬在墙上），身体占 y = 0…height。两只手轮流往上够着抓墙、腿往上蹬（像攀岩）。
+    /// 往上爬 / 往下爬看 velocity.dy，爬动的节奏看 moveTime；不动时贴着墙、手脚扒住。
+    case climb
+    /// 翻上去：爬到窗口侧边的顶上，手扒住边缘、撑起身子、腿翻上去，最后站在窗口顶上。
+    /// 原点是窗口那个顶角（墙线和顶边的交点）；facing 指向窗口那一侧（要翻上去的方向）。
+    /// 进度看 stanceProgress（0 还贴在墙上、头刚到边，1 已经站在顶上、脚底中心在 x = facing × bodyWidth / 2、y = 0）。
+    case mantle
+    /// 倒挂在天花板下面（菜单栏下沿）。原点仍是身体最低点；天花板在 y = metrics.height。
+    /// 身体倒过来，手脚抓着天花板；横着荡过去时看 velocity.dx 和 moveTime。
+    case hang
+    /// 坐在窗口顶边上，腿垂到边下面晃。原点是屁股坐的那一点（就在边上），腿画在 y < 0。
+    /// 腿在窗口前面（不裁剪）。
+    case sitEdge
+    /// 趴在窗口顶边上往下看窗口里面：身体平趴在边上（肚子贴着 y = 0），下巴搁在边上、两只手扒着边，
+    /// 头只稍微探出去一点往下看（不要整个翻下去倒挂）；后面的腿翘起来轮流晃。原点是身体中心正下方的边上那一点，
+    /// 头朝 facing 那边。眼睛往下看（看窗口里面）。整个身体在窗口前面（不裁剪）。
+    case peekOver
+    /// 站在边缘快掉下去了，手乱挥保持平衡（窗口突然缩小时）。facing 指向悬空那一侧。
+    case teeter
 }
 
 /// 通用意图：行为层按"含义"调用的动作。每个物种自己决定怎么做，不会的可以不声明（行为层要准备退路）。
@@ -85,6 +107,8 @@ struct PetAnchors {
     var mouth: CGPoint
     /// 拿东西的手（没有手的物种给嘴边）
     var hand: CGPoint
+    /// 另一只手（倒挂、拉降落伞绳、捂耳朵这类要用两只手的场合）
+    var otherHand: CGPoint
     /// 被背的同伴脚底放的位置
     var back: CGPoint
     /// 身体主体的矩形
@@ -117,6 +141,35 @@ struct PropState {
     /// 打架时的烟尘团强度 0…1，以及中心相对脚底的水平偏移（点）。只由打架双方中的一只来画
     var fightCloud: CGFloat = 0
     var fightCloudDX: CGFloat = 0
+    /// 降落伞：0 收着，1 完全打开。伞挂在头顶上方，绳子连到两只手
+    var parachute: CGFloat = 0
+    /// 从高处落下时用什么减速（parachute 字段是它打开的程度）
+    var fallGear: FallGear = .parachute
+    /// 累了（体力快用完）：0 不累 … 1 快撑不住（冒汗、喘气）
+    var tired: CGFloat = 0
+}
+
+/// 从高处落下时的减速方式。通用的两种道具（降落伞、雨伞）每个物种都能用；
+/// skirt（草裙鼓成伞）、flap（扑腾手臂）是物种自己的，绘制器在 fallGears 里声明会哪些
+enum FallGear: String, CaseIterable {
+    case parachute, umbrella, skirt, flap
+    /// 打开后最快往下掉多快（点/秒）
+    var terminal: CGFloat {
+        switch self {
+        case .parachute: return 70
+        case .umbrella: return 120
+        case .skirt: return 95
+        case .flap: return 140
+        }
+    }
+}
+
+/// 墙上的一个岩点
+struct ClimbHold {
+    /// 本地坐标 y（中心）
+    var y: CGFloat
+    /// 颜色编号（按岩点在屏幕上的位置算，爬的时候不会变）
+    var tint: Int
 }
 
 /// 头上的对话气泡
@@ -183,6 +236,25 @@ struct PetPose {
     /// 正盯着某个东西（鼠标、另一只宠物、行为指定的目标），而不是随便瞟
     var watching = false
 
+    /// 过渡站姿（比如 mantle）的进度 0…1
+    var stanceProgress: CGFloat = 0
+    /// climb 时爬的是窗口侧边：抱着窗口边往上蹭（像爬树）；false 时是屏幕边缘，只能攀岩
+    var climbHug = false
+    /// 攀爬是一下一下的：先伸手够下一个岩点（身子不动），再把身子拉上去。
+    /// climbPhase：这一下的进度 0…1（< 0.5 伸手，≥ 0.5 拉身子）；-1 表示没在动（停着或者累了在歇）
+    var climbPhase: CGFloat = -1
+    /// 第几下（奇偶决定这一下动的是近处的手还是远处的手）
+    var climbStep = 0
+    /// 1 往上爬，-1 往下爬（停着时保留上一下的方向）
+    var climbDir: CGFloat = 1
+    /// 累了，扒在墙上歇口气
+    var climbResting = false
+    /// 这一下在动的那只手、另一只手抓着的高度（本地坐标 y）。停着时 climbHandY 是上一下动过的那只手
+    var climbHandY: CGFloat = 0
+    var climbOtherHandY: CGFloat = 0
+    /// 屏幕边缘上的岩点（本地坐标 y，岩点钉在墙线上，宠物往上爬时它们相对宠物往下走）
+    var climbHolds: [ClimbHold] = []
+
     // MARK: 道具和说话
     var props = PropState()
     var speech: SpeechState?
@@ -192,4 +264,8 @@ struct PetPose {
     var hidden = false
     /// 脚下有没有影子（站在同伴头上、被背着时没有）
     var castsShadow = true
+    /// 脚下那条边的斜率（dy/dx，本地坐标）：前台调度缩略图的顶边是斜的，影子跟着斜
+    var groundSlope: CGFloat = 0
+    /// 遮挡：这些矩形（宠物本地坐标）里的部分不画，用来表现"躲在窗口后面"
+    var occluders: [CGRect] = []
 }

@@ -7,7 +7,9 @@ struct ClaudeRenderer: PetRenderer {
     /// 每个精灵像素在屏幕上的边长（点）
     static let pixel: CGFloat = 3
     /// 身体 16×16 像素，眼睛在脚底往上第 13 行附近
-    static let metrics = PetMetrics(bodyWidth: 16 * pixel, height: 16 * pixel, eyeHeight: 13 * pixel)
+    /// 攀岩一下爬 5 格；高处的手抓在身体顶上方半格（手掌顶露出身体一格），低处的手正好在胸前
+    static let metrics = PetMetrics(bodyWidth: 16 * pixel, height: 16 * pixel, eyeHeight: 13 * pixel,
+                                    climbStride: 5 * pixel, climbGrip: 16.5 * pixel)
 
     /// 一段动画怎么播：从 start 开始，播到 end 停住；有 loop 时在区间里循环。
     /// out 是循环动作收尾用的退出段（比如合上电脑）。
@@ -53,6 +55,8 @@ struct ClaudeRenderer: PetRenderer {
         .special("spark"): Spec(sprite: "Spark", start: 2, end: 68, fps: 13),
         .special("confetti"): Spec(sprite: "Confetti", start: 2, end: 33, fps: 12),
     ]
+
+    var fallGears: [FallGear] { [.parachute, .umbrella, .skirt] }
 
     var gestures: [Gesture: ClosedRange<Double>] {
         var out: [Gesture: ClosedRange<Double>] = [:]
@@ -115,9 +119,12 @@ struct ClaudeRenderer: PetRenderer {
         let body = CGRect(x: min(c0.x, c1.x), y: min(c0.y, c1.y), width: abs(c1.x - c0.x), height: abs(c1.y - c0.y))
         // 朝向前方的手：镜像之后在屏幕上看哪只在朝向那一侧
         let l = pt(a.handL), r = pt(a.handR)
-        let hand = pose.facing >= 0 ? (l.x > r.x ? l : r) : (l.x < r.x ? l : r)
+        var hand = pose.facing >= 0 ? (l.x > r.x ? l : r) : (l.x < r.x ? l : r)
+        // 攀岩时两只手都贴着墙、x 差不多，按 x 选会在帧之间来回跳：固定取伸高的那只
+        if pose.stance == .climb, !(pose.dragged) { hand = l.y >= r.y ? l : r }
+        let other = hand == l ? r : l
         let head = pt(a.headTop)
-        return PetAnchors(headTop: head, face: pt(a.face), mouth: pt(a.mouth), hand: hand, back: head, body: body)
+        return PetAnchors(headTop: head, face: pt(a.face), mouth: pt(a.mouth), hand: hand, otherHand: other, back: head, body: body)
     }
 
     /// 根据姿态挑动画和帧
@@ -141,11 +148,19 @@ struct ClaudeRenderer: PetRenderer {
                 return Pick(clip: ClawdSprites.clip("Meditating"), frame: s.frame(at: pose.time), flip: flip)
             }
             return parts(ClawdParts.sit(pose, flip: flip))
+        case .climb, .mantle, .hang, .sitEdge, .peekOver, .teeter:
+            // 地形站姿（Clawd/ClawdTerrain.swift）：这些站姿下 grounded 可能是 false，必须在空中帧之前判断
+            if let k = terrainPick(pose) { return k }
         default: break
         }
 
         // 在空中：按竖直速度选帧（原版的规则），并把脚底对齐到第 0 帧的位置
         if !pose.grounded {
+            if pose.props.parachute > 0.2 && pose.props.fallGear == .skirt {
+                // 草裙鼓起来当伞：直接放原版草裙舞的帧，边扭边慢慢落
+                let c = ClawdSprites.clip("Hula")
+                return Pick(clip: c, frame: Spec(sprite: "", start: 6, loop: 0...53, fps: 12).frame(at: pose.time), flip: flip)
+            }
             let vy = -pose.velocity.dy  // 原版 y 向下
             let f = vy < -300 ? 5 : vy < -80 ? 6 : vy < 80 ? 7 : vy < 300 ? 10 : 11
             return Pick(clip: jumping, frame: f, flip: flip, shift: jumpShift(jumping, f))

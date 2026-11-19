@@ -45,13 +45,18 @@ enum SpeechBubbleRenderer {
                 blue: CGFloat(hex & 0xff) / 255, alpha: 1)
     }
 
+    /// 字体只建一次：每帧现建偶尔会拿到坏掉的字体对象，CoreText 往属性字典里塞 nil 直接崩溃
+    private static let regularFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+    private static let boldFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .bold)
+
     /// 在头顶上方画对话气泡
     static func draw(in ctx: CGContext, speech: SpeechState, anchors: PetAnchors, metrics: PetMetrics) {
         let md = mood(speech.mood)
         let lk = look(md)
         let fontSize: CGFloat = 10
-        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: md == .angry ? .bold : .semibold)
-        let charW = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let font = md == .angry ? boldFont : regularFont
+        // 等宽字体：直接用字宽，不每帧量字符串（2026-11-19 遇到过量字符串时 CoreText 崩溃）
+        let charW = font.maximumAdvancement.width > 0 ? font.maximumAdvancement.width : fontSize * 0.6
         let padX: CGFloat = md == .happy ? 10 : 8, padY: CGFloat = 5
         let lineH = ceil(font.ascender - font.descender) + 1
         let maxChars = max(4, Int((maxWidth - padX * 2) / charW))

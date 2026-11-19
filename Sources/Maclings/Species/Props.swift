@@ -7,12 +7,21 @@ import Foundation
 // 格子以脚底原点对齐，所以和物种本身的像素在同一张格子上；颜色只用纯色，不用渐变。
 
 enum PropsRenderer {
-    /// 画在宠物身体后面的：绕到身后的苍蝇、身后的泡沫团、脚下的水洼
+    /// 画在宠物身体后面的：降落伞（绳子被手握住、伞衣在头顶）、绕到身后的苍蝇、身后的泡沫团、脚下的水洼
     static func drawBehind(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                            pose: PetPose, metrics: PetMetrics) {
-        guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 else { return }
+        guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 || props.parachute > 0.01
+                || !pose.climbHolds.isEmpty else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
+            if !pose.climbHolds.isEmpty && pose.stance == .climb { s.climbHolds() }
+            if props.parachute > 0.01 {
+                switch props.fallGear {
+                case .parachute: s.parachute(props.parachute)
+                case .umbrella: s.umbrella(props.parachute)
+                case .skirt, .flap: break   // 物种自己画
+                }
+            }
             if props.wet > 0.5 && pose.grounded && pose.stance != .carried { s.puddle(props.wet) }  // 脚踩着地才有水洼
             if props.bathFoam > 0.05 { s.foam(props.bathFoam, front: false) }
             if props.dirt > 0.2 { s.flies(props.dirt, front: false) }
@@ -24,6 +33,7 @@ enum PropsRenderer {
                           pose: PetPose, metrics: PetMetrics) {
         let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil
             || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.nightcap || props.fightCloud > 0.02
+            || props.tired > 0.05
         guard any else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
@@ -36,6 +46,7 @@ enum PropsRenderer {
             if let h = props.held { s.held(h) }
             if props.snotBubble > 0.5 { s.snot(props.snotBubble) }
             if props.anger > 0.05 { s.anger(props.anger) }
+            if props.tired > 0.05 { s.tired(props.tired) }
             if props.dirt > 0.2 { s.flies(props.dirt, front: true) }
             if props.fightCloud > 0.02 { s.fightCloud(props.fightCloud, dx: props.fightCloudDX) }
         }
@@ -543,6 +554,257 @@ private struct Scene {
         ctx.restoreGState()
     }
 
+    // MARK: 雨伞
+
+    /// 举在手上的雨伞：伞柄从手往上，伞面在头顶上方。0…0.3 是收着的一根，之后"啪"地撑开
+    func umbrella(_ v: CGFloat) {
+        let open = min(1, max(0, v))
+        // 举伞的是高的那只手
+        let h = a.hand.y >= a.otherHand.y ? a.hand : a.otherHand
+        let ceiling = m.height + 150 - 4
+        let line = p.px ? p.s : 1.2
+        // 伞柄竖直举在手的正上方，伞面高过头顶一截
+        let top = CGPoint(x: h.x, y: min(max(a.headTop.y + 34, h.y + 30), ceiling - 4))
+        let sway = sin(t * 2.1) * 0.08 - min(1, max(-1, pose.velocity.dx / 150)) * 0.1
+        ctx.saveGState()
+        ctx.translateBy(x: h.x, y: h.y); ctx.rotate(by: sway); ctx.translateBy(x: -h.x, y: -h.y)
+        // 伞柄（底下一个小弯钩）
+        let stick = CGMutablePath()
+        stick.move(to: CGPoint(x: h.x + 3, y: h.y - 4))
+        stick.addQuadCurve(to: CGPoint(x: h.x, y: h.y - 2), control: CGPoint(x: h.x + 2, y: h.y - 6))
+        stick.move(to: CGPoint(x: h.x, y: h.y - 2)); stick.addLine(to: top)
+        p.stroke(stick, Pal.outline, width: line * 1.4)
+        let u = open < 0.3 ? 0 : min(1, (open - 0.3) / 0.7)
+        let w = max(26, m.bodyWidth * 0.62) * (0.15 + 0.85 * u)
+        let hh = w * 0.55 * (1.6 - 0.6 * u)
+        let base = CGPoint(x: top.x, y: top.y - hh * 0.9)
+        let dome = CGMutablePath()
+        dome.move(to: CGPoint(x: base.x - w, y: base.y))
+        dome.addCurve(to: CGPoint(x: base.x, y: base.y + hh), control1: CGPoint(x: base.x - w, y: base.y + hh * 0.7), control2: CGPoint(x: base.x - w * 0.5, y: base.y + hh))
+        dome.addCurve(to: CGPoint(x: base.x + w, y: base.y), control1: CGPoint(x: base.x + w * 0.5, y: base.y + hh), control2: CGPoint(x: base.x + w, y: base.y + hh * 0.7))
+        // 下沿是三段往上凹的小弧
+        let n = 3
+        for i in 0..<n {
+            let x1 = base.x + w - 2 * w * CGFloat(i + 1) / CGFloat(n)
+            let xm = base.x + w - 2 * w * (CGFloat(i) + 0.5) / CGFloat(n)
+            dome.addQuadCurve(to: CGPoint(x: x1, y: base.y), control: CGPoint(x: xm, y: base.y + hh * 0.18))
+        }
+        dome.closeSubpath()
+        p.fillStroke(dome, fill: Pal.umbrella)
+        // 伞骨的分界线
+        if u > 0.3 {
+            let ribs = CGMutablePath()
+            for i in 1..<n {
+                let x = base.x + w - 2 * w * CGFloat(i) / CGFloat(n)
+                ribs.move(to: CGPoint(x: x, y: base.y + hh * 0.18)); ribs.addLine(to: CGPoint(x: base.x, y: base.y + hh))
+            }
+            p.stroke(ribs, Pal.umbrellaRib, width: line)
+        }
+        // 伞尖
+        p.circle(CGPoint(x: base.x, y: base.y + hh + 1.5), p.px ? p.s : 1.6, fill: Pal.outline, stroke: nil)
+        ctx.restoreGState()
+    }
+
+    // MARK: 降落伞
+
+    /// 伞衣在头顶上方，几根绳子从伞衣下沿连到两只手。0…0.15 是背在头上的小包，之后"嘭"地鼓开成半圆。
+    /// 只用挂载点：头顶定高度，两只手定绳子的终点；整顶伞绕两手中点轻轻摆。
+    func parachute(_ v: CGFloat) {
+        let open = min(1, max(0, v))
+        let (hl, hr) = a.hand.x <= a.otherHand.x ? (a.hand, a.otherHand) : (a.otherHand, a.hand)
+        let grip = CGPoint(x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2)
+        // 画布顶在脚底上方 height + 150，伞顶留 4 点余量
+        let ceiling = m.height + 150 - 4
+        // 伞衣全开的半宽和拱高
+        let fullW = max(34, m.bodyWidth * 0.78), fullH = fullW * 0.74
+        let line = p.px ? p.s : 0.8
+        let rope = Pal.rope
+
+        if open < 0.15 {
+            // 小包：一个红色的小方包贴在头顶上，两根短绳连到手
+            let g = open / 0.15
+            let c = CGPoint(x: a.headTop.x, y: min(a.headTop.y + 6 + 4 * g, ceiling - 6))
+            for h in [hl, hr] {
+                let path = CGMutablePath(); path.move(to: c); path.addLine(to: h)
+                p.stroke(path, rope, width: line)
+            }
+            let sz: CGFloat = 8 + 3 * g
+            p.fillStroke(CGPath(roundedRect: CGRect(x: c.x - sz / 2, y: c.y - sz * 0.4, width: sz, height: sz * 0.8),
+                                cornerWidth: p.px ? 0 : 2, cornerHeight: p.px ? 0 : 2, transform: nil), fill: Pal.chuteRed)
+            p.fillStroke(CGPath(rect: CGRect(x: c.x - sz / 2, y: c.y - 0.6, width: sz, height: p.px ? p.s : 1.4), transform: nil),
+                         fill: Pal.white, stroke: nil)
+            return
+        }
+        // 张开：0.15 之后从花苞形（窄、高）鼓成半圆，快开满时多鼓一下
+        let u = (open - 0.15) / 0.85
+        let k = min(1.08, u + sin(u * .pi) * 0.15 + (u > 0.85 ? sin((u - 0.85) / 0.15 * .pi) * 0.06 : 0))
+        let w = fullW * (0.28 + 0.72 * k)
+        let h = fullH * (1.35 - 0.35 * min(1, k))
+        let baseY = min(a.headTop.y + 46, ceiling - h)
+        let base = CGPoint(x: grip.x, y: baseY)
+        // 轻轻摆：随时间晃，横着飘时被风往后吹
+        let vx = min(1, max(-1, pose.velocity.dx / 150))
+        let swing = sin(t * 1.6) * 0.06 * k - vx * 0.12
+        let rot = CGAffineTransform(translationX: grip.x, y: grip.y).rotated(by: swing).translatedBy(x: -grip.x, y: -grip.y)
+
+        // 伞衣下沿的挂绳点（伞衣自己的坐标：原点在下沿中点）
+        // 像素风格子粗，绳子多了会糊成一团，少分几片
+        let n = p.px ? 4 : 6
+        let edge: [CGPoint] = (0...n).map { i in
+            let x = -w + 2 * w * CGFloat(i) / CGFloat(n)
+            // 下沿两头略往下收，像兜着风
+            return CGPoint(x: x, y: -abs(x / w) * h * 0.12)
+        }
+        func world(_ q: CGPoint) -> CGPoint { CGPoint(x: base.x + q.x, y: base.y + q.y).applying(rot) }
+
+        // 绳子：左半边连到左手，右半边连到右手
+        for (i, e) in edge.enumerated() {
+            // 中间那根分叉到两只手
+            let ends = i < n / 2 ? [hl] : i > n / 2 ? [hr] : [hl, hr]
+            let path = CGMutablePath()
+            for h in ends { path.move(to: world(e)); path.addLine(to: h) }
+            p.stroke(path, rope, width: line)
+        }
+
+        // 伞衣
+        ctx.saveGState()
+        ctx.concatenate(rot)
+        ctx.translateBy(x: base.x, y: base.y)
+        let dome = CGMutablePath()
+        dome.move(to: edge[0])
+        dome.addCurve(to: CGPoint(x: 0, y: h), control1: CGPoint(x: -w, y: h * 0.62), control2: CGPoint(x: -w * 0.56, y: h))
+        dome.addCurve(to: edge[n], control1: CGPoint(x: w * 0.56, y: h), control2: CGPoint(x: w, y: h * 0.62))
+        // 下沿是一串往上凹的小弧（每片伞衣兜着风）
+        let bulge = w / CGFloat(n) * 0.45
+        for i in stride(from: n, to: 0, by: -1) {
+            let a0 = edge[i], a1 = edge[i - 1]
+            dome.addQuadCurve(to: a1, control: CGPoint(x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2 + bulge))
+        }
+        dome.closeSubpath()
+        // 先描外轮廓，再一片片填红白条纹（条纹从伞顶上方一点放射下来）
+        p.fillStroke(dome, fill: Pal.white)
+        ctx.saveGState()
+        ctx.addPath(dome); ctx.clip()
+        let apex = CGPoint(x: 0, y: h * 1.9)
+        for i in 0..<n where i % 2 == 0 {
+            let wedge = CGMutablePath()
+            wedge.move(to: apex)
+            wedge.addLine(to: CGPoint(x: edge[i].x * 1.25, y: edge[i].y - h))
+            wedge.addLine(to: CGPoint(x: edge[i + 1].x * 1.25, y: edge[i + 1].y - h))
+            wedge.closeSubpath()
+            ctx.addPath(wedge); ctx.setFillColor(Pal.chuteRed); ctx.fillPath()
+        }
+        if !p.px {
+            // 一点立体感：伞衣下半部稍暗，左上一道高光
+            ctx.setFillColor(Pal.rgb(0x000000, 0.08))
+            ctx.fillEllipse(in: CGRect(x: -w * 1.3, y: -h * 0.9, width: w * 2.6, height: h * 1.2))
+            ctx.setStrokeColor(Pal.rgb(0xffffff, 0.55))
+            ctx.setLineWidth(1.6)
+            ctx.setLineCap(.round)
+            ctx.addArc(center: CGPoint(x: 0, y: 0), radius: h * 0.78, startAngle: .pi * 0.62, endAngle: .pi * 0.8, clockwise: false)
+            ctx.strokePath()
+        }
+        ctx.restoreGState()
+        // 伞顶的小圆盖
+        p.circle(CGPoint(x: 0, y: h - (p.px ? p.s : 0.6)), max(1.6, w * 0.07), fill: Pal.chuteRed, stroke: Pal.outline)
+        ctx.restoreGState()
+
+        // 刚弹开的那一下："嘭"的几道放射线
+        if u < 0.45 {
+            ctx.saveGState()
+            ctx.setAlpha(1 - u / 0.45)
+            let c = world(CGPoint(x: 0, y: h * 0.5))
+            for j in 0..<7 {
+                let ang = CGFloat(j) / 7 * .pi + .pi * 0.03
+                let r0 = w + 3 + u * 10, r1 = r0 + 5
+                let path = CGMutablePath()
+                path.move(to: CGPoint(x: c.x + cos(ang) * r0, y: c.y + sin(ang) * r0 * 0.8))
+                path.addLine(to: CGPoint(x: c.x + cos(ang) * r1, y: c.y + sin(ang) * r1 * 0.8))
+                p.stroke(path, Pal.outline, width: p.px ? p.s : 1.2)
+            }
+            ctx.restoreGState()
+        }
+    }
+
+    // MARK: 岩点
+
+    /// 屏幕边缘上的岩点：一个个小凸块钉在墙线上，伸进屏幕这一侧，手抓在上面。
+    /// 离身子远的慢慢变淡，像只看得清眼前这一段
+    func climbHolds() {
+        let colors = [Pal.holdOrange, Pal.holdTeal, Pal.holdPurple, Pal.holdYellow, Pal.holdPink]
+        let wall = dir * m.bodyWidth / 2
+        let mid = m.height * 0.55
+        for h in pose.climbHolds {
+            let d = abs(h.y - mid)
+            let fade = min(1, max(0, 1 - (d - m.height * 0.75) / (m.climbStride * 2.2)))
+            guard fade > 0.02 else { continue }
+            ctx.saveGState()
+            ctx.setAlpha(fade)
+            let w: CGFloat = p.px ? p.s * 3 : 7, hgt: CGFloat = p.px ? p.s * 2 : 5.5
+            // 贴着墙线往屏幕里凸出来；像素风对齐到格子
+            var r = CGRect(x: dir > 0 ? wall - w + (p.px ? 0 : 1) : wall - (p.px ? 0 : 1), y: h.y - hgt / 2, width: w, height: hgt)
+            if p.px { r.origin.y = (r.origin.y / p.s).rounded() * p.s }
+            let path = p.px ? CGPath(rect: r, transform: nil) : CGPath(roundedRect: r, cornerWidth: 2.2, cornerHeight: 2.2, transform: nil)
+            // 像素风不描边（一格黑边会和上下的岩点连成一条虚线），平滑风描细边
+            p.fillStroke(path, fill: colors[h.tint % colors.count], stroke: p.px ? nil : Pal.outline, width: p.px ? 0 : 0.9)
+            ctx.restoreGState()
+        }
+    }
+
+    // MARK: 累了
+
+    /// 额头冒汗（大颗的挂在额角，小的往下滑）、头顶一小团一呼一吸的白雾。越累越明显
+    func tired(_ v: CGFloat) {
+        let k = min(1, max(0, v))
+        // 脑袋的"上"方向：脸 → 头顶（倒挂、爬墙时跟着转）
+        var up = CGVector(dx: a.headTop.x - a.face.x, dy: a.headTop.y - a.face.y)
+        let len = max(1, (up.dx * up.dx + up.dy * up.dy).squareRoot())
+        up = CGVector(dx: up.dx / len, dy: up.dy / len)
+        // 脸朝向那一侧；爬墙时脸贴着墙，汗珠和白雾换到背对墙的一侧，免得冒在墙里
+        let away: CGFloat = pose.stance == .climb || pose.stance == .mantle ? -1 : 1
+        let side = CGVector(dx: up.dy * dir * away, dy: -up.dx * dir * away)
+        let headR = max(len * 0.8, min(a.body.width, a.body.height) * 0.5)
+        let brow = CGPoint(x: a.face.x + up.dx * len * 0.55, y: a.face.y + up.dy * len * 0.55)
+        // 额角挂着一颗大汗珠
+        let temple = CGPoint(x: brow.x + side.dx * headR, y: brow.y + side.dy * headR)
+        drop(temple, size: 1.1 + 0.5 * k)
+        // 往下滑的小汗珠
+        let n = 1 + Int(k * 2.2)
+        for i in 0..<n {
+            let fi = CGFloat(i)
+            let range: CGFloat = 12
+            let d = (t * 9 * (0.8 + 0.4 * k) + fi * 5.3).truncatingRemainder(dividingBy: range)
+            let s: CGFloat = i % 2 == 0 ? -1 : 1
+            let x0 = brow.x + side.dx * headR * 0.9 * s + up.dx * 2 * fi
+            let y0 = brow.y + side.dy * headR * 0.9 * s + up.dy * 2 * fi
+            ctx.saveGState()
+            ctx.setAlpha(min(1, (1 - d / range) * 1.4) * (0.5 + 0.5 * k))
+            drop(CGPoint(x: x0, y: y0 - d), size: 0.7 + 0.25 * k)
+            ctx.restoreGState()
+        }
+        // 头顶的白雾：一口一口地喘，呼出来的一团慢慢变大、往上飘、变淡。
+        // 只在真喘得厉害时有；爬墙时只在停下来歇的时候喘（边爬边冒一闪一闪的，像出了故障）
+        guard k > 0.35, pose.stance != .climb || pose.climbResting || pose.climbPhase < 0 else { return }
+        let ph = (t * (0.6 + 0.4 * k)).truncatingRemainder(dividingBy: 1)
+        var c = CGPoint(x: a.headTop.x + up.dx * (4 + ph * 7) + side.dx * headR * 0.35,
+                        y: a.headTop.y + up.dy * (4 + ph * 7) + side.dy * headR * 0.35 + ph * 3)
+        if pose.stance == .hang {
+            // 倒挂时头顶就是天花板（菜单栏），白雾挪到脑袋侧面，往外飘
+            c = CGPoint(x: brow.x + dir * (headR + 5 + ph * 7), y: brow.y - 2 + ph * 2)
+        }
+        let r = (2.2 + 3.2 * ph) * (0.7 + 0.5 * k)
+        ctx.saveGState()
+        // 淡入淡出：一口气的开头和结尾都看不见，不会突然冒出来又突然消失
+        ctx.setAlpha(sin(.pi * ph) * (0.25 + 0.35 * k))
+        let puff = CGMutablePath()
+        for (dx, dy, rr) in [(-0.7, 0.0, 0.75), (0.0, 0.35, 1.0), (0.75, 0.05, 0.7)] as [(CGFloat, CGFloat, CGFloat)] {
+            puff.addEllipse(in: CGRect(x: c.x + dx * r - r * rr, y: c.y + dy * r - r * rr, width: r * rr * 2, height: r * rr * 2))
+        }
+        p.stroke(puff, Pal.breathLine, width: p.px ? p.s * 2 : 1.6)
+        ctx.addPath(puff); ctx.setFillColor(Pal.white); ctx.fillPath()
+        ctx.restoreGState()
+    }
+
     // MARK: 工具
 
     /// 按下标算的伪随机数 0…1（每帧稳定，不闪）
@@ -575,10 +837,10 @@ struct PropPainter {
             ctx.restoreGState()
         case .pixel(let s0):
             let s = max(1, s0)
-            // 覆盖整张宠物画布（宽 max(300, 身宽×4)，脚底下 30 点到头顶上 150 点），坐标对齐到整格
+            // 覆盖整张宠物画布（宽 max(300, 身宽×4)，脚底下 60 点到头顶上 150 点），坐标对齐到整格
             let half = max(300, m.bodyWidth * 4) / 2
             let x0 = floor(-half / s), x1 = ceil(half / s)
-            let y0 = floor(-30 / s), y1 = ceil((m.height + 150) / s)
+            let y0 = floor(-60 / s), y1 = ceil((m.height + 150) / s)
             let cols = Int(x1 - x0), rows = Int(y1 - y0)
             guard cols > 0, rows > 0,
                   let bm = CGContext(data: nil, width: cols, height: rows, bitsPerComponent: 8, bytesPerRow: 0,
@@ -697,4 +959,15 @@ enum Pal {
     static let cloudLine = rgb(0xa7a7b8)
     static let limb = rgb(0xfafafa)
     static let star = rgb(0xffd23f)
+    static let chuteRed = rgb(0xef4638)
+    static let umbrella = rgb(0x4fb3e8)
+    static let umbrellaRib = rgb(0x2f86b8)
+    static let rope = rgb(0x6b5646)
+    static let breathLine = rgb(0x9fb0c6)
+    /// 攀岩馆里常见的几种岩点颜色
+    static let holdOrange = rgb(0xf29a4a)
+    static let holdTeal = rgb(0x3fb8a8)
+    static let holdPurple = rgb(0x9b7fd6)
+    static let holdYellow = rgb(0xf2cf4a)
+    static let holdPink = rgb(0xee7fa6)
 }
