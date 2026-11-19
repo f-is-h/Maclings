@@ -126,6 +126,7 @@ enum InfoPages {
         t.bar("胆量  ", (tr.boldness + 1) / 2, left: "警惕", right: "胆大")
         t.bar("夜猫子", tr.nightOwl)
         t.bar("脾气  ", tr.temper, left: "温和", right: "火爆")
+        t.bar("信任你", (tr.ownerTrust + 1) / 2, left: "躲着", right: "黏着")
 
         let s = m.stats
         t.heading("统计")

@@ -46,7 +46,7 @@ extension Pet {
     func landingHost(_ pets: [Pet], fromY prevY: CGFloat) -> Pet? {
         for q in pets where q !== self && q.isAlive && q.rider == nil && !q.hidden {
             switch q.support {
-            case .dragged, .air, .floating: continue
+            case .dragged, .air, .floating, .wall, .ceiling: continue
             default: break
             }
             // 不能落到骑在自己身上的那只头上（防止成环）

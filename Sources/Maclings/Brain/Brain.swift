@@ -111,6 +111,6 @@ final class Brain {
         }
     }
 
-    /// BYTELINGS_LOG=1 时把每次选中的行为打印出来，调试用
-    static let logging = ProcessInfo.processInfo.environment["BYTELINGS_LOG"] != nil
+    /// MACLINGS_LOG=1 时把每次选中的行为打印出来，调试用
+    static let logging = ProcessInfo.processInfo.environment["MACLINGS_LOG"] != nil
 }

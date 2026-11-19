@@ -10,6 +10,7 @@ extension PairSession {
     /// 让两只都开始执行这个会话
     func begin(key: String, _ ctx: BrainContext) {
         guard let a, let b else { return }
+        if key == "chat" { a.quietDown(60...150); b.quietDown(40...100) }
         a.brain.force(SessionAction(key: key, session: self), a, ctx)
         b.brain.force(SessionAction(key: key, session: self), b, ctx)
     }
@@ -505,6 +506,11 @@ final class PiggybackSession: PairSession {
                 r.mountOn(c, sitting: true)
             } else if r.isGrounded && age > 3 {
                 // 没跳上去
+                if Brain.logging {
+                    let mp = c.mountPoint(sitting: true)
+                    print(String(format: "    背人没跳上去：落在 %@ (%.0f, %.0f)，背上的点 (%.0f, %.0f)", "\(r.support)", r.pos.x, r.pos.y, mp.x, mp.y))
+                    fflush(stdout)
+                }
                 r.playGesture(.intent(.sad))
                 end()
             }

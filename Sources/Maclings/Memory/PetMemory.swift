@@ -36,6 +36,8 @@ struct Traits: Codable, Equatable {
     var nightOwl: Double = 0
     /// 脾气 0（温和）… 1（火爆）
     var temper: Double = 0.3
+    /// 对主人的信任 -1（见了鼠标就躲）… 1（黏着鼠标撒娇）。比性格变得快：几天的对待就能看出来
+    var ownerTrust: Double = 0.2
     /// 对单个行为 / 整段动作的偏好：key 是行为 key 或 "gesture.<名字>"，
     /// 值 0 = 没偏好，0.3 = 这项的权重乘 1.3，-0.3 = 乘 0.7（上限 0.6，下限 -0.5）
     var preferences: [String: Double] = [:]
@@ -387,6 +389,7 @@ final class PetMemory {
         \.boldness: TraitSpec(neutral: 0, lo: -0.8, hi: 0.8),
         \.nightOwl: TraitSpec(neutral: 0, lo: 0, hi: 0.8),
         \.temper: TraitSpec(neutral: 0.3, lo: 0.05, hi: 0.85),
+        \.ownerTrust: TraitSpec(neutral: 0.2, lo: -0.8, hi: 0.9),
     ]
     static let preferenceRange: ClosedRange<Double> = -0.5 ... 0.6
     /// 性格偏移回归中性的时间常数：约 200 天回归掉 63%（每天约 0.5%）
@@ -432,30 +435,39 @@ final class PetMemory {
             let secs = min(max(s, 0), 10)
             nudge(\.affection, 0.00008 * secs)
             nudge(\.sociability, 0.00004 * secs)
+            nudge(\.ownerTrust, 0.0004 * secs)
             if newPett {
+                nudge(\.ownerTrust, 0.004)
                 nudge(\.affection, 0.0003)
                 nudge(\.sociability, 0.0002)
                 nudge(\.temper, -0.0001)
             }
         case .poked:
+            nudge(\.ownerTrust, 0.0005)
             nudge(\.temper, 0.0002)
             nudge(\.affection, -0.0001)
         case .fed:
+            nudge(\.ownerTrust, 0.01)
             nudge(\.affection, 0.0004)
         case .watered:
+            nudge(\.ownerTrust, 0.006)
             nudge(\.affection, 0.0002)
         case .bathed:
+            nudge(\.ownerTrust, 0.004)
             nudge(\.affection, 0.0003)
             nudge(\.temper, -0.0001)
         case .pickedUp:
+            nudge(\.ownerTrust, -0.001)
             nudge(\.temper, 0.00005)
         case .thrown(let speed):
             if traits.boldnessDirection == 0 { traits.boldnessDirection = randomBool() ? 1 : -1 }
             let d = Double(traits.boldnessDirection)
             let k = min(max(speed / 1000, 0.5), 2)
+            nudge(\.ownerTrust, -0.006 * k)
             nudge(\.boldness, d * 0.002 * k)
             nudge(\.adventurousness, d * 0.0006 * k)
         case .knockedDizzy:
+            nudge(\.ownerTrust, -0.004)
             if traits.boldnessDirection != 0 { nudge(\.boldness, Double(traits.boldnessDirection) * 0.001) }
         case .behavior(let key):
             prefer(key, 0.0002 * moodScale)

@@ -305,6 +305,7 @@ final class ComplainAction: PetAction {
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         pet.stopWalking()
+        pet.quietDown(180...360)
         // 抬头看着主人（鼠标）说
         pet.lookOverride = ctx.world.cursor
         var rng = SystemRandomNumberGenerator()

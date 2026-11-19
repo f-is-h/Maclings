@@ -14,6 +14,31 @@ enum Behaviors {
         out.append(Candidate(key: "idle", score: 0.3) { IdleAction() })
         out.append(Candidate(key: "wander", score: 0.15 + n.boredom * 0.6) { WanderAction() })
 
+        // 0.3.0：屏幕就是地形
+        let fullscreen = w.isFullscreen(near: pet.pos)
+        if fullscreen && pet.support == .floor {
+            // 有全屏应用：自觉躲到角落
+            out.append(Candidate(key: "hideCorner", score: 2.5) { HideInCornerAction() })
+        }
+        if !ctx.quiet && !fullscreen && pet.support == .floor && pet.stamina > 0.8 {
+            let b = w.visibleFrame(near: pet.pos)
+            if min(pet.pos.x - b.minX, b.maxX - pet.pos.x) < 600 {
+                out.append(Candidate(key: "climb", score: (0.04 + n.boredom * 0.3) * p.adventurousness) { ClimbAction() })
+            }
+        }
+        if !ctx.quiet && !fullscreen && pet.stamina > 0.8, let (win, side, x) = WindowClimbAction.target(for: pet, w) {
+            out.append(Candidate(key: "windowClimb", score: (0.06 + n.boredom * 0.35) * p.adventurousness) {
+                WindowClimbAction(window: win, side: side, startX: x)
+            })
+        }
+        if case .window = pet.support {
+            out.append(Candidate(key: "sitEdge", score: 0.1 + 0.08 * p.curiosity) { SitEdgeAction() })
+            out.append(Candidate(key: "peekOver", score: (0.08 + n.boredom * 0.15) * p.curiosity) { PeekOverAction() })
+        } else if pet.support == .floor {
+            // 坐在 Dock 上晃腿
+            out.append(Candidate(key: "sitEdge", score: 0.05) { SitEdgeAction() })
+        }
+
         // 整段动作：越无聊越想找点事做；做哪个由物种会什么和性格偏好决定
         let known = pet.species.renderer.gestures
         if !known.isEmpty, let g = pickGesture(pet, known, quiet: ctx.quiet) {
@@ -27,6 +52,15 @@ enum Behaviors {
 
         if cursorDist < 320 && cursorActive {
             out.append(Candidate(key: "watchCursor", score: 0.35 + 0.3 * p.curiosity) { WatchCursorAction() })
+        }
+
+        // 对主人的信任：低的见了鼠标冲过来就躲，高的鼠标停在附近会凑过去撒娇
+        let trust = pet.memory?.traits.ownerTrust ?? 0.2
+        if trust < -0.15 && cursorDist < 220 && w.cursorSpeed > 250 {
+            out.append(Candidate(key: "avoidCursor", score: 0.5 + (-trust)) { AvoidCursorAction() })
+        }
+        if trust > 0.4 && cursorDist < 220 && w.cursorStillTime > 0.5 && w.cursorStillTime < 6 {
+            out.append(Candidate(key: "nuzzleCursor", score: 0.2 + trust * 0.4) { NuzzleCursorAction() })
         }
 
         if !ctx.quiet && cursorDist < 500 && cursorActive && abs(w.cursor.y - pet.pos.y) < 150 {
@@ -62,6 +96,11 @@ enum Behaviors {
                 out.append(Candidate(key: "invite", score: (0.06 + n.boredom * 0.35) * p.playfulness * max(0.2, 1 + r.affinity)) {
                     StartSessionAction(key: "chat") { ChatSession(pet, other, context: .invite(topic)) }
                 })
+                if let (win, x) = HideSeekSession.hidingSpot(for: pet, w), other.support == .floor {
+                    out.append(Candidate(key: "hideSeek", score: (0.05 + n.boredom * 0.3) * p.playfulness) {
+                        StartSessionAction(key: "hideSeek") { HideSeekSession(hider: pet, seeker: other, window: win, spotX: x) }
+                    })
+                }
                 let temper = pet.memory?.traits.temper ?? 0.3
                 if r.grudge > 0.35 {
                     out.append(Candidate(key: "provoke", score: r.grudge * temper * 0.8) {
@@ -104,6 +143,11 @@ enum Behaviors {
                     out.append(Candidate(key: "greet", score: 0.7 * p.sociability) { GreetAction(other: other) })
                 }
             }
+        }
+        // 刚说过话：主动开口的候选先不要（被别人搭话、打招呼不受影响）
+        if Date() < pet.talkReadyAt {
+            let talky: Set<String> = ["chat", "invite", "provoke", "complain"]
+            return out.filter { !talky.contains($0.key) }
         }
         return out
     }
@@ -314,6 +358,7 @@ final class ChaseCursorAction: PetAction {
             let vy = min(sqrt(2 * Pet.gravity * (dy + 25)), 950)
             pet.stopWalking()
             pet.hop(vy: vy, vx: dx * 2)
+            pet.pouncing = true
             pet.armRaiseTarget = 1
             pounced = true
             return true
