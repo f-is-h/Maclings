@@ -1,4 +1,4 @@
-# Bytelings 开发文档
+# Maclings 开发文档
 
 给后续开发看的：架构怎么转、扩展时改哪里、参数什么意思、踩过哪些坑。
 项目简介和运行方式见 [README](../README.md)。
@@ -140,7 +140,7 @@
 - 两只各执行一个 `SessionAction`，指向同一个会话。只有发起方 `a` 每帧调用一次 `session.step`，`b` 只看会话结束了没有。
 - 任何一方被拎走、被撞飞、被送回家，`session.partnerLeft` / `bothPresent` 会让会话结束，两边各自收场，不会有一方傻等。每个会话都有超时。
 - 开会话：`XxxSession(a, b).begin(key:ctx)`；在打分里用 `StartSessionAction` 包一层。
-- `BYTELINGS_LOG=1` 时会打印每个会话结束的时长和原因（`⏹ ChatSession 结束（12.0s）……`）。
+- `MACLINGS_LOG=1` 时会打印每个会话结束的时长和原因（`⏹ ChatSession 结束（12.0s）……`）。
 
 | 会话 | 流程 |
 |---|---|
@@ -195,7 +195,7 @@
 4. 想在特定场景触发（比如打招呼挥手），在对应行为里调用 `pet.playGesture(.intent(.xxx))`。返回 `false` 表示这个物种不会，要准备退路。
 
 **Clawd 加动作**：在 `ClaudeRenderer.specs` 里加一行 `Spec`，填精灵名、起始帧、结束帧或循环区间、帧率。
-用 `BYTELINGS_CLIPS` 生成动画总览图来查帧号。
+用 `MACLINGS_CLIPS` 生成动画总览图来查帧号。
 
 **Codex 加动作**：在 `CodexRenderer` 里加一个 `Row`（每帧时长 + 每帧的 `Rig` 骨架参数），然后在 `pick` 里接上。
 
@@ -209,7 +209,7 @@
    - 被动站姿（`Stance` 的 dragged / air / carried / floating）必须都能画，还有 carrying、sit。
    - 一个 `static let metrics`：身体宽度（也决定碰撞和走路边界）、总高度、眼睛高度（用来算视线方向）。
 2. 在 `SpeciesRegistry` 里加一个 `PetSpecies`，写好性格数值、声线 `Voice`、书写方式 `Script`，并把它放进 `all`。
-3. 快照模式会自动给它画一行，用来检查各种姿态；`BYTELINGS_SNAPSHOT_SET=v2` 检查新姿态、意图、道具和气泡，`=scenes` 检查和别的物种叠在一起。
+3. 快照模式会自动给它画一行，用来检查各种姿态；`MACLINGS_SNAPSHOT_SET=v2` 检查新姿态、意图、道具和气泡，`=scenes` 检查和别的物种叠在一起。
 
 **画的时候要照顾到的姿态字段**：`facing`（朝向，正负号）、`expression`（7 种表情）、`dragged`、`grounded` 和 `velocity`（空中）、`moveSpeed` 和 `moveTime`（走路）、`sinceLanded`（刚落地）、`crouch`（蓄力）、`gesture`。
 其余字段（挤压、倾斜、手臂、腿悬空等）是给矢量画风用的，用不上可以忽略。
@@ -302,7 +302,7 @@
 
 ### 8.1 长期记忆（`Memory/`）
 
-- 数据目录 `~/Library/Application Support/Bytelings/`（环境变量 `BYTELINGS_DATA_DIR` 可改）：`store.json`、`relationships.json`、`pets/<uuid>/profile.json`（+ 每天一份 `.bak`）、`pets/<uuid>/events.jsonl`（事件日志，超过 5MB 滚动）。
+- 数据目录 `~/Library/Application Support/Maclings/`（环境变量 `MACLINGS_DATA_DIR` 可改）：`store.json`、`relationships.json`、`pets/<uuid>/profile.json`（+ 每天一份 `.bak`）、`pets/<uuid>/events.jsonl`（事件日志，超过 5MB 滚动）。
 - 所有经历通过 `pet.remember(PetEvent)` 进入记忆：写日志、累加 `PetStats`、推动 `Traits` 成长、检查里程碑（`MilestoneBook`，26 个）。高频事件（走路、被摸、睡觉、深夜）每分钟合并一行。
 - 成长很慢、有上限、会缓慢回归中性；30 天正常相处大约让黏人、社交涨 0.2。`personality(from:)` = 物种默认 + 成长偏移 + 偏好权重。
 - 照顾：饱 8 小时、渴 6 小时、脏 36 小时见底（睡着减半）；App 没开时也会降，但最多降到 0.35。
@@ -314,7 +314,7 @@
 - 一句话 4 字节：意思 + 强度、话题 + 情绪、变体、CRC-8 校验。同一个意思换变体，四个字节都不一样（`Utterance.varied(using:)`）。
 - 三种文字：Claude 用摩斯码（字节转 base32 再逐字母转摩斯），Codex 用二进制，日记用 Base64。都能 100% 读回。
 - 翻译 `Language.translate`：词库在 `Phrasebook.swift`，按意思、话题、情绪、强度挑说法。
-- 对话决策 `Dialogue`：由好感、积怨、心情、精力、脾气算"亲近度"和"火气"，决定接话、答应、顶嘴、动手、原谅还是生闷气。`BYTELINGS_LANG_TEST=1` 跑自检和模拟对话。
+- 对话决策 `Dialogue`：由好感、积怨、心情、精力、脾气算"亲近度"和"火气"，决定接话、答应、顶嘴、动手、原谅还是生闷气。`MACLINGS_LANG_TEST=1` 跑自检和模拟对话。
 
 ### 8.3 音效（`Audio/`）
 
@@ -332,6 +332,28 @@
 - **日记**（`Diary.swift`）：过零点时按当天统计的变化给每只写一篇；日记窗口里还会显示今天到现在的预览。
 
 ---
+
+### 8.5 0.3.0：屏幕就是地形
+
+- **新支撑面**（`Support`）：`.wall(side)` 贴在屏幕左右边缘或窗口侧边（`pet.wallWindow`）、`.ceiling` 倒挂在菜单栏下沿。站姿对应 `climb` / `hang`；原点约定写在 `Pose.swift` 的 `Stance` 注释里（攀岩时身体竖直、墙在 x = facing × 身宽 / 2；天花板在 y = 身高）。`Pet+Climb.swift`。
+- **攀岩和抱着爬**：屏幕边缘没东西可抱，用攀岩的样子（手轮流往上够、腿往上蹬）；窗口侧边用抱着边往上蹭的样子（`pose.climbHug`，像爬树）。爬到窗口顶时进入 `mantle` 站姿（`pose.stanceProgress` 0→1，约 1.3 秒）：手扒住边、撑起来、腿翻上去，最后站在窗口顶上。行为是 `WindowClimbAction`：走到窗口侧边 → 跳起来扒住 → 爬 → 翻上去。
+- **一下一下地爬**（`ClimbMove`，`Pet+Climb.swift`）：贴墙爬不是匀速往上滑，而是一下一下的：前半下伸手够下一个岩点（身子不动），后半下把身子拉上去一个岩点的高度（慢起慢停）。`climbVelocity` 只决定方向和平均快慢，一下至少 0.5 秒；行为喊停时先把这一下爬完。累了不整体放慢，而是每爬一下就扒在墙上歇一会儿（越累歇越久，歇的时候体力回来一点）。
+  - 姿态字段：`climbPhase`（这一下的进度，-1 是停着）、`climbStep`（奇偶决定动哪只手）、`climbDir`、`climbResting`、两只手抓的高度 `climbHandY` / `climbOtherHandY`、附近的岩点 `climbHolds`。手的高度和岩点由 `ClimbMove.layout` 统一算（快照也用它），绘制器只负责把手放上去。
+  - 每个物种在 `PetMetrics` 里给出 `climbStride`（岩点间距 = 每一下爬多高）和 `climbGrip`（扒着不动时高处那只手离脚底多高）。Clawd 是 5 格 / 16.5 格，手的高度取整到格子；Codex 是 16 / 66 点。
+  - 岩点只在屏幕边缘有（窗口侧边是抱着爬的），开始爬时以当前位置定下网格，爬的过程中钉在屏幕上不动；由道具层画在身体后面，离身子远的渐隐。像素风不描边（描边会连成一条虚线）。
+  - 累了的白雾只在真喘得厉害（tired > 0.35）时出现，爬墙时只在停下来歇的时候喘，频率约 0.6～1 次/秒、淡入淡出。以前边爬边以每秒两三次的频率闪，看起来像出了故障。
+  - 调试：`MACLINGS_CLIMB_TRACE=1` 每爬一下打一行日志（高度、体力、累）；`MACLINGS_DEMO_ONCE=1` 让演示场景只放一次。
+- **体力** `pet.stamina`：爬墙约 25 秒、倒挂约 18 秒用完，在地上 30 秒恢复；快用完时 `props.tired` 变大（冒汗、喘气），用完就松手。
+- **降落伞**：从墙上 / 天花板松手、离地够高时，按冒险程度有机会打开（`pet.parachuting`），下落速度限制在约 70 点/秒，左右飘，落地收起。
+- **新站姿**：`sitEdge` 坐在窗口顶边（或 Dock 上）晃腿；`peekOver` 趴在窗口顶边探头往下看；`teeter` 窗口突然缩小时在边上手乱挥，65% 稳住往里退，35% 掉下去。
+- **遮挡**：`pose.occluders`（本地坐标的矩形）里的部分不画、也不接收点击。捉迷藏躲在窗口后面时用它；没有能躲的窗口就躲到屏幕边外面（`pet.edgeSlack` 允许走出屏幕）。
+- **窗口事件**：`WorldModel.newWindows` 记录新弹出的大窗口（一次冒出很多的不算），附近的宠物吓一跳、看一眼；`isFullscreen(near:)` 检测盖满整块屏幕的窗口，地上的宠物会躲到角落坐着。
+- **前台调度缩略图**：`WorldModel.stageThumbnails` 认出缩略图（和 WindowManager 的窗口完全重叠）；站在上面时脚底比外框顶边低 `stageTopInsetRatio`（没授权时的估计值 0.03；实测各缩略图在 0～0.1 之间）；缩略图换组原地变大小时当作脚下的东西没了。缩略图上下只隔十几点，平台不套用"顶上 30 点内有窗口就站不下"的规则，只扣真正压住顶边的部分。
+- **前台调度精确边缘**（`World/StageCalibrator.swift`，需要屏幕录制权限，默认关）：菜单「让宠物看清前台调度的缩略图」打开后才申请权限。缩略图是系统直接合成的，和它同尺寸的 WindowManager 窗口截出来是空白（2026-11-19 实测），所以用 ScreenCaptureKit 对同一块屏幕截两张：实际画面（去掉自己的宠物窗口）和只有壁纸（层级最低、铺满屏幕的那几个窗口）。两张不一样的像素就是缩略图，逐列找最上面连续几行都不同的像素，拟合成一条斜线，得到左右两端的顶边高度和看得见的左右范围，按缩略图尺寸缓存。`topInset(of:frame:x:)` 按 x 在两端之间插值，平台只取看得见的那段。`MACLINGS_STAGE_DUMP=<目录>` 会把截到的图存下来，`MACLINGS_LOG=1` 打印量出来的比例。
+- **窗口缩小站不稳**：窗口刚缩了一截、宠物中心离新边缘不到半个身宽时，先拉回边上进入 `TeeterAction`；超过半个身宽就直接掉。窗口改大小时宠物留在屏幕原地，只有整体移动才跟着走。落到平台上时按窗口实时位置再核对一次（平台表约 0.1 秒才刷新），避免从边上掉下去又被旧平台接住、来回抖。
+- **对主人的信任** `Traits.ownerTrust`：摸、喂、洗澡加，拎起、甩飞、摔晕减，比性格变得快。低于 -0.15 时鼠标冲过来就躲（`avoidCursor`），高于 0.4 时鼠标停在附近会凑过去冒爱心（`nuzzleCursor`）。成长档案里能看到。
+- **两只一起扑鼠标**：都在扑（`pet.pouncing`）时空中撞上会撞成一团、各自头晕。
+- **调试**：`MACLINGS_SNAPSHOT_SET=v3` 画新站姿和参考线；`MACLINGS_LOG=1` 会打印支撑面变化（`↕︎ floor → wall(1.0)`）和谁打断了行为（`✋`）；`scripts/testwindow.swift` 在另一个进程里开测试窗口（缩小、弹出、全屏、贴着 Dock）；配合调试场景「放到窗口边上」（`MACLINGS_DEMO_SCENES=放到窗口边上 MACLINGS_DEMO_INTERVAL=5`）测站不稳。开着前台调度时新开的测试窗口会被收进左边的缩略图里。
 
 ## 9. 关键参数
 
@@ -364,29 +386,29 @@
 
 | 工具 | 用法 | 用途 |
 |---|---|---|
-| 姿态快照 | `BYTELINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
-| Codex 转头快照 | 再加 `BYTELINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
-| Clawd 动画总览 | `BYTELINGS_CLIPS=out.png BYTELINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
-| 0.2.0 姿态 | `BYTELINGS_SNAPSHOT_SET=v2 BYTELINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
-| 双宠场景 | `BYTELINGS_SNAPSHOT_SET=scenes BYTELINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
-| 行为日志 | `BYTELINGS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]`；还会打印每句话（原文 → 翻译）和会话结束原因 |
-| 调试模式 | debug 编译自动打开；release 包加 `BYTELINGS_DEBUG=1` | 显示"表演"菜单和"摸摸头""去睡觉吧"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
-| 自动表演 | 再加 `BYTELINGS_DEMO=1`（可选 `BYTELINGS_DEMO_SCENES=背人,打架`） | 每 22 秒自动表演"表演"菜单里的下一个场景，配合日志和探针验证 |
-| 临时数据目录 | `BYTELINGS_DATA_DIR=<目录>` | 测试时用，不碰用户的正式记忆 |
-| 音效导出 | `BYTELINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
-| 语言自检 | `BYTELINGS_LANG_TEST=1` | 编码往返、损坏检测、翻译、模拟对话 |
-| 记忆自检 | `BYTELINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟 |
+| 姿态快照 | `MACLINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
+| Codex 转头快照 | 再加 `MACLINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
+| Clawd 动画总览 | `MACLINGS_CLIPS=out.png MACLINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
+| 0.2.0 姿态 | `MACLINGS_SNAPSHOT_SET=v2 MACLINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
+| 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
+| 行为日志 | `MACLINGS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]`；还会打印每句话（原文 → 翻译）和会话结束原因 |
+| 调试模式 | debug 编译自动打开；release 包加 `MACLINGS_DEBUG=1` | 显示"表演"菜单和"摸摸头""去睡觉吧"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
+| 自动表演 | 再加 `MACLINGS_DEMO=1`（可选 `MACLINGS_DEMO_SCENES=背人,打架`） | 每 22 秒自动表演"表演"菜单里的下一个场景，配合日志和探针验证 |
+| 临时数据目录 | `MACLINGS_DATA_DIR=<目录>` | 测试时用，不碰用户的正式记忆 |
+| 音效导出 | `MACLINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
+| 语言自检 | `MACLINGS_LANG_TEST=1` | 编码往返、损坏检测、翻译、模拟对话 |
+| 记忆自检 | `MACLINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟 |
 | 探针 | `swiftc -O -o .build/probe scripts/probe.swift`，然后 `.build/probe [秒数]` | 每 2 秒打印每只宠物的位置和脚下的窗口，不看屏幕也能确认没卡住 |
 
-可执行文件在 `build/Bytelings.app/Contents/MacOS/Bytelings`（打包后），或者 `.build/debug/Bytelings`（`swift build` 后）。
+可执行文件在 `build/Maclings.app/Contents/MacOS/Maclings`（打包后），或者 `.build/debug/Maclings`（`swift build` 后）。
 快照和动画总览不会和正在运行的 App 冲突，它们画完就退出。
 
 **改完代码的验证流程**
 
 1. `swift build --disable-sandbox` 编译。
 2. 动了外形的话，跑快照看图。
-3. `scripts/build.sh` 打包，停掉旧进程（`pkill -x Bytelings`），重新启动。
-4. 动了行为的话，加 `BYTELINGS_LOG=1` 启动，看日志确认行为真的被选中、正常结束。双宠互动用 `BYTELINGS_DEMO=1` 自动触发，并且一定加 `BYTELINGS_DATA_DIR` 指向临时目录。
+3. `scripts/build.sh` 打包，停掉旧进程（`pkill -x Maclings`），重新启动。
+4. 动了行为的话，加 `MACLINGS_LOG=1` 启动，看日志确认行为真的被选中、正常结束。双宠互动用 `MACLINGS_DEMO=1` 自动触发，并且一定加 `MACLINGS_DATA_DIR` 指向临时目录。
 5. 动了物理或平台的话，跑探针。
 
 ---
@@ -395,7 +417,7 @@
 
 - **SwiftPM 在 Claude Code 的沙盒里报 "Invalid manifest"**：`swift build` 要加 `--disable-sandbox`（`build.sh` 已经加了）。
 - **运行 App、`pkill`、探针要在沙盒外**：沙盒里连不上窗口服务器，也看不到别的进程。
-- **权限每次重编都丢**：`build.sh` 默认用临时签名（ad-hoc），系统每次都当成新 App。设置环境变量 `BYTELINGS_SIGN_IDENTITY` 用固定证书签名可以避免。
+- **权限每次重编都丢**：临时签名（ad-hoc）时系统每次都当成新 App。先跑一次 `scripts/setup-signing.sh`：它生成一张自签名代码签名证书，放进单独的钥匙串 `~/Library/Keychains/maclings-signing.keychain-db`（不碰登录钥匙串，不改系统信任设置）。之后 `build.sh` 自动用它签名，签名要求固定为 `identifier "xyz.fi5h.maclings" and certificate leaf = H"..."`，重编不影响已经给的权限，可以用 `codesign -dr - build/Maclings.app` 确认。换电脑或删了这个钥匙串就要重新授权。也可以用 `MACLINGS_SIGN_IDENTITY` 指定别的证书。
 - **后台运行时日志是空的**：输出到管道时 stdout 是整块缓冲的，打印后要 `fflush(stdout)`。
 - **SwiftPM 的产物路径**：打包脚本用 `swift build --show-bin-path` 取路径，实际在 `.build/out/Products/Release`，不是 `.build/release`。
 - **Swift 编译器报"表达式太复杂"**：长的 CGFloat 算式拆成几个带类型的 `let`。
@@ -407,7 +429,7 @@
 - **碰撞把自己跳的当成被扔的**：跳上同伴背的那一下速度很快，被当成"砸过来"把同伴撞飞。现在只有不是自己发起的飞行才算，同一个会话里的两只也不碰撞。
 - **`brain.cancel` 会清掉睡觉和整段动作**：跨越"离开地面"的状态（被鼻涕泡带着飘、被背着）不能只靠行为维持。飘着用独立的 `support = .floating`，被背着用 `support = .mount`。
 - **退出时只调 `save()` 会丢不到一分钟的合并日志**：退出要用 `saveAndClose()`。`pkill` 发的是 SIGTERM，`applicationWillTerminate` 不会被调用，所以单独用信号源处理。
-- **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Bytelings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
+- **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Maclings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 
 ---
 
