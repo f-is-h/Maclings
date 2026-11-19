@@ -58,6 +58,8 @@ struct ClaudeRenderer: PetRenderer {
 
     var fallGears: [FallGear] { [.parachute, .umbrella, .skirt] }
 
+    var limbColor: CGColor { CGColor(red: 0xd9/255, green: 0x77/255, blue: 0x57/255, alpha: 1) }
+
     var gestures: [Gesture: ClosedRange<Double>] {
         var out: [Gesture: ClosedRange<Double>] = [:]
         for (g, s) in Self.specs {

@@ -42,12 +42,15 @@ protocol PetRenderer {
     func anchors(for pose: PetPose, metrics: PetMetrics) -> PetAnchors
     /// 绘制风格，道具层按它决定像素风还是平滑风
     var style: RenderStyle { get }
+    /// 手脚的主色：打架烟尘里伸出来的手脚按它上色
+    var limbColor: CGColor { get }
 }
 
 extension PetRenderer {
     var gestures: [Gesture: ClosedRange<Double>] { [:] }
     var fallGears: [FallGear] { [.parachute, .umbrella] }
     var style: RenderStyle { .smooth }
+    var limbColor: CGColor { CGColor(gray: 0.98, alpha: 1) }
 
     /// 默认挂载点：只按尺寸估算。物种绘制器应该按实际画面给出更准的位置。
     func anchors(for pose: PetPose, metrics m: PetMetrics) -> PetAnchors {

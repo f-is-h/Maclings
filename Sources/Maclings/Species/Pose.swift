@@ -164,6 +164,8 @@ struct PropState {
     /// 打架时的烟尘团强度 0…1，以及中心相对脚底的水平偏移（点）。只由打架双方中的一只来画
     var fightCloud: CGFloat = 0
     var fightCloudDX: CGFloat = 0
+    /// 烟尘里伸出来的手脚颜色（打架双方各自的颜色，空就用白色）
+    var fightLimbs: [CGColor] = []
     /// 降落伞：0 收着，1 完全打开。伞挂在头顶上方，绳子连到两只手
     var parachute: CGFloat = 0
     /// 从高处落下时用什么减速（parachute 字段是它打开的程度）

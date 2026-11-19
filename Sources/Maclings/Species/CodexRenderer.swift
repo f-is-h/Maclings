@@ -388,6 +388,8 @@ struct CodexRenderer: PetRenderer {
 
     var fallGears: [FallGear] { [.parachute, .umbrella, .flap] }
 
+    var limbColor: CGColor { Self.bodyTop }
+
     var gestures: [Gesture: ClosedRange<Double>] {
         [
             .intent(.wave): Self.thrice(Self.wave),

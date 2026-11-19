@@ -33,7 +33,7 @@ enum SnapshotScenes {
                                                        $0.speech = say(Utterance(act: .insult, topic: .fight, mood: -3, intensity: 3), .morse) }, x: -45),
                     Placed(species: x, pose: pose { $0.facing = -1; $0.gesture = .intent(.angry); $0.gestureTime = 0.5; $0.gestureDuration = 2; $0.props.anger = 1 }, x: 45)]),
             ("打架", [Placed(species: c, pose: pose { $0.hidden = true }, x: -18),
-                    Placed(species: x, pose: pose { $0.hidden = true; $0.props.fightCloud = 1; $0.props.fightCloudDX = -18 }, x: 18)]),
+                    Placed(species: x, pose: pose { $0.hidden = true; $0.props.fightCloud = 1; $0.props.fightCloudDX = -18; $0.props.fightLimbs = [x.renderer.limbColor, c.renderer.limbColor] }, x: 18)]),
             ("背对背生闷气", [Placed(species: c, pose: pose { $0.facing = -1; $0.gesture = .intent(.sulk); $0.gestureTime = 0.5; $0.gestureDuration = 3 }, x: -40),
                          Placed(species: x, pose: pose { $0.facing = 1; $0.gesture = .intent(.peekBack); $0.gestureTime = 0.4; $0.gestureDuration = 1 }, x: 40)]),
             ("一起睡", [Placed(species: c, pose: pose { $0.stance = .sit; $0.expression = .sleeping; $0.props.snotBubble = 9; $0.props.nightcap = true }, x: -32),

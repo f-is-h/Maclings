@@ -320,9 +320,16 @@ extension Social {
 // MARK: - 打架
 
 final class FightSession: PairSession {
-    private enum Phase { case approach, brawl(until: Double), after(until: Double) }
+    /// 走近 → 先你一拳我一拳真打几个回合 → 越打越乱滚成一团烟尘（往外飞东西）→ 分出胜负
+    private enum Phase { case approach, skirmish, brawl(until: Double), after(until: Double) }
     private var phase: Phase = .approach
     private var hitTimer = 0.0
+    /// 真打阶段：还剩几个回合、这一回合谁出拳、回合开始 / 出拳的时间、拳头打中没有
+    private var rounds = 0
+    private var attackerIsA = true
+    private var roundStart = 0.0
+    private var punchAt: Double?
+    private var landed = false
 
     override func step(_ ctx: BrainContext, dt: Double) {
         guard let a, let b else { end(); return }
@@ -340,20 +347,52 @@ final class FightSession: PairSession {
             } else {
                 a.stopWalking()
                 b.stopWalking()
-                // 钻进烟尘团
-                a.hidden = true
-                b.hidden = true
-                // 烟尘团盖住两只，由画风平滑的那只来画（像素风的画出来边缘太碎）
-                let drawer = b.species.renderer.style == .smooth && a.species.renderer.style != .smooth ? b : a
-                let other = drawer === a ? b : a
-                drawer.props.fightCloud = 1
-                drawer.props.fightCloudDX = (other.pos.x - drawer.pos.x) / 2
-                phase = .brawl(until: age + .random(in: 2.4...3.8))
-                Social.updateRelationship(ctx, a, b) { r in
-                    r.fights += 1
-                    r.lastFight = Date()
+                rounds = .random(in: 2...3)
+                attackerIsA = Bool.random()
+                startRound(a, b)
+                phase = .skirmish
+            }
+
+        case .skirmish:
+            Social.face(a, b)
+            Social.face(b, a)
+            let atk = attackerIsA ? a : b, def = attackerIsA ? b : a
+            guard let punchAt else {
+                // 被打退了就先凑过去再出拳（最多追 1.5 秒）
+                let gap = abs(b.pos.x - a.pos.x)
+                if (gap > 40 && age - roundStart < 1.5) || !atk.isGrounded || !def.isGrounded {
+                    if atk.isGrounded && gap > 40 { atk.walk(to: def.pos.x + (atk.pos.x < def.pos.x ? -30 : 30), speed: 2.4) }
+                    if age - roundStart > 3 { enterCloud(ctx, a, b) }
+                    return
+                }
+                atk.stopWalking()
+                _ = atk.playGesture(.intent(.punch))
+                self.punchAt = age
+                return
+            }
+            let t = age - punchAt
+            if !landed && t > 0.22 {
+                landed = true
+                atk.stopWalking()
+                // 打中：被打的往后弹一下、哎哟一声
+                _ = def.playGesture(.intent(.hurt))
+                let away: CGFloat = def.pos.x >= atk.pos.x ? 1 : -1
+                def.hop(vy: 130, vx: away * 120)
+                atk.sound(.punch, intensity: .random(in: 0.6...0.9))
+                def.sound(.hurt, intensity: .random(in: 0.5...0.8))
+            }
+            if t > 1.0 && atk.isGrounded && def.isGrounded {
+                rounds -= 1
+                if rounds > 0 {
+                    // 一般是挨打的还手，偶尔同一只连打
+                    if Double.random(in: 0...1) < 0.75 { attackerIsA.toggle() }
+                    startRound(a, b)
+                } else {
+                    enterCloud(ctx, a, b)
                 }
             }
+            // 保险：卡住了也要往下走
+            else if t > 3 { enterCloud(ctx, a, b) }
 
         case .brawl(let until):
             hitTimer -= dt
@@ -371,6 +410,35 @@ final class FightSession: PairSession {
                 SulkSession(a, b).begin(key: "sulk", ctx)
             }
         }
+    }
+
+    private func startRound(_ a: Pet, _ b: Pet) {
+        roundStart = age
+        punchAt = nil
+        landed = false
+    }
+
+    /// 打急了，两只滚成一团烟尘
+    private func enterCloud(_ ctx: BrainContext, _ a: Pet, _ b: Pet) {
+                if Brain.logging { print("    打架：滚成一团（真打了 \(String(format: "%.1f", age))s）"); fflush(stdout) }
+                a.stopWalking()
+                b.stopWalking()
+                a.stopGesture()
+                b.stopGesture()
+                // 钻进烟尘团
+                a.hidden = true
+                b.hidden = true
+                // 烟尘团盖住两只，由画风平滑的那只来画（像素风的画出来边缘太碎）
+                let drawer = b.species.renderer.style == .smooth && a.species.renderer.style != .smooth ? b : a
+                let other = drawer === a ? b : a
+                drawer.props.fightCloud = 1
+                drawer.props.fightCloudDX = (other.pos.x - drawer.pos.x) / 2
+                drawer.props.fightLimbs = [drawer.species.renderer.limbColor, other.species.renderer.limbColor]
+                phase = .brawl(until: age + .random(in: 2.8...4.2))
+                Social.updateRelationship(ctx, a, b) { r in
+                    r.fights += 1
+                    r.lastFight = Date()
+                }
     }
 
     private func resolve(_ ctx: BrainContext, _ a: Pet, _ b: Pet) {
