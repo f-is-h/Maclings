@@ -172,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Bytelings")
+        statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Maclings")
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -190,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "翻译器…") { [weak self] in self?.showTranslator() })
         if DebugMode.enabled && pets.count >= 2 { menu.addItem(showOffMenu()) }
         menu.addItem(soundMenu())
+        menu.addItem(stageMenuItem())
         menu.addItem(.separator())
 
         let add = NSMenuItem(title: "领养 / 叫回宠物", action: nil, keyEquivalent: "")
@@ -227,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(perm)
 
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "退出 Bytelings", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "退出 Maclings", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
 

@@ -2,7 +2,7 @@
 """从本机安装的 Claude.app 里取出 Clawd 的逐帧像素数据，生成 Swift 数据表。
 
 用法：python3 scripts/extract-clawd.py [Claude.app 路径]
-输出：Sources/Bytelings/Species/Clawd/ClawdSprites.swift（生成文件，不要手改）
+输出：Sources/Maclings/Species/Clawd/ClawdSprites.swift（生成文件，不要手改）
 
 数据沿用原版的紧凑编码，运行时再解码：
 - base：每个像素一个 base36 字符，是调色板下标，'.' 表示透明
@@ -14,7 +14,7 @@ import json, os, re, struct, sys
 app = sys.argv[1] if len(sys.argv) > 1 else "/Applications/Claude.app"
 asar = os.path.join(app, "Contents/Resources/app.asar")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-out = os.path.join(root, "Sources/Bytelings/Species/Clawd/ClawdSprites.swift")
+out = os.path.join(root, "Sources/Maclings/Species/Clawd/ClawdSprites.swift")
 
 with open(asar, "rb") as f:
     head = f.read(16)

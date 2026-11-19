@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Bytelings",
+    name: "Maclings",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Bytelings",
-            path: "Sources/Bytelings"
+            name: "Maclings",
+            path: "Sources/Maclings"
         )
     ]
 )

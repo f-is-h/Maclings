@@ -20,13 +20,13 @@ struct Relationship: Codable, Equatable {
 }
 
 final class MemoryStore {
-    /// 数据目录。环境变量 BYTELINGS_DATA_DIR 可以改（开发测试时用，避免写进正式数据）
+    /// 数据目录。环境变量 MACLINGS_DATA_DIR 可以改（开发测试时用，避免写进正式数据）
     static func defaultRoot() -> URL {
-        if let custom = ProcessInfo.processInfo.environment["BYTELINGS_DATA_DIR"] {
+        if let custom = ProcessInfo.processInfo.environment["MACLINGS_DATA_DIR"] {
             return URL(fileURLWithPath: custom, isDirectory: true)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Bytelings", isDirectory: true)
+        return base.appendingPathComponent("Maclings", isDirectory: true)
     }
 
     /// 积怨完全消退需要的时间（线性）：5 天

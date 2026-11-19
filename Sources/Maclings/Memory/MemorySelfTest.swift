@@ -1,21 +1,21 @@
 import Foundation
 
-/// 调试模式：BYTELINGS_MEMORY_TEST=<临时目录> 在这个目录里跑记忆系统的自检
+/// 调试模式：MACLINGS_MEMORY_TEST=<临时目录> 在这个目录里跑记忆系统的自检
 /// （存读一致、容错、离线补算、30 天成长模拟、日志合并和滚动），打印摘要后退出。
 /// 目录必须由环境变量给出；没给就是普通启动（返回 false），给了空值或指向正式数据目录就报错退出。
 /// 绝不碰正式数据目录：所有 MemoryStore 都用 <临时目录>/memtest 下的子目录。
 enum MemorySelfTest {
     static func runIfRequested() -> Bool {
-        guard let dir = ProcessInfo.processInfo.environment["BYTELINGS_MEMORY_TEST"] else { return false }
+        guard let dir = ProcessInfo.processInfo.environment["MACLINGS_MEMORY_TEST"] else { return false }
         guard !dir.trimmingCharacters(in: .whitespaces).isEmpty else {
-            print("错误：BYTELINGS_MEMORY_TEST 必须是一个临时目录路径，不能为空")
+            print("错误：MACLINGS_MEMORY_TEST 必须是一个临时目录路径，不能为空")
             exit(2)
         }
         let base = URL(fileURLWithPath: dir, isDirectory: true).standardizedFileURL
         let real = MemoryStore.defaultRoot().standardizedFileURL.path
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].standardizedFileURL.path
-        if base.path == real || base.path.hasPrefix(real + "/") || real.hasPrefix(base.path + "/") || base.path.hasPrefix(appSupport + "/Bytelings") || base.path == appSupport {
-            print("错误：BYTELINGS_MEMORY_TEST 不能指向正式数据目录：\(base.path)")
+        if base.path == real || base.path.hasPrefix(real + "/") || real.hasPrefix(base.path + "/") || base.path.hasPrefix(appSupport + "/Maclings") || base.path == appSupport {
+            print("错误：MACLINGS_MEMORY_TEST 不能指向正式数据目录：\(base.path)")
             exit(2)
         }
         var t = Runner(base: base.appendingPathComponent("memtest", isDirectory: true))

@@ -1,11 +1,11 @@
 import Foundation
 
-/// 调试模式：BYTELINGS_SOUNDS=<目录> 把每个音效和几句示例说话渲染成 WAV 文件，方便试听。
+/// 调试模式：MACLINGS_SOUNDS=<目录> 把每个音效和几句示例说话渲染成 WAV 文件，方便试听。
 /// 文件：<物种>-<cue>.wav、<物种>-bubbleGrow-series.wav（泡泡从小到大一串再破掉）、<物种>-speak-<名字>.wav。
 /// 用的是和实时播放同一套合成缓冲，不碰音频设备。
 enum SoundExport {
     static func runIfRequested() -> Bool {
-        guard let dir = ProcessInfo.processInfo.environment["BYTELINGS_SOUNDS"], !dir.isEmpty else { return false }
+        guard let dir = ProcessInfo.processInfo.environment["MACLINGS_SOUNDS"], !dir.isEmpty else { return false }
         let url = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

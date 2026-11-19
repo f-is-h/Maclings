@@ -1,4 +1,4 @@
-# Bytelings
+# Maclings
 
 没有任何功能、只负责可爱和调皮的 macOS 桌面宠物。Codex 由代码绘制；Claude 逐帧播放从本机 Claude.app 提取的原版像素动画。
 
@@ -6,7 +6,7 @@
 
 ```bash
 scripts/build.sh
-open build/Bytelings.app
+open build/Maclings.app
 ```
 
 菜单栏会出现一个爪印图标：每只宠物的照顾菜单（喂零食、喂水、洗澡、成长档案、日记）、翻译器、表演、声音、领养 / 叫回、召回、安静模式、系统权限、退出。
@@ -14,13 +14,13 @@ open build/Bytelings.app
 调试外形：把所有物种的各种姿态画到一张图上
 
 ```bash
-BYTELINGS_SNAPSHOT=/tmp/pets.png build/Bytelings.app/Contents/MacOS/Bytelings
+MACLINGS_SNAPSHOT=/tmp/pets.png build/Maclings.app/Contents/MacOS/Maclings
 ```
 
-把 Clawd 全部 25 套原版动画抽帧排成一张图（`BYTELINGS_CLIPS_STEP` 是抽帧间隔）：
+把 Clawd 全部 25 套原版动画抽帧排成一张图（`MACLINGS_CLIPS_STEP` 是抽帧间隔）：
 
 ```bash
-BYTELINGS_CLIPS=/tmp/clips.png BYTELINGS_CLIPS_STEP=4 build/Bytelings.app/Contents/MacOS/Bytelings
+MACLINGS_CLIPS=/tmp/clips.png MACLINGS_CLIPS_STEP=4 build/Maclings.app/Contents/MacOS/Maclings
 ```
 
 Claude.app 更新后重新生成 Clawd 的帧数据：
@@ -64,7 +64,7 @@ python3 scripts/extract-clawd.py
 ## 结构
 
 ```
-Sources/Bytelings/
+Sources/Maclings/
   App/        入口、菜单栏、主循环（60fps）、权限、调试快照
   World/      WorldModel：屏幕、窗口、平台（窗口顶边去掉被遮挡部分）、鼠标
   Pet/        Pet：物理、感知、反应、姿态计算；PetWindow：透明不抢焦点的小窗口
@@ -92,4 +92,4 @@ Claude 温吞、好奇、爱社交；Codex 走得快、爱折腾、不容易困�
   鼠标在附近时，屏幕会在脑袋上滑向鼠标的方向（没有照搬原版的 16 方向转头）
 - 系统权限（辅助功能 / 输入监控 / 屏幕录制）申请入口已在菜单里，当前玩法都不依赖它们
 - `build.sh` 默认临时签名（ad-hoc），每次重新编译后系统会把它当成新 App，已授予的权限需要重新授权。
-  设置 `BYTELINGS_SIGN_IDENTITY` 用固定证书签名可以避免
+  设置 `MACLINGS_SIGN_IDENTITY` 用固定证书签名可以避免
