@@ -25,6 +25,10 @@
   每帧最后：PetCollisions（宠物之间碰撞）→ MemoryStore.tick（关系结算）→ 每 30 秒存盘
 ```
 
+0.4.0 起，启动时还会开几个真实世界的数据源（都是单例，见 8.6）：`SystemMonitor`、`SystemEvents`、`Weather`、`InputWatcher`、`Spaces`。
+持续的状态（CPU 热、电量低、下雨、在打字……）由行为层在打分时直接读；一次性的事件（你回来了、切深色、截图……）由 `SystemEvents.onEvent` 交给 `SystemEventReactions.handle` 分给每只宠物。
+开会时 `BrainContext.quiet` 也为真（按安静模式挑行为）。多桌面开着、你又不在宠物家的那个桌面时，主循环只更新来串门的那只，留在家里的暂停。
+
 核心原则：**行为和外形完全分开**。
 - 行为层（Pet、Brain、Behaviors）只算出一个 `PetPose`，不关心长什么样。
 - 外形层（各个 `PetRenderer`）只读 `PetPose` 来画，不改任何状态。
@@ -34,10 +38,10 @@
 
 | 目录 | 内容 |
 |---|---|
-| `App/` | 入口 `main.swift`、主循环 `AppDelegate`、菜单栏 `AppDelegate+Menu`（照顾、窗口、表演）、权限、调试快照 `Snapshot*` |
-| `World/` | `WorldModel`：屏幕、窗口、平台、鼠标、晃鼠标检测 |
-| `Pet/` | `Pet`：一只宠物的状态和每帧逻辑；`Pet+Interaction`（站在同伴身上、记忆和音效小工具）、`Pet+Bubble`（鼻涕泡）、`PetCollisions`（宠物之间碰撞）、`PetWindow` |
-| `Brain/` | `Brain`：打分和选择；`Behaviors`：候选行为；`PairSession` + `Social`：双宠会话（对话、打架、生闷气、背人、叠罗汉、模仿）；`Activities`：一起睡、吃喝洗澡、抢食、晃鼠标反应、抱怨；`ChatLog`、`Diary` |
+| `App/` | 入口 `main.swift`、主循环 `AppDelegate`、菜单 `AppDelegate+Menu`（每只宠物的右键菜单、表演场景、假装开关、天气菜单）、多桌面 `Spaces`（含串门行为 `VisitSpaceAction`）、权限、调试快照 `Snapshot*` |
+| `World/` | `WorldModel`：屏幕、窗口、平台、鼠标、晃鼠标检测；0.4.0 起还有真实世界的数据源：`SystemMonitor`（CPU / 内存 / 网络）、`SystemEvents`（锁屏、深浅色、电源、音量、开会、深夜）、`Weather`（Open-Meteo）、`InputWatcher`（键盘节奏、截图快捷键、文本光标位置） |
+| `Pet/` | `Pet`：一只宠物的状态和每帧逻辑；`Pet+Interaction`（站在同伴身上、记忆和音效小工具）、`Pet+Bubble`（鼻涕泡）、`Pet+Climb`（攀岩、倒挂）、`PetCollisions`（宠物之间碰撞）、`PetWindow` |
+| `Brain/` | `Brain`：打分和选择；`Behaviors`：候选行为；`PairSession` + `Social`：双宠会话（对话、打架、生闷气、背人、叠罗汉、模仿）；`Activities`：一起睡、吃喝洗澡、抢食、晃鼠标反应、抱怨；`Terrain`：地形行为（爬窗口、站不稳、扒住窗口侧边）；对真实世界的反应 `SystemReactions` / `SystemEventReactions` / `WeatherReactions` / `InputReactions`；`ChatLog`、`Diary` |
 | `Social/` | 宠物语言：`Language`（编码、三种文字、翻译）、`Phrasebook`（翻译词库）、`Dialogue`（对话决策） |
 | `Memory/` | 长期记忆：`MemoryStore`（存盘、关系）、`PetMemory`（统计、成长、照顾、里程碑、日记）、`EventLog`、`Persistence`、`MilestoneBook` |
 | `Audio/` | 合成音效：`SoundEngine`（接口和缓存）、`Synth`、`CueLibrary`（每个音效的乐谱）、`Speech`（字节念成宠物语）、`AudioOutput` |
@@ -124,8 +128,18 @@
 | `complain` | 0.12～0.25 | 饿、渴、脏的时候冲主人（鼠标）抱怨 |
 | `stealFood` | (0.25 + 饿) × 爱玩 × 0.8 | 同伴手里有吃的 |
 | `chaseCursor` 加成 | ×1.8 | 另一只也在追鼠标时（抢鼠标） |
+| `hot` | 0.35 + 0.5 × 热度 | 0.4.0。CPU 近 20 秒平均 > 80%，热度 = (CPU − 0.8) / 0.2；扇扇子冒汗 |
+| `cramped` | 0.3（很紧 0.7） | 0.4.0。内存压力警告 / 严重；跑到同伴身边挤着发抖 |
+| `offline` | 0.5 | 0.4.0。断网；举着天线找信号 |
+| `lowBattery` | 0.5 | 0.4.0。没插电且电量 ≤ 20%；蹲着没精神、打哈欠 |
+| `nagSleep` | 0.6 | 0.4.0。深夜（0:00～4:59）你 20 秒内动过电脑、没在开会；走到鼠标下面催你睡觉，冷却 15～30 分钟 |
+| `snowman` | 0.45 | 0.4.0。下雪；在旁边堆雪人 |
+| `watchTyping` | 0.5 | 0.4.0。你在打字（需要输入监控权限）；凑到光标旁边坐着盯着看 |
+| `edgeTeeter` | (0.5 + 0.4×好奇) | 0.4.0。站在窗口顶、走到了边上；脚下一滑站不稳，85% 稳住 |
 
-不在打分里、由事件直接触发的：`cursorShake`（主人晃鼠标）、`care`（菜单里喂食 / 喂水 / 洗澡）。
+0.4.0 新增的候选都在 `Behaviors.propose` 末尾按组加入（`systemCandidates`、`systemEventCandidates`、`weatherCandidates`、`inputCandidates`、`edgeCandidates`），都要求站在地上，每个 key 各自有冷却（`pet.systemCooldown` / `systemReady`），权重键就是表里的 key。
+
+不在打分里、由事件直接触发的：`cursorShake`（主人晃鼠标）、`care`（菜单里喂食 / 喂水 / 洗澡）、系统事件的反应（`SystemEventReactions`，见 8.6）、串门 `visitSpace`（切桌面时 `Spaces` 调）、扒住窗口侧边 `grabbedWindow`（松手时 `grabWindowSideIfNear` 调）。
 
 ### 反应（`ReactionKind`）
 
@@ -146,7 +160,7 @@
 |---|---|
 | `ChatSession` 对话 | 走近 → 轮流说话。每句：`Dialogue` 选意思 → `Language.encode` 成字节 → 按说话者的 `Script` 写成文字 → 冒气泡、`SoundEngine.speak` 念出来、记进翻译器 → 听者**只拿到文字**，`Language.read` + `decode` 解回意思 → `Dialogue.impact` 改关系和心情 → `Dialogue.reply` 决定回什么、有什么后果。带后果的最后一句说完才执行后果 |
 | 后果 `Consequence` | `.quarrel` 进入吵架（头上冒 💢）；`.fight` → `FightSession`；`.sulk` → `SulkSession`；`.reconcile` 和好（冒爱心、积怨减少）；`.accept(topic)` → 背人 / 叠罗汉 / 模仿；`.decline` 失望 |
-| `FightSession` 打架 | 走近 → 两只钻进烟尘团（身体隐藏，由平滑画风的那只画烟尘）→ 一阵乒乒乓乓 → 按胆量、脾气和运气分输赢，输的贴创可贴、头晕被弹开 → 自动进入生闷气 |
+| `FightSession` 打架 | 走近 → 先真打 2～3 个回合（`skirmish`：一只出拳 `.punch`，0.22 秒后打中，被打的 `.hurt` 往后弹；被打退了先凑过去再出拳；一般是挨打的还手，偶尔同一只连打）→ 打急了两只钻进烟尘团（身体隐藏，由平滑画风的那只画烟尘；烟尘里伸出双方颜色的手脚 `props.fightLimbs`，往外飞零食、袜子、螺母、骨头）→ 按胆量、脾气和运气分输赢，输的贴创可贴、头晕被弹开 → 自动进入生闷气。真打阶段卡住超过 3 秒也直接进烟尘 |
 | `SulkSession` 生闷气 | 背对背，各自时不时偷看；两只同时偷看就被抓到，赶紧转回去 → 结束后脾气软的那只先开口（`.afterFight`），可能和好也可能继续僵 |
 | `PiggybackSession` 背人 | 骑的那只走到旁边跳上背 → 下面那只驮着走几段 → 跳下来，冒爱心 |
 | `StackSession` 叠罗汉 | 跳上同伴头顶 → 站高了看能不能跳到更高的窗口，能就跳，不能就挥挥手跳下来 |
@@ -221,6 +235,20 @@
 3. `Pet.updatePose` 的表情优先级里决定它对应什么表情。
 4. 在合适的地方调用 `pet.react(.xxx, 持续秒数)`。
 
+### 5.5 感知一样新的真实世界的东西（0.4.0）
+
+先分清是**持续的状态**还是**一次性的事件**：
+
+- **持续的状态**（CPU 热、电量低、下雨、在打字）：
+  1. 在 `World/` 里对应的单例上加一个只读属性（`SystemMonitor.status`、`SystemEvents.lowBattery`、`Weather.raining`……），再加一个 `fakeXxx` 覆盖值和对应的 `MACLINGS_FAKE_*` 环境变量。
+  2. 在 `Brain/` 对应的 `xxxCandidates` 里加一条候选，用 `pet.systemReady("key")` 判断冷却，在行为的 `start` 里 `pet.systemCooldown("key", 秒数范围)`。
+  3. 只是换装（伞、墨镜、围巾）的不要做成行为，在 `Pet.applyWeather` 这类每帧函数里写 `props`，道具层按挂载点画。
+- **一次性的事件**（你回来了、切深色、截图）：
+  1. 在 `SystemEvents.Event` 里加一个 case，检测到时调 `fire(.xxx)`。外部模块（比如 `InputWatcher.onScreenshot`）也走 `SystemEvents.shared.fire`。
+  2. 在 `SystemEventReactions.react` 里决定怎么反应。大多数用 `GestureSequenceAction`：每一步给几个备选动作，取这个物种会的第一个，都不会就跳过。正在和同伴做事、被拎着、在空中的不打断。
+  3. 在 `scheduleFakeEvents` 的名字表和调试菜单的"假装：……"里各加一项。
+- 都要在调试菜单（`showOffMenu`）里加假装开关，并在 `MACLINGS_LOG=1` 时打印状态变化。需要权限的（输入监控、辅助功能），没给权限时要安静地什么都不做，给了之后能自己装上（`InputWatcher` 每 10 秒重试一次）。
+
 ---
 
 ## 6. PetPose：行为与外形之间的唯一接口
@@ -242,7 +270,7 @@
 | `gesture`、`gestureTime`、`gestureDuration` | `playGesture` | 正在做的整段动作和进度 |
 | `velocity`、`moveSpeed`、`moveTime`、`sinceLanded`、`crouch` | 物理和行为的原始状态 | 给逐帧动画选帧用 |
 | `stance` | 物理状态 > 行为指定（`stanceOverride`） | stand / walk / air / dragged / carried / carrying / sit / floating |
-| `props` | 各系统写进 `pet.props` | 鼻涕泡、脏、伤、手里的东西、泡沫、湿、生气、睡帽、打架烟尘 |
+| `props` | 各系统写进 `pet.props` | 鼻涕泡、脏、伤、手里的东西（食物、水、扇子、天线）、泡沫、湿、生气、睡帽、打架烟尘和伸出来的手脚、天气换装（伞、墨镜、围巾、雪花、雪人） |
 | `speech` | 对话会话、抱怨 | 头上的气泡（文字、显示到第几个字、情绪） |
 | `hidden`、`castsShadow` | 打架、站在同伴身上 | 身体隐藏（道具照画）、要不要画影子 |
 
@@ -270,11 +298,14 @@
 - **挂载点**：`ClawdClip` 解码时逐帧算好（身体 = 身体色构成的最大实心矩形；眼睛按颜色、只在身体框附近找；手 = 贴着身体的肢体块沿外伸方向最远的一格）。不可靠的帧（霹雳舞翻转、Spark 最后一帧）沿用前一帧。`pick()` 返回 `Pick`，`draw` 和 `anchors` 共用同一套换算。
 - **新姿势**（`ClawdParts` 部件 DSL + `ClawdPoses`）：4 种站姿（被背、背人、坐、飘）和 16 个原版没有的意图。选帧优先级：被拎 → 站姿 → 空中 → 刚落地 → 头晕 → 原版动作 → 部件意图 → 走 / 跑 → 表情 → 蓄力 → 转眼珠。
 
-- **腿部件**（0.4.0，`Clawd/ClawdLegs.swift`）：新姿势里的腿用 `ClawdParts.Leg` 描述每条腿在干什么（`down` 着地、`up` 抬起、`kickFront` / `kickBack` 踢），`ClawdParts.legs([...])` 生成矩形，不要再直接写腿的矩形。身体离地高度 `ground` 要和着地的腿一样长。用腿做文章的 Clawd 特写放在 `legSpecials`：点脚 `tapFoot`、踢一脚 `kick`、原地踏步 `march`、踮脚张望 `tiptoe`、刨地 `paw`，闲着时按性格权重偶尔出现；调试版的"表演"菜单里可以让某一只直接做任意动作。原版 25 套动画不受影响。
+- **腿部件**（0.4.0，`Clawd/ClawdLegs.swift`）：新姿势里的腿用 `ClawdParts.Leg` 描述每条腿在干什么（`down` 着地、`up` 抬起、`kickFront` / `kickBack` 踢），`ClawdParts.legs([...])` 生成矩形，不要再直接写腿的矩形。身体离地高度 `ground` 要和着地的腿一样长。用腿做文章的 Clawd 特写放在 `legSpecials`：点脚 `tapFoot`、踢一脚 `kick`、原地踏步 `march`、踮脚张望 `tiptoe`、刨地 `paw`，闲着时按性格权重偶尔出现（`gesture.tapFoot` 0.6、`kick` 0.5、`march` 0.5、`tiptoe` 0.6、`paw` 0.3）；开会时也用 `tiptoe` 蹑手蹑脚。害怕（`.scared`）时中间两条腿发软、抖得离地。调试模式下右键菜单的"做动作（调试）"可以让这一只直接做任意动作。原版 25 套动画不受影响。
+- **爬窗口边**（0.4.0）：窗口侧边和屏幕边缘用同一套攀岩姿势（`ClawdTerrain.climbPose`，四条腿交替），以前"抱着边往上蹭"的 `hugCycle` / `hugStill` 不再用。`pose.climbHug` 现在只表示"爬的是窗口边"：手越过墙线伸进窗口那一侧（`climbGrip(reach:)`，近处的手露出两格，远处的手露出一个指尖）。
 
 ### 7.2 Codex（`CodexRenderer`）
 
 - **腿的统一画法**（0.4.0）：所有姿势的腿都走 `drawLeg(hip:foot:knee:)`。胯固定在身体底下（`hipX` 83 / 109，`hipY` 176），腿是顺着胯→脚方向的圆角长条（宽 18、圆角 8），自然长度 `legLength` = 23（原版站姿 176 → 199）。胯到脚比自然长度短时膝盖弯成两段（`knee` 指定往哪边顶），比 `legReach` 远时脚被拉回，所以哪个姿势的腿都不会忽长忽短。竖直的腿直接按原版矩形画，站姿和改动前逐像素一致（改腿之后用快照逐像素对比确认）。新姿势只需要给脚的位置，不要再单独写腿的长度。
+- **攀岩时的胯**（0.4.0）：侧身攀岩时胯长在躯干靠墙的那一半，腿才能斜着蹬到墙上，又不用把腿拉长。
+- **捂耳朵**（0.4.0）：手臂画成从肩膀绕到脑袋侧面的一整条弧线，弯着胳膊按住两侧，不再是两根直胶囊。
 
 - **参考**：ChatGPT.app 里 `codex-spritesheet-v6.*.webp`（8 列 × 11 行，每格 192×208），只作参考，不内嵌。
 - **原版帧表**（每帧毫秒数，最后一帧更长）：
@@ -300,6 +331,8 @@
 
 - 只按 `PetAnchors` 定位，不判断物种。`.pixel(s)` 时先画到"1 格 = 1 像素"的小位图再最近邻放大，和 Clawd 的格子对齐；`.smooth` 时平滑、细深色描边。
 - 食物 4 种（`Props.foodNames`：小鱼干、饭团、草莓、曲奇）、一杯水、泡沫、水珠、污渍和苍蝇、创可贴、💢、睡帽、鼻涕泡、打架烟尘。
+- 0.4.0 新增：扇子、天线（`HeldItem.fan` / `.antenna(found:)`）；剪刀手的手指（`.peace` 时画，颜色取 `props.handColor`，由 Pet 按物种的 `limbColor` 填）；雨伞（`umbrellaUp`，只在站着 / 走着、手空着、没在做整段动作时举）、墨镜、围巾、身边飘的雪花、雪人（`snowman` 0→1 从下往上堆起来，位置 `snowmanDX`）；打架烟尘里伸出来的双方手脚（`fightLimbs`，取各自绘制器的 `limbColor`）和往外飞的零食、袜子、螺母、骨头（`flyingJunk`）。
+- **草裙兜风**（0.4.0，`skirtCanopy`）：Clawd 的降落工具 `FallGear.skirt` 改成把草裙脱下来举过头顶：腰带在头顶拱成一道弧连着两只手，草叶被风兜得往上翻、鼓成一团。
 - 气泡：等宽字体最宽 170 点、最多 3 行；逐字出现；开心 / 平静 / 难过 / 生气四种样式；始终夹在画布里。
 
 ## 8. 0.2.0 新增的系统
@@ -340,7 +373,7 @@
 ### 8.5 0.3.0：屏幕就是地形
 
 - **新支撑面**（`Support`）：`.wall(side)` 贴在屏幕左右边缘或窗口侧边（`pet.wallWindow`）、`.ceiling` 倒挂在菜单栏下沿。站姿对应 `climb` / `hang`；原点约定写在 `Pose.swift` 的 `Stance` 注释里（攀岩时身体竖直、墙在 x = facing × 身宽 / 2；天花板在 y = 身高）。`Pet+Climb.swift`。
-- **攀岩和抱着爬**：屏幕边缘没东西可抱，用攀岩的样子（手轮流往上够、腿往上蹬）；窗口侧边用抱着边往上蹭的样子（`pose.climbHug`，像爬树）。爬到窗口顶时进入 `mantle` 站姿（`pose.stanceProgress` 0→1，约 1.3 秒）：手扒住边、撑起来、腿翻上去，最后站在窗口顶上。行为是 `WindowClimbAction`：走到窗口侧边 → 跳起来扒住 → 爬 → 翻上去。
+- **攀岩和抱着爬**：屏幕边缘没东西可抱，用攀岩的样子（手轮流往上够、腿往上蹬）；窗口侧边原来用抱着边往上蹭的样子（`pose.climbHug`，像爬树），0.4.0 起也改用攀岩姿势（抱着爬手长腿短、腿长不统一），`climbHug` 只用来让手伸进窗口那一侧。爬到窗口顶时进入 `mantle` 站姿（`pose.stanceProgress` 0→1，约 1.3 秒）：手扒住边、撑起来、腿翻上去，最后站在窗口顶上。行为是 `WindowClimbAction`：走到窗口侧边 → 跳起来扒住 → 爬 → 翻上去。
 - **一下一下地爬**（`ClimbMove`，`Pet+Climb.swift`）：贴墙爬不是匀速往上滑，而是一下一下的：前半下伸手够下一个岩点（身子不动），后半下把身子拉上去一个岩点的高度（慢起慢停）。`climbVelocity` 只决定方向和平均快慢，一下至少 0.5 秒；行为喊停时先把这一下爬完。累了不整体放慢，而是每爬一下就扒在墙上歇一会儿（越累歇越久，歇的时候体力回来一点）。
   - 姿态字段：`climbPhase`（这一下的进度，-1 是停着）、`climbStep`（奇偶决定动哪只手）、`climbDir`、`climbResting`、两只手抓的高度 `climbHandY` / `climbOtherHandY`、附近的岩点 `climbHolds`。手的高度和岩点由 `ClimbMove.layout` 统一算（快照也用它），绘制器只负责把手放上去。
   - 每个物种在 `PetMetrics` 里给出 `climbStride`（岩点间距 = 每一下爬多高）和 `climbGrip`（扒着不动时高处那只手离脚底多高）。Clawd 是 5 格 / 16.5 格，手的高度取整到格子；Codex 是 16 / 66 点。
@@ -354,7 +387,7 @@
 - **窗口事件**：`WorldModel.newWindows` 记录新弹出的大窗口（一次冒出很多的不算），附近的宠物吓一跳、看一眼；`isFullscreen(near:)` 检测盖满整块屏幕的窗口，地上的宠物会躲到角落坐着。
 - **前台调度缩略图**：`WorldModel.stageThumbnails` 认出缩略图（和 WindowManager 的窗口完全重叠）；站在上面时脚底比外框顶边低 `stageTopInsetRatio`（没授权时的估计值 0.03；实测各缩略图在 0～0.1 之间）；缩略图换组原地变大小时当作脚下的东西没了。缩略图上下只隔十几点，平台不套用"顶上 30 点内有窗口就站不下"的规则，只扣真正压住顶边的部分。
 - **前台调度精确边缘**（`World/StageCalibrator.swift`，需要屏幕录制权限，默认关）：菜单「让宠物看清前台调度的缩略图」打开后才申请权限。缩略图是系统直接合成的，和它同尺寸的 WindowManager 窗口截出来是空白（2026-11-19 实测），所以用 ScreenCaptureKit 对同一块屏幕截两张：实际画面（去掉自己的宠物窗口）和只有壁纸（层级最低、铺满屏幕的那几个窗口）。两张不一样的像素就是缩略图，逐列找最上面连续几行都不同的像素，拟合成一条斜线，得到左右两端的顶边高度和看得见的左右范围，按缩略图尺寸缓存。`topInset(of:frame:x:)` 按 x 在两端之间插值，平台只取看得见的那段。`MACLINGS_STAGE_DUMP=<目录>` 会把截到的图存下来，`MACLINGS_LOG=1` 打印量出来的比例。
-- **窗口缩小站不稳**：窗口刚缩了一截、宠物中心离新边缘不到半个身宽时，先拉回边上进入 `TeeterAction`；超过半个身宽就直接掉。窗口改大小时宠物留在屏幕原地，只有整体移动才跟着走。落到平台上时按窗口实时位置再核对一次（平台表约 0.1 秒才刷新），避免从边上掉下去又被旧平台接住、来回抖。
+- **窗口缩小站不稳**（0.4.0 补充：自己走到窗口边上也会站不稳，见 8.6）：窗口刚缩了一截、宠物中心离新边缘不到半个身宽时，先拉回边上进入 `TeeterAction`；超过半个身宽就直接掉。窗口改大小时宠物留在屏幕原地，只有整体移动才跟着走。落到平台上时按窗口实时位置再核对一次（平台表约 0.1 秒才刷新），避免从边上掉下去又被旧平台接住、来回抖。
 - **对主人的信任** `Traits.ownerTrust`：摸、喂、洗澡加，拎起、甩飞、摔晕减，比性格变得快。低于 -0.15 时鼠标冲过来就躲（`avoidCursor`），高于 0.4 时鼠标停在附近会凑过去冒爱心（`nuzzleCursor`）。成长档案里能看到。
 - **两只一起扑鼠标**：都在扑（`pet.pouncing`）时空中撞上会撞成一团、各自头晕。
 - **调试**：`MACLINGS_SNAPSHOT_SET=v3` 画新站姿和参考线；`MACLINGS_LOG=1` 会打印支撑面变化（`↕︎ floor → wall(1.0)`）和谁打断了行为（`✋`）；`scripts/testwindow.swift` 在另一个进程里开测试窗口（缩小、弹出、全屏、贴着 Dock）；配合调试场景「放到窗口边上」（`MACLINGS_DEMO_SCENES=放到窗口边上 MACLINGS_DEMO_INTERVAL=5`）测站不稳。开着前台调度时新开的测试窗口会被收进左边的缩略图里。
@@ -365,6 +398,73 @@
 - **反应**（`Brain/SystemReactions.swift`）：热 → 掏出扇子扇风、冒汗（`HotAction`）；内存紧 → 跑到同伴身边挤着发抖，没有同伴就缩到屏幕角落（`CrampedAction`）；断网 → 举着天线慢慢走来走去找信号，网回来时天线变绿、跳一下（`SearchSignalAction`）。都是闲着时的候选，每种各有冷却（`Pet.systemReadyAt`），性格权重键是 `hot` / `cramped` / `offline`。
 - 扇子、天线是手持道具（`HeldItem.fan` / `.antenna`）。站着拿着时两个绘制器各自把前手举起来（Codex 改骨架手臂，Clawd 用部件拼一个举手站姿），这是绘制器读 `props.held` 决定的，行为层不管手怎么摆。
 - 调试：`MACLINGS_FAKE_CPU=0.95`、`MACLINGS_FAKE_MEM=2`、`MACLINGS_FAKE_OFFLINE=1` 覆盖真实值；调试版"表演"菜单里有"假装电脑很热 / 内存很紧 / 断网"开关。`MACLINGS_LOG=1` 时电脑状态一变就打一行日志。
+
+#### 系统事件（`World/SystemEvents.swift` + `Brain/SystemEventReactions.swift`，不需要权限）
+
+| 事件 / 状态 | 怎么检测 | 宠物的反应 |
+|---|---|---|
+| 你走开了 `userAway` | 锁屏（`com.apple.screenIsLocked`）或屏幕睡了 | 就地睡下（`sleepHold`，睡饱了也不醒，一直睡到你回来） |
+| 你回来了 `userBack` | 屏幕唤醒且没锁，或刚解锁；30 秒内只算一次 | 醒着的：打哈欠、伸懒腰。还睡着的：先让你看 1.8～3 秒睡相，再打哈欠、伸懒腰、东张西望 |
+| 深色 / 浅色 `darkMode` | 观察 `NSApp.effectiveAppearance` | 深色：东张西望、打哈欠，戴睡帽 40～80 秒；浅色：捂脸、伸懒腰，摘睡帽 |
+| 插上电源 `pluggedIn` | 每 5 秒读 `IOPSCopyPowerSourcesInfo`，从电池变成接电 | 精力 +0.3，欢呼 |
+| 音量开到最大 `loud` | 每秒读默认输出设备音量，从不到 0.94 变成 ≥ 0.94（静音算 0） | 捂耳朵（睡着的也被吵醒） |
+| 开会 `meeting` | 每 3 秒看一次：别的进程在用麦克风输入，或摄像头 `DeviceIsRunningSomewhere` | 开始时踮脚 / 捂耳朵；开会期间 `ctx.quiet` 为真、`SoundEngine` 不出声、走路 ×0.6 |
+| 截图 `screenshot` | `InputWatcher` 认出截图快捷键（需要输入监控权限） | 转过来比剪刀手（`.peace`，不会的欢呼） |
+| 电量低（状态） | 没接电且电量 ≤ 20% | 候选 `lowBattery`；走路 ×0.6 |
+| 深夜（状态） | 0:00～4:59 | 精力消耗 ×1.6；你还在用电脑时候选 `nagSleep`：走到鼠标下面用宠物语催你睡觉（翻译器里能看到，词库在 `Phrasebook` 的 `.goodnight` + `.owner`） |
+
+- 一次性事件由 `SystemEventReactions.handle` 分给每只，错开 0.25～0.7 秒各自反应；正在和同伴做事、被拎着、在空中的不打断。大多数反应是 `GestureSequenceAction`：按顺序做几段整段动作，每步取这个物种会的第一个。
+- `userIdle`（你多久没动鼠标键盘）读的是 `CGEventSource.secondsSinceLastEventType`，不需要输入监控权限。
+
+#### 天气（`World/Weather.swift` + `Brain/WeatherReactions.swift` + `Pet.applyWeather`）
+
+- 用免费、不要 Key 的 Open-Meteo（`/v1/forecast?current=temperature_2m,weather_code,is_day`），每 30 分钟取一次；取不到保持上一次，一直取不到就当作没有天气。WMO 天气代码归成晴、多云、雾、雨、雪、雷雨六类。
+- 不申请定位权限：菜单栏的天气菜单里选城市（东京、大阪、札幌、福冈、那霸、上海、北京、台北、首尔，默认东京），"其他城市…"用 Open-Meteo 的地名搜索换成经纬度。只发经纬度。城市和开关存在 `UserDefaults`（`weather.enabled` / `weather.city` / `weather.lat` / `weather.lon`）。
+- 换装规则（每帧由 `Pet.applyWeather` 写进 `props`，不判断物种）：下雨 / 雷雨举伞；晴天白天 ≥ 28°C 戴墨镜（睡着不戴）；≤ 8°C 或下雪围围巾；下雪身边飘雪花。
+- 需要整段动作的放在 `WeatherReactions`：下雪时候选 `snowman`，雪人 5～7 秒堆好，欢呼一下看 4～6 秒，冷却 5～10 分钟。
+
+#### 键盘感知（`World/InputWatcher.swift` + `Brain/InputReactions.swift`，需要输入监控权限）
+
+- 用只读（`listenOnly`）的 `CGEventTap` 监听 keyDown，不拦截、不修改按键。**只记按键的时间，不记按了哪个键**（最多留 40 个时间戳）。没给权限就什么都不做；每 10 秒看一次，权限给了就自己装上。
+- 截图：⌘⇧3 / 4 / 5（keycode 20 / 21 / 23，加不加 ⌃ 都算，自动重复的不算）→ `SystemEvents.fire(.screenshot)`。带 ⌘ / ⌃ 的其他按键算快捷键，不算打字。
+- 正在打字：最近 3 秒按了 6 下以上、最后一下在 1.5 秒内。这时候选 `watchTyping`：走到光标旁边（离光标约 0.9 个身宽，不挡在正下方）坐下，眼睛跟着光标，偶尔思考 / 歪头 / 想到了；你停下 4 秒就走开，最长 30 秒，冷却 90～200 秒。
+- 光标位置 `caretPoint()`：有辅助功能权限时用 AX（焦点元素的选中范围 → `kAXBoundsForRangeParameterizedAttribute`，坐标原点在主屏左上角，要翻成 AppKit 的左下角）；没有就用鼠标位置代替。
+
+#### 多桌面（`App/Spaces.swift`）
+
+- 宠物"住"在启动时的那个桌面。系统没有公开的桌面编号接口，所以开一个看不见的 1×1 记号窗口（`NSPanel`，透明度 0.01、不接收鼠标、`.stationary`），它不跟着切桌面；`activeSpaceDidChangeNotification` 来了以后等 0.15 秒看 `marker.isOnActiveSpace`，在当前桌面上就说明你在家。
+- 宠物窗口平时去掉 `.canJoinAllSpaces`，只在家里那个桌面显示。你切到别的桌面时，过 1.5～4 秒挑一只闲着的（好奇心高的更容易）来串门：临时给它的窗口打开 `.canJoinAllSpaces`，`VisitSpaceAction` 把它放到离鼠标近的那一侧屏幕边，半个身子在屏幕外，探头东张西望 3 秒多，然后按 0.35 + 0.5×好奇 的概率走进来陪你，否则缩回去（`hiddenAway`，窗口 `orderOut`）。缩回去的那只，你再切到别的桌面时会再来探一次头。
+- 你回到家里那个桌面时，串门的关掉 `.canJoinAllSpaces` 一起回去，藏着的重新出现。
+- 不在家时，主循环只更新来串门的那只；留在家里的暂停（它们看不见当前桌面的窗口，平台表对不上，乱走会掉下去）。
+- 菜单栏"只住在一个桌面（切走时会来串门）"可以关掉（`UserDefaults` 的 `spaces.homeOnly`，默认开），关掉就是以前的样子：每个桌面都显示。不在家时新领养 / 叫回的，先在当前桌面陪你，回家时一起回去。
+
+#### 地形补充
+
+- **窗口顶不踩圆角**：站在窗口顶上时，中心离左右边至少 `windowEdgeInset` = max(身宽 × 0.3, 圆角 12 + `footReach`)，脚的外沿刚好踩在平的那一段上。`PetMetrics.footReach`：Clawd 5.5 格，Codex 22 参考像素。
+- **走到窗口边站不稳**（`edgeCandidates`）：站在窗口顶、走到真正的窗口边上（离可走范围的端点 < 5 点）时，候选 `edgeTeeter`：脚下一滑，滑到只剩一只脚踩着（`TeeterAction(slipTo:saveChance: 0.85)`），手乱挥，大多稳住往里退，偶尔掉下去。冷却 25～60 秒。稳住后退回去的过程中 `isTeetering` 一直为真（脚下余量放宽），免得退着退着掉下去。
+- **放到窗口侧边会扒住**（`grabWindowSideIfNear` + `GrabbedWindowAction`）：拎起来轻轻松手（甩出速度 < 350）、身子挨着某个窗口的侧边（水平 26 点以内，高度在窗口下沿附近到顶边下面一个身高之间）时，自己伸手扒住。先扒稳 0.8 秒，然后决定：往上爬翻上去（窗口顶没贴着菜单栏、体力 > 0.4 时概率 0.45 + 0.2×冒险，体力不够时 0.1）、往下爬到底（0.3），或者跳下去。爬的速度 75 点/秒，体力 < 0.12 就松手。
+
+#### 菜单重组
+
+- **每只宠物的操作都在右键菜单**（`AppDelegate.petMenu`，`PetView.rightMouseDown` 直接用它）：状态、喂零食、喂水、洗澡、成长档案、日记、送回家。调试模式下还有摸摸头、去睡觉吧、"做动作（调试）"（这个物种会的全部整段动作，通用意图在前、物种特写在后，名字取 `Gesture.displayName` 的中文），以及"表演（调试，某某主演）"：指定这一只当主角表演场景（`perform(scene:lead:)`，需要等落地再重试的场景用 `lastLead` 沿用主角）。
+- **菜单栏只留全局项**：给大家分零食、提示"右键点宠物可以喂它……"、翻译器、表演（调试）、声音、天气、安静模式、只住在一个桌面、权限等。
+
+#### 0.4.0 的调试方法
+
+- 环境变量（都覆盖真实值）：
+
+  | 变量 | 作用 |
+  |---|---|
+  | `MACLINGS_FAKE_CPU=0.95` / `MACLINGS_FAKE_MEM=2` / `MACLINGS_FAKE_OFFLINE=1` | 电脑状态 |
+  | `MACLINGS_FAKE_EVENTS=away,userBack,dark,light,plug,loud,screenshot` | 只在调试模式生效：从第 5 秒起每 7 秒按顺序触发一个一次性事件 |
+  | `MACLINGS_FAKE_LOWBATT=1` / `MACLINGS_FAKE_NIGHT=1` / `MACLINGS_FAKE_MEETING=1` | 电量低、深夜、在开会（值不是 `0` 就算开） |
+  | `MACLINGS_FAKE_WEATHER=rain\|snow\|hot\|cold\|clear\|thunder` | 假装天气，不联网 |
+  | `MACLINGS_FAKE_TYPING=1` | 假装一直在打字 |
+
+- 调试版"表演"菜单下半部分有假装开关（再点一次恢复）：电脑很热、内存很紧、断网、电量低、在开会、深夜、在打字、下雨、下雪、又晴又热、很冷；再往下是点一下触发一次的"假装：你走开了 / 你回来了 / 切到深色 / 切到浅色 / 插上电源 / 音量开到最大 / 按了截图快捷键"。
+- 新增表演场景：`从屏幕边探头串门`（不真的切桌面，只演探头那段）、`放到窗口侧边`（模拟拎起来放到一个高度 > 300 的窗口侧边旁边，测扒住）。
+- `MACLINGS_LOG=1` 会打印系统事件（`系统事件：…`）、天气（`天气：东京 rain 16.0°C`）、"键盘感知已开启"、切桌面（`切换桌面：回到家里 / 离开了家`）、串门的探头 / 走进来 / 缩回去、扒住窗口边的打算和结束原因。
+- 快照：`MACLINGS_SNAPSHOT_SET=v3` 里加了扇扇子、举天线、找到信号、捂耳朵、剪刀手、举伞、墨镜、围巾、堆雪人、雪人堆好和 Clawd 的五个腿部特写；`=scenes` 的打架格子画出了烟尘里的手脚。
 
 ## 9. 关键参数
 
@@ -378,6 +478,12 @@
 | 切换阈值 | `Brain.update` | 当前分 × 1.35 + 0.25 | 调小 → 更容易半路改主意 |
 | 窗口刷新 | `AppDelegate.tick` | 0.1 秒 | — |
 | 平台过滤 | `WorldModel.refresh` / `rebuildPlatforms` | 窗口 ≥ 120×60、透明度 ≥ 0.1；离菜单栏 40 点内的顶边不算；被挡后剩余 > 40 点宽才算 | — |
+| 窗口顶圆角 | `Pet.windowCorner` | 12 点 | 调大 → 站得离窗口边更远 |
+| CPU 算热 | `SystemMonitor.Status.hot` | 近 20 秒平均 > 80% | — |
+| 电量低 | `SystemEvents.lowBattery` | 没接电且 ≤ 20% | — |
+| 深夜 | `SystemEvents.lateNight` | 0:00～4:59，精力消耗 ×1.6 | — |
+| 天气换装 | `Weather.sunny` / `cold` | 墨镜：晴天白天 ≥ 28°C；围巾：≤ 8°C 或下雪 | — |
+| 正在打字 | `InputWatcher.typing` | 3 秒内 ≥ 6 下，最后一下在 1.5 秒内 | — |
 
 **性格**（`SpeciesRegistry`）
 
@@ -403,7 +509,8 @@
 | 0.2.0 姿态 | `MACLINGS_SNAPSHOT_SET=v2 MACLINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
 | 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
 | 行为日志 | `MACLINGS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]`；还会打印每句话（原文 → 翻译）和会话结束原因 |
-| 调试模式 | debug 编译自动打开；release 包加 `MACLINGS_DEBUG=1` | 显示"表演"菜单和"摸摸头""去睡觉吧"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
+| 调试模式 | debug 编译自动打开；release 包加 `MACLINGS_DEBUG=1` | 显示菜单栏的"表演"菜单（场景、假装开关、假装事件），右键菜单里的"摸摸头""去睡觉吧""做动作""表演（某某主演）"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
+| 假装真实世界 | `MACLINGS_FAKE_*`（见 8.6） | 不用真的等 CPU 热、下雪、深夜、开会，也不用真按截图键 |
 | 自动表演 | 再加 `MACLINGS_DEMO=1`（可选 `MACLINGS_DEMO_SCENES=背人,打架`） | 每 22 秒自动表演"表演"菜单里的下一个场景，配合日志和探针验证 |
 | 临时数据目录 | `MACLINGS_DATA_DIR=<目录>` | 测试时用，不碰用户的正式记忆 |
 | 音效导出 | `MACLINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
@@ -440,14 +547,24 @@
 - **碰撞把自己跳的当成被扔的**：跳上同伴背的那一下速度很快，被当成"砸过来"把同伴撞飞。现在只有不是自己发起的飞行才算，同一个会话里的两只也不碰撞。
 - **`brain.cancel` 会清掉睡觉和整段动作**：跨越"离开地面"的状态（被鼻涕泡带着飘、被背着）不能只靠行为维持。飘着用独立的 `support = .floating`，被背着用 `support = .mount`。
 - **退出时只调 `save()` 会丢不到一分钟的合并日志**：退出要用 `saveAndClose()`。`pkill` 发的是 SIGTERM，`applicationWillTerminate` 不会被调用，所以单独用信号源处理。
+- **`brain.force` 会让正在爬的宠物松手**：`Brain.start` 换动作前会先调旧动作的 `stop`，默认的 `resetActionState()` 里有 `if isClimbing { letGo() }`。所以要让宠物进入攀爬状态的新动作，必须在新动作自己的 `start` 里调 `startClimbing`，不能先扒墙再 `force`（`GrabbedWindowAction` 就是这样做的）。
+- **开会检测要按进程判断麦克风**：不能看输入设备的"正在运行"属性。耳机这类输入输出是同一个设备的，我们自己放声音也会让它变成"在跑"，宠物一出声就以为你在开会。现在用 `kAudioHardwarePropertyProcessObjectList` 逐个进程看 `kAudioProcessPropertyIsRunningInput`，排除自己的 pid。摄像头用 CoreMediaIO 的 `kCMIODevicePropertyDeviceIsRunningSomewhere`，不打开摄像头，不需要权限。
+- **专注模式 / 勿扰没做**：状态文件在 `~/Library/DoNotDisturb/` 下，受 TCC 保护，没有"完全磁盘访问权限"读不到；`INFocusStatusCenter` 需要开发者账号才能开的能力（entitlement）。为了这一个反应去要完全磁盘访问权限不值得，所以没做。开会检测（麦克风 / 摄像头）已经覆盖了"该安静"的主要场景。
+- **切桌面通知来的时候窗口状态还没更新**：`activeSpaceDidChangeNotification` 回调里立刻读 `isOnActiveSpace` 有时是旧值，要延后约 0.15 秒再读。
+- **不在家时留守的宠物要暂停**：`WorldModel` 只看得到当前桌面的窗口，留在家里那个桌面的宠物脚下的窗口在平台表里没了，会当成"窗口消失"掉下去。所以不在家时主循环只更新来串门的那只。
+- **AX 光标坐标原点在主屏左上角**：和 `CGWindowListCopyWindowInfo` 一样 y 向下，要用主屏高度翻成 AppKit 坐标。
+- **事件监听可能被系统停掉**：`CGEventTap` 回调太慢或用户输入时会收到 `tapDisabledByTimeout` / `tapDisabledByUserInput`，要重新 `tapEnable`。
 - **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Maclings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 
 ---
 
 ## 12. 已知限制和后续方向
 
-- **还没做的**：捉迷藏（需要"躲到窗口后面"的遮挡裁剪，放到 0.3.0 和"探头看窗口里面"一起做）、恶作剧、和更多桌面元素互动。详见 `docs/ROADMAP.md`。
+- **还没做的**：恶作剧、和更多桌面元素互动（桌面图标、小组件、Dock，计划在 0.5.0）。捉迷藏已在 0.3.0 做完。详见 `docs/ROADMAP.md`。
 - **Clawd 的数据是原版素材**：公开发布前需要替换成自己画的。
 - **Codex 的原版 16 方向转头没有照搬**；0.2.0 新增的动作是照着原版风格设计的。
 - **只在单屏上测过**：多屏的地面高度切换有代码，但没实测。
+- **多桌面靠记号窗口判断**：系统没有公开的桌面编号接口。全屏应用自己占的桌面、多屏各自独立桌面（"显示器具有单独的空间"）的情况代码里没有专门处理。
+- **专注模式没做**：原因见第 11 节。
+- **拖拽到窗口侧边扒住、串门、打字时盯着看**这类手感和时机只能让用户上手试，快照和假装开关只能验证画面和流程。
 - **没有自动化测试**：目前靠快照、日志和探针手动验证。
