@@ -132,6 +132,8 @@ final class Pet {
     var hiddenAway = false
     /// 上一帧手里拿的东西（换了就重新播"掏出来"）
     var lastHeld: HeldItem?
+    /// 被从这个窗口上推下去：飞出它的范围之前不落回去（窗口贴着菜单栏时没法往上弹）
+    var noLandOn: CGWindowID?
     /// 正在边缘保持平衡（这时站得比平时更靠外也不掉）
     var isTeetering = false
     private var lastNewWindowStartle = -99.0
@@ -430,6 +432,10 @@ final class Pet {
             pos.x += vel.dx * dt
             pos.y += vel.dy * dt
             let b = w.visibleFrame(near: CGPoint(x: pos.x, y: max(pos.y, prev.y)))
+            // 被推下去：离开那个窗口的范围之前不落回它上面
+            if let id = noLandOn, let f = w.liveFrame(of: id), pos.x < f.minX - half * 0.6 || pos.x > f.maxX + half * 0.6 || pos.y < f.maxY - 30 {
+                noLandOn = nil
+            }
             // 撞墙反弹
             if pos.x < b.minX + half {
                 pos.x = b.minX + half
@@ -450,7 +456,7 @@ final class Pet {
             if vel.dy <= 0 {
                 if let host = landingHost(pets, fromY: prev.y) {
                     mountOn(host, sitting: false)
-                } else if let p = w.landingPlatform(x: pos.x, fromY: prev.y, toY: pos.y),
+                } else if let p = w.landingPlatform(x: pos.x, fromY: prev.y, toY: pos.y), p.windowID != noLandOn,
                           // 平台表约 0.1 秒刷新一次：按窗口实时位置再核对，免得刚从边上掉下去又被旧平台接住
                           let lf = w.liveFrame(of: p.windowID), pos.x >= lf.minX - 4, pos.x <= lf.maxX + 4 {
                     land(.window(p.windowID), y: p.y)

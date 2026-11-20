@@ -124,6 +124,7 @@ enum Behaviors {
         out += systemEventCandidates(pet, ctx)
         out += weatherCandidates(pet, ctx)
         out += inputCandidates(pet, ctx)
+        out += pushOffCandidates(pet, ctx)
         out += edgeCandidates(pet, ctx)
 
         // 饿了、渴了、脏了：跟主人抱怨

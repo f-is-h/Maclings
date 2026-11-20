@@ -367,6 +367,20 @@ extension AppDelegate {
             guard let p = ctx.world.platforms.first else { return }
             a.place(at: CGPoint(x: p.maxX - a.metrics.bodyWidth * 0.3, y: p.y + 30))
         }
+        add("把同伴推下窗口") { a, b, ctx in
+            // 两只放到同一个窗口顶上：b 站在右边边上，a 在它左边一点
+            guard let win = ctx.world.windows.first(where: { w in
+                !ctx.world.stageThumbnails.contains(w.id) && w.frame.width > 400
+                    && ctx.world.visibleFrame(near: w.frame.origin).maxX - w.frame.maxX > 150
+            }) else { if Brain.logging { print("    没有右边留空的窗口") }; return }
+            let f = win.frame
+            b.place(at: CGPoint(x: f.maxX - b.metrics.bodyWidth * 0.6, y: f.maxY + 2))
+            a.place(at: CGPoint(x: f.maxX - b.metrics.bodyWidth * 0.6 - 120, y: f.maxY + 2))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                guard a.session == nil, b.session == nil else { return }
+                PushOffSession(a, b, edgeDir: 1).begin(key: "pushOff", ctx)
+            }
+        }
         add("从屏幕边探头串门") { a, _, ctx in
             // 模拟你切到了别的桌面、它过来串门（不真的切桌面，窗口也不改）
             a.brain.force(VisitSpaceAction(), a, ctx)
