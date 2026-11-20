@@ -675,19 +675,22 @@ struct CodexRenderer: PetRenderer {
             let other = CGPoint(x: handX, y: pose.climbOtherHandY)
             l.near = movingIsNear ? moving : other
             l.far = movingIsNear ? other : moving
-            // 脚：伸手时同侧的脚稍微抬起来（屈膝），拉身子时慢慢放回去；另一只脚跟着身子被带上去。
-            // Codex 的腿很短，胯只比脚高 4 点左右：脚抬得比胯还高的话，固定长度的腿够不着，
-            // 只能绕着胯甩大半圈指过去，看起来像空蹬一下。所以只抬到胯下面一点
+            // 脚（腿保持原来的直腿，只绕胯转）：伸手时这一侧的脚朝要去的方向挪一点（往上爬抬、往下爬放），
+            // 拉身子时身子过去多少、这只脚相对身子就收回多少，在屏幕上一直朝同一个方向走，不会回头。
+            // 另一只脚相对身子不动。
+            // 身体不额外加起伏：实际位移已经是慢起慢停，再叠一个 sin 鼓包，往上爬会冲过头再落回来，
+            // 往下爬更会先往上顶一下才往下走（看起来像原地抖一下）
             let q = ph < 0.5 ? 0 : (ph - 0.5) / 0.5
-            let rise: CGFloat = down ? 0 : 3
+            let rise: CGFloat = down ? -8 : 10
             let stepUp = ph < 0.5 ? rise * smooth(ph / 0.5) : rise * (1 - smooth(q))
             let swing = 4 * sin(.pi * min(1, ph * 2))
             let lifted = CGPoint(x: footX - (ph < 0.5 ? swing : 0), y: fBot + stepUp)
             let planted = CGPoint(x: footX, y: fBot)
             l.footL = movingIsNear ? planted : lifted
             l.footR = movingIsNear ? lifted : planted
-            l.lift = 4.5 * sin(.pi * q)
-            l.headDY = -1.5 * sin(.pi * q)
+            l.lift = 0
+            // 脑袋比身子晚一点跟上（往上爬时稍微落后在下面，往下爬时落后在上面）
+            l.headDY = (down ? 1 : -1) * 1.5 * sin(.pi * q)
             if down {
                 l.look = CGVector(dx: 0.6, dy: -0.6)   // 往下爬：盯着脚下，小心翼翼
                 l.face = sin(t * 1.7) > 0.93 ? .blink : .wide

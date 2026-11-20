@@ -20,7 +20,9 @@ enum SnapshotV3 {
         if ProcessInfo.processInfo.environment["MACLINGS_CLIMB_SEQ"] != nil {
             // 调试：一下攀爬拆成 12 帧（看脚有没有空蹬）
             for i in 0..<12 { let ph = CGFloat(i) / 12
-                add(String(format: "ph %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph) } }
+                add(String(format: "上 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph) } }
+            for i in 0..<12 { let ph = CGFloat(i) / 12
+                add(String(format: "下 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph, dir: -1) } }
             return out
         }
         add("攀岩 扒住不动", .wall) { climb(&$0, facing: -1, phase: -1, step: 1) }
