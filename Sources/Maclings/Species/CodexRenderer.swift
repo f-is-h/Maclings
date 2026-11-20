@@ -1445,7 +1445,14 @@ struct CodexRenderer: PetRenderer {
         let dx = foot.x - hip.x, dy = foot.y - hip.y
         let d = max(0.001, hypot(dx, dy))
         let end = CGPoint(x: foot.x + dx / d * Self.legWidth / 2, y: foot.y + dy / d * Self.legWidth / 2)
-        let knee = side > 0.5 ? CGVector(dx: 0, dy: -1) : CGVector(dx: s, dy: 0)
+        if side > 0.5 {
+            // 侧身攀岩：腿一直是直的、长度不变，只按脚的方向转（不弯膝盖）
+            let L = Self.legLength
+            let straightEnd = CGPoint(x: hip.x + dx / d * L, y: hip.y + dy / d * L)
+            drawLeg(ctx, hip: hip, foot: straightEnd, knee: .zero, o: o, color: far ? Self.farLimb : nil, straight: true)
+            return
+        }
+        let knee = CGVector(dx: s, dy: 0)
         drawLeg(ctx, hip: hip, foot: end, knee: knee, o: o, color: far ? Self.farLimb : nil)
     }
 
