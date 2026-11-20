@@ -1436,11 +1436,11 @@ struct CodexRenderer: PetRenderer {
         }
     }
 
-    /// 一条钉在指定位置的腿。side > 0 时两个胯往中间并（侧面看重在一起），膝盖往上弯
-    ///（攀爬时侧面看膝盖顶向墙、脚尖踩墙）；正面时膝盖往外撇。远处那条腿颜色暗一点
+    /// 一条钉在指定位置的腿。side > 0（侧身攀岩）时是一根直腿，从胯指向落脚点、长度按距离算（有上限），不弯膝盖；
+    /// 正面时膝盖往外撇。远处那条腿颜色暗一点
     private func drawFeetLeg(_ ctx: CGContext, _ s: CGFloat, _ foot: CGPoint, side: CGFloat, up: CGFloat, o: CGFloat, far: Bool) {
         let i = s < 0 ? 0 : 1
-        // 侧身（攀岩）时胯长在躯干靠墙的那一半，腿才能斜着蹬到墙上，又不用把腿拉长
+        // 侧身（攀岩）时胯长在躯干靠墙的那一半，和墙之间留一段距离，腿才能横着蹬墙
         let hip = CGPoint(x: Self.hipX[i] * (1 - side) + (96 + (s < 0 ? 18 : 26)) * side, y: Self.hipY - up)
         // 给的是脚掌中心，腿的底边再往外延半个脚掌
         let dx = foot.x - hip.x, dy = foot.y - hip.y
