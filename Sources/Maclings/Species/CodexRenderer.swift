@@ -683,9 +683,10 @@ struct CodexRenderer: PetRenderer {
             let q = ph < 0.5 ? 0 : (ph - 0.5) / 0.5
             // 上下爬用同一套脚：伸手时这只脚往下蹬直一点，拉身子时收回（往上抬时腿会绕过胯甩一下，不好看）
             let rise: CGFloat = -8
-            let stepUp = ph < 0.5 ? rise * smooth(ph / 0.5) : rise * (1 - smooth(q))
-            let swing = 4 * sin(.pi * min(1, ph * 2))
-            let lifted = CGPoint(x: footX - (ph < 0.5 ? swing : 0), y: fBot + stepUp)
+            // 脚只在身子真的在动（拉身子那一半）时动：伸手时身子不动，脚也不动
+            let stepUp = ph < 0.5 ? 0 : rise * sin(.pi * q)
+            let swing = ph < 0.5 ? 0 : 3 * sin(.pi * q)
+            let lifted = CGPoint(x: footX - swing, y: fBot + stepUp)
             let planted = CGPoint(x: footX, y: fBot)
             l.footL = movingIsNear ? planted : lifted
             l.footR = movingIsNear ? lifted : planted
