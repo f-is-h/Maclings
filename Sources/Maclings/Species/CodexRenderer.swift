@@ -655,6 +655,15 @@ struct CodexRenderer: PetRenderer {
         var face: Face = .prompt
     }
 
+    /// 攀岩两只脚相对脚底原点的高度：q 是这一下身子拉上去了几成（0…1）
+    private func climbFeet(q: CGFloat, down: Bool, fBot: CGFloat) -> (planted: CGFloat, free: CGFloat) {
+        let d: CGFloat = down ? -1 : 1
+        let stride = Self.metrics.climbStride
+        // 往上爬：撑着的脚从胯下面一点（+2）退到身子下面（-14）；往下爬倒过来
+        let base = fBot + (down ? -14 : 2)
+        return (base - d * stride * q, base - d * stride + d * stride * q)
+    }
+
     private func climbLimbs(_ pose: PetPose) -> ClimbLimbs {
         let m = Self.metrics
         let t = pose.time
@@ -675,21 +684,14 @@ struct CodexRenderer: PetRenderer {
             let other = CGPoint(x: handX, y: pose.climbOtherHandY)
             l.near = movingIsNear ? moving : other
             l.far = movingIsNear ? other : moving
-            // 脚（腿保持原来的直腿，只绕胯转）：伸手时这一侧的脚朝要去的方向挪一点（往上爬抬、往下爬放），
-            // 拉身子时身子过去多少、这只脚相对身子就收回多少，在屏幕上一直朝同一个方向走，不会回头。
-            // 另一只脚相对身子不动。
-            // 身体不额外加起伏：实际位移已经是慢起慢停，再叠一个 sin 鼓包，往上爬会冲过头再落回来，
-            // 往下爬更会先往上顶一下才往下走（看起来像原地抖一下）
-            let q = ph < 0.5 ? 0 : (ph - 0.5) / 0.5
-            // 上下爬用同一套脚：伸手时这只脚往下蹬直一点，拉身子时收回（往上抬时腿会绕过胯甩一下，不好看）
-            let rise: CGFloat = -8
-            // 脚只在身子真的在动（拉身子那一半）时动：伸手时身子不动，脚也不动
-            let stepUp = ph < 0.5 ? 0 : rise * sin(.pi * q)
-            let swing = ph < 0.5 ? 0 : 3 * sin(.pi * q)
-            let lifted = CGPoint(x: footX - swing, y: fBot + stepUp)
-            let planted = CGPoint(x: footX, y: fBot)
-            l.footL = movingIsNear ? planted : lifted
-            l.footR = movingIsNear ? lifted : planted
+            // 脚（直腿，只绕胯转）：脚踩的点钉在墙上，身子动的时候只改腿的角度。
+            // 每一下有一只"撑着"的脚：拉身子时它在屏幕上不动（相对身子退 stride）；
+            // 另一只"换步"的脚同时往前迈一级，正好接上下一下当撑着的脚。伸手时身子不动，两只脚也都不动。
+            // 腿够不着的目标只决定方向，所以脚可以给到身子下面挺远，腿长不变
+            let q = ph < 0.5 ? 0 : smooth((ph - 0.5) / 0.5)
+            let feet = climbFeet(q: q, down: down, fBot: fBot)
+            l.footL = CGPoint(x: footX, y: movingIsNear ? feet.planted : feet.free)
+            l.footR = CGPoint(x: footX - (ph < 0.5 ? 0 : 3 * sin(.pi * q)), y: movingIsNear ? feet.free : feet.planted)
             l.lift = 0
             // 脑袋比身子晚一点跟上（往上爬时稍微落后在下面，往下爬时落后在上面）
             l.headDY = (down ? 1 : -1) * 1.5 * sin(.pi * q)
@@ -705,8 +707,10 @@ struct CodexRenderer: PetRenderer {
         // 扒着墙不动：两手一高一低扒住，脚一高一低蹬着，轻轻呼吸；隔一会儿回头看看观众
         // 两只手抓在岩点上（一高一低）
         let hi = CGPoint(x: handX, y: pose.climbHandY), lo = CGPoint(x: handX, y: pose.climbOtherHandY)
+        let feet = climbFeet(q: 1, down: down, fBot: fBot)
         var l = ClimbLimbs(near: movingIsNear ? hi : lo, far: movingIsNear ? lo : hi,
-                           footL: CGPoint(x: footX, y: fBot), footR: CGPoint(x: footX, y: fBot + 12))
+                           footL: CGPoint(x: footX, y: movingIsNear ? feet.planted : feet.free),
+                           footR: CGPoint(x: footX, y: movingIsNear ? feet.free : feet.planted))
         l.lift = CGFloat(sin(t * 2)) * 0.8
         l.face = Self.idle.rig(at: t).face
         let cyc = t.truncatingRemainder(dividingBy: 7)
