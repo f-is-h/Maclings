@@ -67,6 +67,12 @@ final class Brain {
         guard cooldown <= 0, pet.canThink else { return }
         cooldown = 0.8
 
+        // 先做排着队的反应（比如爬完墙再戴睡帽）
+        if current == nil, !pet.busyForReaction, !pet.isSleeping, let r = pet.takePendingReaction() {
+            start(Candidate(key: r.key, score: 2, make: { r.make(pet) }), pet, ctx)
+            return
+        }
+
         var cands = Behaviors.propose(pet, ctx)
         for i in cands.indices {
             // 性格权重 + 一点随机扰动，避免每次都做同样的事

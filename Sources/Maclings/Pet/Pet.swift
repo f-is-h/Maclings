@@ -134,6 +134,8 @@ final class Pet {
     var lastHeld: HeldItem?
     /// 被从这个窗口上推下去：飞出它的范围之前不落回去（窗口贴着菜单栏时没法往上弹）
     var noLandOn: CGWindowID?
+    /// 等着做的反应（手上的事做完再做），见 PendingReaction
+    var pendingReactions: [PendingReaction] = []
     /// 正在边缘保持平衡（这时站得比平时更靠外也不掉）
     var isTeetering = false
     private var lastNewWindowStartle = -99.0

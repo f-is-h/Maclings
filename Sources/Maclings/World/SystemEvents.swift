@@ -57,7 +57,8 @@ final class SystemEvents {
     private var timer: Timer?
     private var tick = 0
     private var appearanceObs: NSKeyValueObservation?
-    private var lastDark: Bool?
+    /// 现在是不是深色模式（真实切换和调试假装都会更新）
+    private(set) var lastDark: Bool?
 
     private init() {
         let env = ProcessInfo.processInfo.environment
@@ -107,6 +108,7 @@ final class SystemEvents {
     /// 触发一个事件（调试菜单也走这里）
     func fire(_ e: Event) {
         if Brain.logging { print("    系统事件：\(e)"); fflush(stdout) }
+        if case .darkMode(let d) = e { lastDark = d }
         onEvent?(e)
     }
 
