@@ -130,6 +130,8 @@ final class Pet {
     /// 多桌面：正在别的桌面串门（窗口临时在所有桌面显示）；hiddenAway 是探完头缩回去了，等你回家
     var visiting = false
     var hiddenAway = false
+    /// 上一帧手里拿的东西（换了就重新播"掏出来"）
+    var lastHeld: HeldItem?
     /// 正在边缘保持平衡（这时站得比平时更靠外也不掉）
     var isTeetering = false
     private var lastNewWindowStartle = -99.0
@@ -280,6 +282,7 @@ final class Pet {
             if !props.nightcap { nightcapUntil = nil }
         }
         applyWeather()
+        animateWear(dt)
         recoverStamina(dt)
         moodBoost *= exp(-dt / 60)
         senseCursor(dt, w)
@@ -1095,5 +1098,29 @@ extension Pet {
         // 举伞只在站着、走着、手空着的时候（降落伞、攀爬、被拎着、睡觉都不举）
         props.umbrellaUp = wx.raining && isGrounded && !isSleeping && props.held == nil
             && props.parachute < 0.01 && !isClimbing && gesture == nil
+    }
+}
+
+// MARK: - 戴上 / 收起的过程
+
+extension Pet {
+    /// 帽子、墨镜、围巾、伞：开关一变，不是一下子出现，而是先掏出来再戴上（约 1 秒），摘下来倒着走（约 0.6 秒）。
+    /// 手里的东西换了：从手里冒出来（0.35 秒）
+    func animateWear(_ dt: Double) {
+        let d = CGFloat(dt)
+        func step(_ p: inout CGFloat?, _ on: Bool) {
+            var v = p ?? 0
+            v = on ? min(1, v + d / 1.0) : max(0, v - d / 0.6)
+            p = v
+        }
+        step(&props.nightcapOn, props.nightcap)
+        step(&props.sunglassesOn, props.sunglasses)
+        step(&props.scarfOn, props.scarf)
+        step(&props.umbrellaOn, props.umbrellaUp)
+        if props.held != lastHeld {
+            lastHeld = props.held
+            props.heldIn = 0
+        }
+        props.heldIn = min(1, (props.heldIn ?? 1) + d / 0.35)
     }
 }

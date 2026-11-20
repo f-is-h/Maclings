@@ -11,12 +11,17 @@ enum PropsRenderer {
     static func drawBehind(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                            pose: PetPose, metrics: PetMetrics) {
         guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 || props.parachute > 0.01
-                || !pose.climbHolds.isEmpty || props.umbrellaUp || props.snowman > 0.01 else { return }
+                || !pose.climbHolds.isEmpty || props.level(props.umbrellaUp, props.umbrellaOn) > 0.01 || props.snowman > 0.01 else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
             if !pose.climbHolds.isEmpty && pose.stance == .climb { s.climbHolds() }
             if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX) }
-            if props.umbrellaUp && props.parachute < 0.01 { s.umbrella(1); s.rainOnUmbrella() }
+            let um = props.level(props.umbrellaUp, props.umbrellaOn)
+            if um > 0.01 && props.parachute < 0.01 {
+                // 从手里掏出收着的伞，"啪"地撑开；收伞倒过来
+                s.pop(min(1, um / 0.3), at: anchors.hand) { s.umbrella(um) }
+                if um > 0.95 { s.rainOnUmbrella() }
+            }
             if props.parachute > 0.01 {
                 switch props.fallGear {
                 case .parachute: s.parachute(props.parachute)
@@ -35,8 +40,8 @@ enum PropsRenderer {
     static func drawFront(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                           pose: PetPose, metrics: PetMetrics) {
         let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil
-            || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.nightcap || props.fightCloud > 0.02
-            || props.tired > 0.05 || pose.gesture == .intent(.peace) || props.sunglasses || props.scarf || props.snowfall > 0.01
+            || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.level(props.nightcap, props.nightcapOn) > 0.01 || props.fightCloud > 0.02
+            || props.tired > 0.05 || pose.gesture == .intent(.peace) || props.level(props.sunglasses, props.sunglassesOn) > 0.01 || props.level(props.scarf, props.scarfOn) > 0.01 || props.snowfall > 0.01
         guard any else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
@@ -45,10 +50,12 @@ enum PropsRenderer {
             if props.wet > 0.05 { s.drops(props.wet) }
             if props.injury > 0.02 { s.bandages(props.injury) }
             if props.bathFoam > 0.05 { s.foam(props.bathFoam, front: true) }
-            if props.scarf { s.scarf() }
-            if props.sunglasses { s.sunglasses() }
-            if props.nightcap { s.nightcap() }
-            if let h = props.held { s.held(h) }
+            let sc = props.level(props.scarf, props.scarfOn), sg = props.level(props.sunglasses, props.sunglassesOn)
+            let nc = props.level(props.nightcap, props.nightcapOn)
+            if sc > 0.01 { s.putOn(sc, at: CGPoint(x: anchors.face.x, y: anchors.face.y - anchors.body.height * 0.25)) { s.scarf() } }
+            if sg > 0.01 { s.putOn(sg, at: anchors.face) { s.sunglasses() } }
+            if nc > 0.01 { s.putOn(nc, at: anchors.headTop) { s.nightcap() } }
+            if let h = props.held { s.pop(props.heldIn ?? 1, at: CGPoint(x: anchors.hand.x, y: anchors.hand.y + 2)) { s.held(h) } }
             if pose.gesture == .intent(.peace) { s.peaceFingers(props) }
             if props.snotBubble > 0.5 { s.snot(props.snotBubble) }
             if props.anger > 0.05 { s.anger(props.anger) }
@@ -509,6 +516,40 @@ private struct Scene {
         // 小球
         p.circle(tip, 3.2, fill: Pal.white, stroke: Pal.outline)
     }
+
+    // MARK: 掏出来、戴上
+
+    /// 东西从手里冒出来：以手为中心从小变大，冒出来时抖两下
+    func pop(_ v: CGFloat, at c: CGPoint, _ draw: () -> Void) {
+        guard v < 0.999 else { draw(); return }
+        let k = max(0.01, smoothV(v))
+        ctx.saveGState()
+        ctx.translateBy(x: c.x, y: c.y)
+        ctx.rotate(by: sin(t * 28) * 0.18 * (1 - k))
+        ctx.scaleBy(x: k, y: k)
+        ctx.translateBy(x: -c.x, y: -c.y)
+        draw()
+        ctx.restoreGState()
+    }
+
+    /// 戴上的过程：前 30% 从手里掏出来（冒出来、抖一抖），后 70% 从手挪到戴的位置、同时长到原大小。
+    /// 收起来时 v 倒着走，就是摘下来塞回手里
+    func putOn(_ v: CGFloat, at wear: CGPoint, _ draw: () -> Void) {
+        guard v < 0.999 else { draw(); return }
+        let popK = smoothV(min(1, v / 0.3)), move = smoothV(max(0, (v - 0.3) / 0.7))
+        let h = a.hand
+        let p = CGPoint(x: h.x + (wear.x - h.x) * move, y: h.y + (wear.y - h.y) * move)
+        let k = max(0.01, popK * (0.55 + 0.45 * move))
+        ctx.saveGState()
+        ctx.translateBy(x: p.x, y: p.y)
+        ctx.rotate(by: sin(t * 24) * 0.2 * (1 - move))
+        ctx.scaleBy(x: k, y: k)
+        ctx.translateBy(x: -wear.x, y: -wear.y)
+        draw()
+        ctx.restoreGState()
+    }
+
+    private func smoothV(_ x: CGFloat) -> CGFloat { let u = min(1, max(0, x)); return u * u * (3 - 2 * u) }
 
     // MARK: 剪刀手
 

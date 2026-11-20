@@ -162,6 +162,16 @@ struct PropState {
     var anger: CGFloat = 0
     /// 睡觉戴睡帽
     var nightcap = false
+    /// 戴上 / 收起的过程（0 没戴 … 1 戴好）。由 Pet 按上面那几个开关慢慢推：先从手里掏出来，再挪到戴的位置；
+    /// 收起来倒着走一遍。nil 表示没人管（快照），直接按开关画
+    var nightcapOn: CGFloat?
+    var sunglassesOn: CGFloat?
+    var scarfOn: CGFloat?
+    var umbrellaOn: CGFloat?
+    /// 手里的东西刚掏出来：0 … 1（从小变大地冒出来）
+    var heldIn: CGFloat?
+    /// 戴的东西现在画到几成
+    func level(_ on: Bool, _ p: CGFloat?) -> CGFloat { p ?? (on ? 1 : 0) }
     /// 手脚的颜色（剪刀手的手指用），由 Pet 按物种填；快照里没填就是白色
     var handColor: CGColor?
     /// 天气换装：下雨举伞、晴天热戴墨镜、冷了围围巾
