@@ -10,6 +10,11 @@ extension AppDelegate {
 
     func petMenu(_ pet: Pet) -> NSMenu {
         let m = NSMenu()
+        // 第一行是名字：同一个物种有好几只时靠它分辨
+        let title = NSMenuItem(title: pet.name, action: nil, keyEquivalent: "")
+        title.attributedTitle = NSAttributedString(string: pet.name, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
+        title.isEnabled = false
+        m.addItem(title)
         if let mem = pet.memory {
             let c = mem.care
             let status = String(format: "饱 %d%% · 不渴 %d%% · 干净 %d%%", Int(c.fullness * 100), Int(c.hydration * 100), Int(c.cleanliness * 100))

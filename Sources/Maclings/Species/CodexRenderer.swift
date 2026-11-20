@@ -1440,15 +1440,17 @@ struct CodexRenderer: PetRenderer {
     private func drawFeetLeg(_ ctx: CGContext, _ s: CGFloat, _ foot: CGPoint, side: CGFloat, up: CGFloat, o: CGFloat, far: Bool) {
         let i = s < 0 ? 0 : 1
         // 侧身（攀岩）时胯长在躯干靠墙的那一半，腿才能斜着蹬到墙上，又不用把腿拉长
-        let hip = CGPoint(x: Self.hipX[i] * (1 - side) + (96 + (s < 0 ? 18 : 26)) * side, y: Self.hipY - up)
+        let hip = CGPoint(x: Self.hipX[i] * (1 - side) + (96 + (s < 0 ? 30 : 36)) * side, y: Self.hipY - up)
         // 给的是脚掌中心，腿的底边再往外延半个脚掌
         let dx = foot.x - hip.x, dy = foot.y - hip.y
         let d = max(0.001, hypot(dx, dy))
         let end = CGPoint(x: foot.x + dx / d * Self.legWidth / 2, y: foot.y + dy / d * Self.legWidth / 2)
         if side > 0.5 {
-            // 侧身攀岩：腿一直是直的、长度不变，只按脚的方向转（不弯膝盖）
-            let L = Self.legLength
-            let straightEnd = CGPoint(x: hip.x + dx / d * L, y: hip.y + dy / d * L)
+            // 侧身攀岩：腿一直是直的（不弯膝盖），一直伸到脚踩的那一点（墙上），
+            // 两个胯都长在躯干靠墙的那一侧，腿在 legLength…legReach 之间伸缩一点就能踩到墙
+            let de = max(0.001, hypot(end.x - hip.x, end.y - hip.y))
+            let L = min(max(de, Self.legLength), Self.legReach)
+            let straightEnd = CGPoint(x: hip.x + (end.x - hip.x) / de * L, y: hip.y + (end.y - hip.y) / de * L)
             drawLeg(ctx, hip: hip, foot: straightEnd, knee: .zero, o: o, color: far ? Self.farLimb : nil, straight: true)
             return
         }
