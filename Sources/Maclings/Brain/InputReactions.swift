@@ -41,14 +41,24 @@ final class WatchTypingAction: PetAction {
             }
             return true
         }
-        // 偶尔歪头想一想、看懂了似的点子，大部分时间就是盯着
+        // 盯着看一会儿，然后有样学样：掏出自己的小电脑跟着一起敲；你停一下它也停下来歪头想、恍然大悟
+        if pet.gestureDone && pet.stanceOverride == nil { pet.stanceOverride = .sit }   // 敲完电脑坐回去
         nextTick -= dt
         if nextTick <= 0 && pet.gestureDone {
-            nextTick = .random(in: 3...6)
-            let g: Gesture = [.intent(.think), .intent(.confused), .intent(.idea)].randomElement()!
-            pet.playGesture(g)
+            nextTick = .random(in: 2.5...5)
+            let has = { (g: Gesture) in pet.species.renderer.gestures[g] != nil }
+            let laptop = Gesture.special("laptop")
+            if typing && has(laptop) && Double.random(in: 0...1) < 0.55 {
+                // 敲电脑是站着的特写
+                pet.stanceOverride = nil
+                pet.playGesture(laptop)
+            } else if !typing && idle > 1.2 {
+                pet.playGesture([.intent(.idea), .intent(.think)].randomElement()!)
+            } else {
+                pet.playGesture([.intent(.think), .intent(.confused), .intent(.excited)].randomElement()!)
+            }
         }
-        return t < 30
+        return t < 40
     }
 }
 

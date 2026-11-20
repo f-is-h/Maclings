@@ -675,12 +675,16 @@ struct CodexRenderer: PetRenderer {
             let other = CGPoint(x: handX, y: pose.climbOtherHandY)
             l.near = movingIsNear ? moving : other
             l.far = movingIsNear ? other : moving
-            // 脚：伸手时同侧的脚抬起来踩高一点；拉身子时蹬直，身子往上一窜、脑袋晚一点跟上
+            // 脚：伸手时同侧的脚抬起来，正好踩高一级（= 身子这一下要上升的高度）；
+            // 拉身子时这只脚踩住不动：身子按 smooth(q) 上升多少，脚相对身子就退回多少，在屏幕上钉住，不会先往上蹿一下。
+            // 另一只脚跟着身子被带上去（下一下轮到它抬）
             let q = ph < 0.5 ? 0 : (ph - 0.5) / 0.5
-            let stepUp = ph < 0.5 ? 10 * smooth(ph / 0.5) : 10 * (1 - smooth(q))
+            // 往下爬时脚够不到身子下面一级那么远，就不单独挪，跟着身子一起往下
+            let rise = down ? 0 : m.climbStride
+            let stepUp = ph < 0.5 ? rise * smooth(ph / 0.5) : rise * (1 - smooth(q))
             let swing = 4 * sin(.pi * min(1, ph * 2))
             let lifted = CGPoint(x: footX - (ph < 0.5 ? swing : 0), y: fBot + stepUp)
-            let planted = CGPoint(x: footX, y: fBot + (ph < 0.5 ? 0 : 6 * sin(.pi * q)))
+            let planted = CGPoint(x: footX, y: fBot)
             l.footL = movingIsNear ? planted : lifted
             l.footR = movingIsNear ? lifted : planted
             l.lift = 4.5 * sin(.pi * q)
