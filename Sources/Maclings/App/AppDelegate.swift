@@ -225,8 +225,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add.submenu = addMenu
         menu.addItem(add)
 
-        menu.addItem(ClosureMenuItem(title: "召回所有宠物") { [weak self] in
+        menu.addItem(ClosureMenuItem(title: "召回所有宠物（到这个桌面）") { [weak self] in
             guard let self else { return }
+            // 多桌面：顺便把家搬到你现在这个桌面，留在别的桌面上的也一起叫过来
+            Spaces.shared.moveHomeHere()
             for pet in self.pets { self.drop(pet) }
         })
 

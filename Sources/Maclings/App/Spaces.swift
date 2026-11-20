@@ -52,6 +52,28 @@ final class Spaces {
         onChange?()
     }
 
+    /// 把"家"搬到你现在这个桌面，所有宠物都过来（召回所有宠物时用）。
+    /// 做法：先让记号窗口和宠物窗口临时出现在所有桌面，下一轮再取消，它们就留在当前桌面上
+    func moveHomeHere() {
+        guard enabled, let marker else { return }
+        let all = pets()
+        marker.collectionBehavior.insert(.canJoinAllSpaces)
+        for p in all {
+            p.visiting = false
+            p.hiddenAway = false
+            p.edgeSlack = 0
+            p.panel.collectionBehavior.insert(.canJoinAllSpaces)
+            p.panel.orderFrontRegardless()
+        }
+        marker.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
+            marker.collectionBehavior.remove(.canJoinAllSpaces)
+            for p in all { p.panel.collectionBehavior.remove(.canJoinAllSpaces) }
+            atHome = true
+            onChange?()
+        }
+    }
+
     /// 新领养 / 叫回的宠物：在家里那个桌面上出现
     func adopt(_ p: Pet) {
         guard enabled, marker != nil else { return }
