@@ -161,6 +161,15 @@ struct PropState {
     var anger: CGFloat = 0
     /// 睡觉戴睡帽
     var nightcap = false
+    /// 天气换装：下雨举伞、晴天热戴墨镜、冷了围围巾
+    var umbrellaUp = false
+    var sunglasses = false
+    var scarf = false
+    /// 身边飘的雪花（0 没有 … 1 大雪）
+    var snowfall: CGFloat = 0
+    /// 堆雪人：0 没有 … 1 堆好了；snowmanDX 是雪人相对脚底的水平位置
+    var snowman: CGFloat = 0
+    var snowmanDX: CGFloat = 0
     /// 打架时的烟尘团强度 0…1，以及中心相对脚底的水平偏移（点）。只由打架双方中的一只来画
     var fightCloud: CGFloat = 0
     var fightCloudDX: CGFloat = 0

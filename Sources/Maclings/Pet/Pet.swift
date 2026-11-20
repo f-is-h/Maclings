@@ -276,6 +276,7 @@ final class Pet {
             props.nightcap = Date() < until
             if !props.nightcap { nightcapUntil = nil }
         }
+        applyWeather()
         recoverStamina(dt)
         moodBoost *= exp(-dt / 60)
         senseCursor(dt, w)
@@ -1075,5 +1076,20 @@ final class Pet {
         let hot = support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden)
         if panel.ignoresMouseEvents == hot { panel.ignoresMouseEvents = !hot }
         view.needsDisplay = true
+    }
+}
+
+// MARK: - 天气换装
+
+extension Pet {
+    /// 每帧按真实天气换装。道具层只读 props，这里不判断物种
+    func applyWeather() {
+        let wx = Weather.shared
+        props.sunglasses = wx.sunny && !isSleeping
+        props.scarf = wx.cold
+        props.snowfall = wx.snowing ? 1 : 0
+        // 举伞只在站着、走着、手空着的时候（降落伞、攀爬、被拎着、睡觉都不举）
+        props.umbrellaUp = wx.raining && isGrounded && !isSleeping && props.held == nil
+            && props.parachute < 0.01 && !isClimbing && gesture == nil
     }
 }

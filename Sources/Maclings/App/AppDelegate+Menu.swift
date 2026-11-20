@@ -210,6 +210,12 @@ extension AppDelegate {
         toggle("假装电量低", ev.fakeLowBattery != nil) { ev.fakeLowBattery = ev.fakeLowBattery == nil ? true : nil }
         toggle("假装在开会", ev.fakeMeeting != nil) { ev.fakeMeeting = ev.fakeMeeting == nil ? true : nil }
         toggle("假装是深夜", ev.fakeLateNight != nil) { ev.fakeLateNight = ev.fakeLateNight == nil ? true : nil }
+        // 假装天气
+        let wx = Weather.shared
+        for (title, key) in [("假装下雨", "rain"), ("假装下雪", "snow"), ("假装又晴又热", "hot"), ("假装很冷", "cold")] {
+            let on = wx.fake != nil && wx.fake == Weather.fakeNow(key)
+            toggle(title, on) { wx.fake = on ? nil : Weather.fakeNow(key) }
+        }
         // 假装系统事件（点一下触发一次）
         m.addItem(.separator())
         for (title, e) in [("假装：你走开了（锁屏）", SystemEvents.Event.userAway), ("假装：你回来了（屏幕唤醒）", .userBack), ("假装：切到深色模式", .darkMode(true)),
@@ -385,5 +391,62 @@ extension AppDelegate {
             b.brain.force(CursorShakeReaction(), b, ctx)
         }
         return list
+    }
+}
+
+// MARK: - 天气菜单（菜单栏里的全局项）
+
+extension AppDelegate {
+    func weatherMenu() -> NSMenuItem {
+        let wx = Weather.shared
+        let item = NSMenuItem(title: wx.summary, action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        let on = ClosureMenuItem(title: "按天气换装") { wx.enabled.toggle() }
+        on.state = wx.enabled ? .on : .off
+        m.addItem(on)
+        m.addItem(.separator())
+        let cur = wx.city
+        for c in Weather.presets {
+            let it = ClosureMenuItem(title: c.name) { wx.city = c }
+            it.state = c == cur ? .on : .off
+            m.addItem(it)
+        }
+        if !Weather.presets.contains(cur) {
+            let it = NSMenuItem(title: cur.name, action: nil, keyEquivalent: "")
+            it.state = .on
+            m.addItem(it)
+        }
+        m.addItem(ClosureMenuItem(title: "其他城市…") { Self.askCity() })
+        m.addItem(.separator())
+        let note = NSMenuItem(title: "天气数据来自 Open-Meteo，只发送城市的经纬度", action: nil, keyEquivalent: "")
+        note.isEnabled = false
+        m.addItem(note)
+        item.submenu = m
+        return item
+    }
+
+    /// 弹框输入城市名，用 Open-Meteo 地名搜索换成经纬度
+    static func askCity() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "输入城市名"
+        alert.informativeText = "中文、日文、英文都可以，例如：横滨、Kyoto、London"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        alert.accessoryView = field
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        Weather.lookup(name) { city in
+            if let city {
+                Weather.shared.city = city
+            } else {
+                let a = NSAlert()
+                a.messageText = "没有找到“\(name)”"
+                a.runModal()
+            }
+        }
     }
 }

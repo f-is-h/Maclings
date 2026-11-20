@@ -11,10 +11,12 @@ enum PropsRenderer {
     static func drawBehind(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                            pose: PetPose, metrics: PetMetrics) {
         guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 || props.parachute > 0.01
-                || !pose.climbHolds.isEmpty else { return }
+                || !pose.climbHolds.isEmpty || props.umbrellaUp || props.snowman > 0.01 else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
             if !pose.climbHolds.isEmpty && pose.stance == .climb { s.climbHolds() }
+            if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX) }
+            if props.umbrellaUp && props.parachute < 0.01 { s.umbrella(1); s.rainOnUmbrella() }
             if props.parachute > 0.01 {
                 switch props.fallGear {
                 case .parachute: s.parachute(props.parachute)
@@ -34,7 +36,7 @@ enum PropsRenderer {
                           pose: PetPose, metrics: PetMetrics) {
         let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil
             || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.nightcap || props.fightCloud > 0.02
-            || props.tired > 0.05
+            || props.tired > 0.05 || props.sunglasses || props.scarf || props.snowfall > 0.01
         guard any else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
@@ -43,12 +45,15 @@ enum PropsRenderer {
             if props.wet > 0.05 { s.drops(props.wet) }
             if props.injury > 0.02 { s.bandages(props.injury) }
             if props.bathFoam > 0.05 { s.foam(props.bathFoam, front: true) }
+            if props.scarf { s.scarf() }
+            if props.sunglasses { s.sunglasses() }
             if props.nightcap { s.nightcap() }
             if let h = props.held { s.held(h) }
             if props.snotBubble > 0.5 { s.snot(props.snotBubble) }
             if props.anger > 0.05 { s.anger(props.anger) }
             if props.tired > 0.05 { s.tired(props.tired) }
             if props.dirt > 0.2 { s.flies(props.dirt, front: true) }
+            if props.snowfall > 0.01 { s.snowflakes(props.snowfall) }
             if props.fightCloud > 0.02 { s.fightCloud(props.fightCloud, dx: props.fightCloudDX, limbs: props.fightLimbs) }
         }
     }
@@ -502,6 +507,122 @@ private struct Scene {
         p.fillStroke(CGPath(roundedRect: brim, cornerWidth: p.px ? 0 : 2.5, cornerHeight: p.px ? 0 : 2.5, transform: nil), fill: Pal.white)
         // 小球
         p.circle(tip, 3.2, fill: Pal.white, stroke: Pal.outline)
+    }
+
+    // MARK: 天气
+
+    /// 墨镜：两片圆角黑镜片 + 横梁，按脸的位置和身宽缩放
+    func sunglasses() {
+        let bw = a.body.width
+        let lw = max(5, bw * 0.24), lh = max(3.5, bw * 0.15)
+        let gap = max(2, bw * 0.12)
+        let c = CGPoint(x: a.face.x, y: a.face.y)
+        let r: CGFloat = p.px ? 0 : lh * 0.45
+        for sx in [-1.0, 1.0] as [CGFloat] {
+            let rect = CGRect(x: c.x + sx * (gap / 2 + lw / 2) - lw / 2, y: c.y - lh / 2, width: lw, height: lh)
+            p.fillStroke(CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil), fill: Pal.shades)
+            // 一道反光
+            if !p.px {
+                let g = CGMutablePath()
+                g.move(to: CGPoint(x: rect.minX + lw * 0.22, y: rect.maxY - lh * 0.3))
+                g.addLine(to: CGPoint(x: rect.minX + lw * 0.45, y: rect.maxY - lh * 0.3))
+                p.stroke(g, Pal.white, width: 1.1)
+            } else {
+                p.circle(CGPoint(x: rect.minX + lw * 0.3, y: rect.maxY - lh * 0.3), p.s * 0.5, fill: Pal.white)
+            }
+        }
+        let bridge = CGMutablePath()
+        bridge.move(to: CGPoint(x: c.x - gap / 2, y: c.y + lh * 0.15))
+        bridge.addLine(to: CGPoint(x: c.x + gap / 2, y: c.y + lh * 0.15))
+        p.stroke(bridge, Pal.outline, width: p.px ? p.s : 1.4)
+    }
+
+    /// 围巾：脸下面一圈，靠身后一侧垂下一条随风摆的尾巴
+    func scarf() {
+        let b = a.body
+        let h = max(4, b.height * 0.13)
+        // 围在眼睛下面：不同物种脸的高低差很多，至少离眼睛留出一截
+        let y = min(a.face.y - max(4, b.height * 0.2), a.face.y - h / 2 - b.width * 0.16)
+        let w = b.width + 3
+        let band = CGRect(x: a.face.x - w / 2, y: y - h / 2, width: w, height: h)
+        let r: CGFloat = p.px ? 0 : h * 0.45
+        // 尾巴：从背后一侧往下垂，末端流苏
+        let back = -dir
+        let sway = sin(t * 2.2) * 1.5 - min(1, max(-1, pose.velocity.dx / 120)) * 4
+        let x0 = a.face.x + back * w * 0.3
+        let tail = CGMutablePath()
+        tail.move(to: CGPoint(x: x0 - h * 0.5, y: y))
+        tail.addLine(to: CGPoint(x: x0 + back * 2 + sway - h * 0.45, y: y - h * 2.6))
+        tail.addLine(to: CGPoint(x: x0 + back * 2 + sway + h * 0.45, y: y - h * 2.6))
+        tail.addLine(to: CGPoint(x: x0 + h * 0.5, y: y))
+        tail.closeSubpath()
+        p.fillStroke(tail, fill: Pal.scarf)
+        p.fillStroke(CGPath(roundedRect: band, cornerWidth: r, cornerHeight: r, transform: nil), fill: Pal.scarf)
+        // 条纹
+        let stripes = CGMutablePath()
+        for k in [0.3, 0.7] as [CGFloat] {
+            stripes.move(to: CGPoint(x: band.minX + band.width * k, y: band.minY + 1))
+            stripes.addLine(to: CGPoint(x: band.minX + band.width * k, y: band.maxY - 1))
+        }
+        stripes.move(to: CGPoint(x: x0 + back * 1.5 + sway * 0.7 - h * 0.45, y: y - h * 1.7))
+        stripes.addLine(to: CGPoint(x: x0 + back * 1.5 + sway * 0.7 + h * 0.45, y: y - h * 1.7))
+        p.stroke(stripes, Pal.scarfStripe, width: p.px ? p.s : 1.6)
+    }
+
+    /// 伞面上溅起的雨点：几道斜线落到伞顶，碰到就散开
+    func rainOnUmbrella() {
+        let h = a.hand.y >= a.otherHand.y ? a.hand : a.otherHand
+        let top = a.headTop.y + 34
+        let w = max(26, m.bodyWidth * 0.62)
+        let lines = CGMutablePath()
+        for i in 0..<5 {
+            let phase = (t * 1.6 + CGFloat(i) * 0.37).truncatingRemainder(dividingBy: 1)
+            let x = h.x - w + 2 * w * hash(i, 7) + 3
+            let y = top + 30 - phase * 34
+            lines.move(to: CGPoint(x: x, y: y)); lines.addLine(to: CGPoint(x: x - 2, y: y - 6))
+        }
+        p.stroke(lines, Pal.rain, width: p.px ? p.s : 1.2)
+    }
+
+    /// 身边慢慢飘落的雪花
+    func snowflakes(_ v: CGFloat) {
+        let n = Int(6 * v)
+        let H = m.height + 60
+        for i in 0..<n {
+            let fall = (t * (0.12 + 0.05 * hash(i, 4)) + hash(i, 5)).truncatingRemainder(dividingBy: 1)
+            let x = (hash(i, 6) - 0.5) * m.bodyWidth * 2.2 + sin(t * 1.3 + CGFloat(i)) * 4
+            let y = H * (1 - fall)
+            if p.px {
+                p.circle(CGPoint(x: x, y: y), p.s * 0.5, fill: Pal.snowLine)
+            } else {
+                p.circle(CGPoint(x: x, y: y), 1.6, fill: Pal.white, stroke: Pal.snowLine)
+            }
+        }
+    }
+
+    /// 雪人：先滚出下面的大球，再放上脑袋，最后安上眼睛和胡萝卜鼻子
+    func snowman(_ v: CGFloat, dx: CGFloat) {
+        let k = max(14, m.bodyWidth * 0.32)
+        let b1 = min(1, v / 0.45), b2 = min(1, max(0, (v - 0.45) / 0.35)), face = v > 0.85
+        let r1 = k * 0.62 * b1, r2 = k * 0.42 * b2
+        let c1 = CGPoint(x: dx, y: r1)
+        if r1 > 0.5 { p.circle(c1, r1, fill: Pal.white, stroke: Pal.snowLine) }
+        guard r2 > 0.5 else { return }
+        let c2 = CGPoint(x: dx, y: r1 * 2 + r2 * 0.85)
+        p.circle(c2, r2, fill: Pal.white, stroke: Pal.snowLine)
+        guard face else { return }
+        let e = p.px ? p.s * 0.5 : max(1.1, r2 * 0.1)
+        p.circle(CGPoint(x: c2.x - r2 * 0.35, y: c2.y + r2 * 0.2), e, fill: Pal.outline)
+        p.circle(CGPoint(x: c2.x + r2 * 0.35, y: c2.y + r2 * 0.2), e, fill: Pal.outline)
+        let nose = CGMutablePath()
+        nose.move(to: CGPoint(x: c2.x, y: c2.y + r2 * 0.08))
+        nose.addLine(to: CGPoint(x: c2.x + r2 * 0.7, y: c2.y - r2 * 0.05))
+        nose.addLine(to: CGPoint(x: c2.x, y: c2.y - r2 * 0.22))
+        nose.closeSubpath()
+        p.fillStroke(nose, fill: Pal.carrot)
+        // 两颗纽扣
+        p.circle(CGPoint(x: c1.x, y: c1.y + r1 * 0.3), e, fill: Pal.outline)
+        p.circle(CGPoint(x: c1.x, y: c1.y - r1 * 0.15), e, fill: Pal.outline)
     }
 
     // MARK: 打架烟尘
@@ -1137,6 +1258,12 @@ enum Pal {
     static let anger = rgb(0xe5383b)
     static let cap = rgb(0x4b5fd6)
     static let capStripe = rgb(0x7487ee)
+    static let shades = rgb(0x1a1c2c)
+    static let scarf = rgb(0xd8413a)
+    static let scarfStripe = rgb(0xfbe9d0)
+    static let rain = rgb(0x7fb6e6)
+    static let snowLine = rgb(0xa9bfd6)
+    static let carrot = rgb(0xf08a2c)
     static let cloud = rgb(0xf2f2f4)
     static let cloudShade = rgb(0xdcdce4)
     static let cloudLine = rgb(0xa7a7b8)

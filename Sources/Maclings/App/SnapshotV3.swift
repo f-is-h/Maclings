@@ -55,6 +55,12 @@ enum SnapshotV3 {
         add("找到信号", .none) { $0.props.held = .antenna(found: true); $0.time = 0.2 }
         add("捂耳朵", .none) { $0.gesture = .intent(.coverEars); $0.gestureTime = 0.3; $0.gestureDuration = 2 }
         add("捂耳朵 晃", .none) { $0.gesture = .intent(.coverEars); $0.gestureTime = 0.5; $0.gestureDuration = 2; $0.time = 0.5 }
+        add("下雨举伞", .none) { $0.props.umbrellaUp = true }
+        add("下雨举伞 走", .none) { $0.props.umbrellaUp = true; $0.velocity = CGVector(dx: 60, dy: 0); $0.facing = -1 }
+        add("热：墨镜", .none) { $0.props.sunglasses = true }
+        add("冷：围巾", .none) { $0.props.scarf = true; $0.facing = -1 }
+        add("下雪 堆雪人", .none) { $0.props.scarf = true; $0.props.snowfall = 1; $0.props.snowman = 0.6; $0.props.snowmanDX = 70 }
+        add("雪人堆好", .none) { $0.props.scarf = true; $0.props.snowfall = 1; $0.props.snowman = 1; $0.props.snowmanDX = 70 }
         // Clawd 用腿做文章的特写（Codex 不会，画成站着）
         for (name, t) in [("tapFoot", 0.1), ("kick", 0.05), ("kick", 0.4), ("march", 0.0), ("march", 0.3), ("tiptoe", 0.5), ("paw", 0.0)] {
             add("\(name) \(t)", .none) { $0.gesture = .special(name); $0.gestureTime = t; $0.gestureDuration = 3 }

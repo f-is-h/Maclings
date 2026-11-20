@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         world.refresh()
         SystemMonitor.shared.start()
         SystemEvents.shared.start()
+        Weather.shared.start()
         SystemEvents.shared.onEvent = { [weak self] e in
             guard let self else { return }
             SystemEventReactions.handle(e, pets: self.pets) { [unowned self] in self.lastContext }
@@ -220,6 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             for pet in self.pets { self.drop(pet) }
         })
+
+        menu.addItem(weatherMenu())
 
         let quiet = ClosureMenuItem(title: "安静模式") { [weak self] in self?.quietMode.toggle() }
         quiet.state = quietMode ? .on : .off
