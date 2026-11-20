@@ -1116,7 +1116,7 @@ extension Pet {
         let d = CGFloat(dt)
         func step(_ p: inout CGFloat?, _ on: Bool) {
             var v = p ?? 0
-            v = on ? min(1, v + d / 1.0) : max(0, v - d / 0.6)
+            v = on ? min(1, v + d / 1.0) : max(0, v - d / 0.9)
             p = v
         }
         step(&props.nightcapOn, props.nightcap)
@@ -1124,8 +1124,14 @@ extension Pet {
         step(&props.scarfOn, props.scarf)
         step(&props.umbrellaOn, props.umbrellaUp)
         if props.held != lastHeld {
+            // 放下 / 换掉的那件：先缩回手里再消失
+            if let old = lastHeld { props.heldAway = old; props.heldAwayT = 1 }
             lastHeld = props.held
             props.heldIn = 0
+        }
+        if props.heldAway != nil {
+            props.heldAwayT -= d / 0.35
+            if props.heldAwayT <= 0 || props.held != nil { props.heldAway = nil; props.heldAwayT = 0 }
         }
         props.heldIn = min(1, (props.heldIn ?? 1) + d / 0.35)
     }

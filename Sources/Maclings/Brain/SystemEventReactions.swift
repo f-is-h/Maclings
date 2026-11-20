@@ -136,8 +136,10 @@ enum SystemEventReactions {
     }
 
     private static func react(_ e: SystemEvents.Event, _ pet: Pet, _ ctx: BrainContext) {
-        // 关睡帽这种不用动的，先做
+        // 戴 / 摘睡帽不需要停下手上的事：不管在干什么（爬墙、站在窗口边、和同伴玩、睡着）都照样戴上或摘下，
+        // 戴和摘本身有过程（Pet.animateWear）。下面那些整段动作才要求闲着
         if case .darkMode(false) = e { pet.nightcapUntil = .distantPast }
+        if case .darkMode(true) = e { pet.nightcapUntil = Date().addingTimeInterval(.random(in: 40...80)) }
         if case .userBack = e, pet.sleepHold || pet.isSleeping {
             // 你回来时它们还睡着：先让你看一会儿睡相，再慢慢醒过来，打个大哈欠、伸懒腰
             pet.sleepHold = false
@@ -149,7 +151,13 @@ enum SystemEventReactions {
             }
             return
         }
-        guard pet.isGrounded, !pet.isCarried, pet.session == nil else { return }
+        // 正在爬、挂着、站在同伴头上、站在边上晃、被拎着、和同伴做事：不打断（打断会松手掉下来），只做上面那些不用动的
+        let busy = !pet.isGrounded || pet.isCarried || pet.session != nil || pet.isClimbing
+            || pet.support == .mount || pet.stanceOverride != nil || pet.isTeetering
+        if busy {
+            if Brain.logging { print("    \(pet.name) 正忙，不做整段反应（\(e)）"); fflush(stdout) }
+            return
+        }
         let action: PetAction
         switch e {
         case .userAway:
@@ -165,9 +173,7 @@ enum SystemEventReactions {
         case .darkMode(true):
             // 天黑了：东张西望一下，戴上睡帽打个哈欠（睡帽戴一阵子）
             if pet.isSleeping { return }
-            action = GestureSequenceAction(key: "darkMode", [[.intent(.lookAround)], [.intent(.yawn)]]) { p in
-                p.nightcapUntil = Date().addingTimeInterval(.random(in: 40...80))
-            }
+            action = GestureSequenceAction(key: "darkMode", [[.intent(.lookAround)], [.intent(.yawn)]])
         case .darkMode(false):
             // 天亮了：被晃得捂脸
             if pet.isSleeping { return }

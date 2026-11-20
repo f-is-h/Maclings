@@ -39,7 +39,7 @@ enum PropsRenderer {
     /// 画在宠物身体前面的
     static func drawFront(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                           pose: PetPose, metrics: PetMetrics) {
-        let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil
+        let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil || props.heldAway != nil
             || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.level(props.nightcap, props.nightcapOn) > 0.01 || props.fightCloud > 0.02
             || props.tired > 0.05 || pose.gesture == .intent(.peace) || props.level(props.sunglasses, props.sunglassesOn) > 0.01 || props.level(props.scarf, props.scarfOn) > 0.01 || props.snowfall > 0.01
         guard any else { return }
@@ -55,6 +55,7 @@ enum PropsRenderer {
             if sc > 0.01 { s.putOn(sc, at: CGPoint(x: anchors.face.x, y: anchors.face.y - anchors.body.height * 0.25)) { s.scarf() } }
             if sg > 0.01 { s.putOn(sg, at: anchors.face) { s.sunglasses() } }
             if nc > 0.01 { s.putOn(nc, at: anchors.headTop) { s.nightcap() } }
+            if let h = props.heldAway, props.held == nil { s.pop(props.heldAwayT, at: CGPoint(x: anchors.hand.x, y: anchors.hand.y + 2)) { s.held(h) } }
             if let h = props.held { s.pop(props.heldIn ?? 1, at: CGPoint(x: anchors.hand.x, y: anchors.hand.y + 2)) { s.held(h) } }
             if pose.gesture == .intent(.peace) { s.peaceFingers(props) }
             if props.snotBubble > 0.5 { s.snot(props.snotBubble) }

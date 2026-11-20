@@ -170,6 +170,9 @@ struct PropState {
     var umbrellaOn: CGFloat?
     /// 手里的东西刚掏出来：0 … 1（从小变大地冒出来）
     var heldIn: CGFloat?
+    /// 刚放下 / 收起来的东西：还在手里缩小着收回去（1 → 0）
+    var heldAway: HeldItem?
+    var heldAwayT: CGFloat = 0
     /// 戴的东西现在画到几成
     func level(_ on: Bool, _ p: CGFloat?) -> CGFloat { p ?? (on ? 1 : 0) }
     /// 手脚的颜色（剪刀手的手指用），由 Pet 按物种填；快照里没填就是白色
