@@ -127,6 +127,9 @@ final class Pet {
     var hideBehind: CGWindowID?
     /// 躲到屏幕边外面时允许走出屏幕多少（捉迷藏）
     var edgeSlack: CGFloat = 0
+    /// 多桌面：正在别的桌面串门（窗口临时在所有桌面显示）；hiddenAway 是探完头缩回去了，等你回家
+    var visiting = false
+    var hiddenAway = false
     /// 正在边缘保持平衡（这时站得比平时更靠外也不掉）
     var isTeetering = false
     private var lastNewWindowStartle = -99.0

@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         SystemEvents.shared.start()
         Weather.shared.start()
         InputWatcher.shared.start()
+        Spaces.shared.start { [unowned self] in self.pets }
         InputWatcher.shared.onScreenshot = { SystemEvents.shared.fire(.screenshot) }
         SystemEvents.shared.onEvent = { [weak self] e in
             guard let self else { return }
@@ -64,10 +65,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         world.beginFrame(dt: dt)
 
-        let ctx = BrainContext(world: world, pets: pets, quiet: quietMode || SystemEvents.shared.inMeeting, store: store)
+        // 多桌面：你不在家那个桌面时，留在家里的先暂停（它们看不见当前桌面的窗口，乱走会掉下去），只更新来串门的
+        let home = Spaces.shared.atHome || !Spaces.shared.enabled
+        let active = pets.filter { home ? true : ($0.visiting && !$0.hiddenAway) }
+        let ctx = BrainContext(world: world, pets: active, quiet: quietMode || SystemEvents.shared.inMeeting, store: store)
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
-        for pet in pets.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
-        collisions.resolve(pets, dt: dt)
+        for pet in active.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
+        collisions.resolve(active, dt: dt)
         store.tick(dt: dt)
 
         // 过了零点：给每只写昨天的日记
@@ -153,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pets.append(pet)
         drop(pet)
+        Spaces.shared.adopt(pet)
     }
 
     /// 领养一只新的
@@ -229,6 +234,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quiet = ClosureMenuItem(title: "安静模式") { [weak self] in self?.quietMode.toggle() }
         quiet.state = quietMode ? .on : .off
         menu.addItem(quiet)
+        let homeOnly = ClosureMenuItem(title: "只住在一个桌面（切走时会来串门）") { Spaces.shared.enabled.toggle() }
+        homeOnly.state = Spaces.shared.enabled ? .on : .off
+        menu.addItem(homeOnly)
 
         menu.addItem(.separator())
 

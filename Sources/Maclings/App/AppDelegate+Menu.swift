@@ -359,6 +359,10 @@ extension AppDelegate {
             guard let p = ctx.world.platforms.first else { return }
             a.place(at: CGPoint(x: p.maxX - a.metrics.bodyWidth * 0.3, y: p.y + 30))
         }
+        add("从屏幕边探头串门") { a, _, ctx in
+            // 模拟你切到了别的桌面、它过来串门（不真的切桌面，窗口也不改）
+            a.brain.force(VisitSpaceAction(), a, ctx)
+        }
         add("放到窗口侧边") { a, _, ctx in
             // 模拟用鼠标拎起来放到某个窗口的侧边旁边
             guard let win = ctx.world.windows.first(where: { !ctx.world.stageThumbnails.contains($0.id) && $0.frame.height > 300 }) else { return }
