@@ -211,7 +211,10 @@ extension AppDelegate {
         toggle("假装在开会", ev.fakeMeeting != nil) { ev.fakeMeeting = ev.fakeMeeting == nil ? true : nil }
         toggle("假装是深夜", ev.fakeLateNight != nil) { ev.fakeLateNight = ev.fakeLateNight == nil ? true : nil }
         let iw = InputWatcher.shared
-        toggle("假装在打字", iw.fakeTyping == true) { iw.fakeTyping = iw.fakeTyping == true ? nil : true }
+        toggle("假装在打字", iw.fakeTyping == true) { [weak self] in
+            iw.fakeTyping = iw.fakeTyping == true ? nil : true
+            if iw.fakeTyping == true, let self { WatchTypingAction.invite(self.pets, self.lastContext) }
+        }
         // 假装天气
         let wx = Weather.shared
         for (title, key) in [("假装下雨", "rain"), ("假装下雪", "snow"), ("假装又晴又热", "hot"), ("假装很冷", "cold")] {

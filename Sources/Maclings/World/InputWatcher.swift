@@ -12,6 +12,9 @@ final class InputWatcher {
 
     /// 截图快捷键被按下
     var onScreenshot: (() -> Void)?
+    /// 开始一段连续打字（之前停了 4 秒以上）
+    var onTypingStart: (() -> Void)?
+    private var typingSession = false
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -75,8 +78,13 @@ final class InputWatcher {
         // 带 ⌘ / ⌃ 的是快捷键，不算打字
         guard !f.contains(.maskCommand) && !f.contains(.maskControl) else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        if let prev = stamps.last, now - prev > 4 { typingSession = false }
         stamps.append(now)
         if stamps.count > 40 { stamps.removeFirst(stamps.count - 40) }
+        if !typingSession && typing {
+            typingSession = true
+            DispatchQueue.main.async { self.onTypingStart?() }
+        }
     }
 
     /// 文本光标在屏幕上的位置（AppKit 坐标，原点左下）。需要辅助功能权限；拿不到就返回鼠标位置

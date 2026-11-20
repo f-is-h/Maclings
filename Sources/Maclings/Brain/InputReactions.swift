@@ -13,7 +13,7 @@ final class WatchTypingAction: PetAction {
     private var nextTick = 1.5
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
-        pet.systemCooldown(key, 90...200)
+        pet.systemCooldown(key, 45...120)
         go(pet, ctx)
     }
 
@@ -49,6 +49,19 @@ final class WatchTypingAction: PetAction {
             pet.playGesture(g)
         }
         return t < 30
+    }
+}
+
+extension WatchTypingAction {
+    /// 你开始打字：挑一只闲着、冷却好了的凑过来（不是每次都来，也只来一只）
+    static func invite(_ pets: [Pet], _ ctx: BrainContext) {
+        guard Double.random(in: 0...1) < 0.7 else { return }
+        let free = pets.filter { $0.isAlive && $0.isGrounded && !$0.isSleeping && !$0.isCarried && $0.session == nil
+            && $0.props.held == nil && $0.systemReady("watchTyping") && $0.brain.current?.key != "watchTyping" }
+        guard let p = free.max(by: { $0.personality.curiosity + .random(in: 0...0.3) < $1.personality.curiosity + .random(in: 0...0.3) })
+        else { return }
+        if Brain.logging { print("    开始打字：\(p.name) 凑过来看"); fflush(stdout) }
+        p.brain.force(WatchTypingAction(), p, ctx)
     }
 }
 

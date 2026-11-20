@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         InputWatcher.shared.start()
         Spaces.shared.start { [unowned self] in self.pets }
         InputWatcher.shared.onScreenshot = { SystemEvents.shared.fire(.screenshot) }
+        InputWatcher.shared.onTypingStart = { [unowned self] in WatchTypingAction.invite(self.pets, self.lastContext) }
         SystemEvents.shared.onEvent = { [weak self] e in
             guard let self else { return }
             SystemEventReactions.handle(e, pets: self.pets) { [unowned self] in self.lastContext }
