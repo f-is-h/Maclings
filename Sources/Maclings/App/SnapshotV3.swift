@@ -17,6 +17,12 @@ enum SnapshotV3 {
             p.stance = .climb; p.facing = facing; p.grounded = false
             p.climbPhase = phase; p.climbStep = step; p.climbDir = dir
         }
+        if ProcessInfo.processInfo.environment["MACLINGS_CLIMB_SEQ"] != nil {
+            // 调试：一下攀爬拆成 12 帧（看脚有没有空蹬）
+            for i in 0..<12 { let ph = CGFloat(i) / 12
+                add(String(format: "ph %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph) } }
+            return out
+        }
         add("攀岩 扒住不动", .wall) { climb(&$0, facing: -1, phase: -1, step: 1) }
         add("攀岩 近手伸向岩点", .wall) { climb(&$0, facing: 1, phase: 0.3) }
         add("攀岩 近手抓到", .wall) { climb(&$0, facing: 1, phase: 0.5) }

@@ -675,12 +675,11 @@ struct CodexRenderer: PetRenderer {
             let other = CGPoint(x: handX, y: pose.climbOtherHandY)
             l.near = movingIsNear ? moving : other
             l.far = movingIsNear ? other : moving
-            // 脚：伸手时同侧的脚抬起来，正好踩高一级（= 身子这一下要上升的高度）；
-            // 拉身子时这只脚踩住不动：身子按 smooth(q) 上升多少，脚相对身子就退回多少，在屏幕上钉住，不会先往上蹿一下。
-            // 另一只脚跟着身子被带上去（下一下轮到它抬）
+            // 脚：伸手时同侧的脚稍微抬起来（屈膝），拉身子时慢慢放回去；另一只脚跟着身子被带上去。
+            // Codex 的腿很短，胯只比脚高 4 点左右：脚抬得比胯还高的话，固定长度的腿够不着，
+            // 只能绕着胯甩大半圈指过去，看起来像空蹬一下。所以只抬到胯下面一点
             let q = ph < 0.5 ? 0 : (ph - 0.5) / 0.5
-            // 往下爬时脚够不到身子下面一级那么远，就不单独挪，跟着身子一起往下
-            let rise = down ? 0 : m.climbStride
+            let rise: CGFloat = down ? 0 : 3
             let stepUp = ph < 0.5 ? rise * smooth(ph / 0.5) : rise * (1 - smooth(q))
             let swing = 4 * sin(.pi * min(1, ph * 2))
             let lifted = CGPoint(x: footX - (ph < 0.5 ? swing : 0), y: fBot + stepUp)
