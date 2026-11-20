@@ -267,6 +267,12 @@ struct CodexRenderer: PetRenderer {
         Rig(squat: 1, face: .tears2, armL: .onHead),
     ])
 
+    /// 剪刀手：一只手举到脸旁边，^^ 歪头（手指由道具层画）
+    static let peace = Row(durations: timing(2, 400, 400), rigs: [
+        Rig(face: .happy, armR: .rel(50, 40), tilt: -0.04),
+        Rig(headDX: 1, face: .happy, armR: .rel(52, 43), tilt: -0.06),
+    ])
+
     /// 捂耳朵：两只手按住脑袋两侧，眯着眼微微摇头
     static let coverEars = Row(durations: timing(4, 200, 300), rigs: [
         Rig(squat: 2, headDX: -1, face: .squint, armL: .ears, armR: .ears),
@@ -405,6 +411,7 @@ struct CodexRenderer: PetRenderer {
             .intent(.punch): Self.once(Self.punch),
             .intent(.hurt): Self.once(Self.hurt),
             .intent(.coverEars): 2...4,
+            .intent(.peace): 1.5...3,
             .intent(.eat): 2...4,
             .intent(.drink): 2...3.5,
             .intent(.bathe): 3...5,
@@ -438,6 +445,7 @@ struct CodexRenderer: PetRenderer {
         case .intent(.punch): return (punch, false, true)
         case .intent(.hurt): return (hurt, false, true)
         case .intent(.coverEars): return (coverEars, true, false)
+        case .intent(.peace): return (peace, true, true)
         case .intent(.eat): return (eat, true, true)
         case .intent(.drink): return (drink, true, true)
         case .intent(.bathe): return (bathe, true, false)

@@ -55,6 +55,8 @@ enum SnapshotV3 {
         add("找到信号", .none) { $0.props.held = .antenna(found: true); $0.time = 0.2 }
         add("捂耳朵", .none) { $0.gesture = .intent(.coverEars); $0.gestureTime = 0.3; $0.gestureDuration = 2 }
         add("捂耳朵 晃", .none) { $0.gesture = .intent(.coverEars); $0.gestureTime = 0.5; $0.gestureDuration = 2; $0.time = 0.5 }
+        add("剪刀手", .none) { $0.gesture = .intent(.peace); $0.gestureTime = 0.2; $0.gestureDuration = 2 }
+        add("剪刀手 左", .none) { $0.gesture = .intent(.peace); $0.gestureTime = 0.5; $0.gestureDuration = 2; $0.facing = -1 }
         add("下雨举伞", .none) { $0.props.umbrellaUp = true }
         add("下雨举伞 走", .none) { $0.props.umbrellaUp = true; $0.velocity = CGVector(dx: 60, dy: 0); $0.facing = -1 }
         add("热：墨镜", .none) { $0.props.sunglasses = true }

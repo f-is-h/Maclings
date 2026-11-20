@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         SystemMonitor.shared.start()
         SystemEvents.shared.start()
         Weather.shared.start()
+        InputWatcher.shared.start()
+        InputWatcher.shared.onScreenshot = { SystemEvents.shared.fire(.screenshot) }
         SystemEvents.shared.onEvent = { [weak self] e in
             guard let self else { return }
             SystemEventReactions.handle(e, pets: self.pets) { [unowned self] in self.lastContext }

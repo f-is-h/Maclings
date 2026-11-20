@@ -1084,6 +1084,7 @@ final class Pet {
 extension Pet {
     /// 每帧按真实天气换装。道具层只读 props，这里不判断物种
     func applyWeather() {
+        props.handColor = species.renderer.limbColor
         let wx = Weather.shared
         props.sunglasses = wx.sunny && !isSleeping
         props.scarf = wx.cold

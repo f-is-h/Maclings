@@ -64,6 +64,7 @@ enum Intent: String, CaseIterable {
     case peekBack      // 生闷气时偷偷回头看
     case confused      // 不解（歪头、问号）
     case scared        // 害怕（发抖）
+    case peace         // 比剪刀手（截图时）
 
     /// 闲着没事时可以随便做一段的（其余的只在特定场景由行为层指定）
     var idleFlourish: Bool {
@@ -94,7 +95,7 @@ enum Gesture: Hashable {
             "wave": "挥手", "cheer": "欢呼", "excited": "兴奋", "think": "思考", "idea": "想到了",
             "lookAround": "东张西望", "facepalm": "捂脸", "sad": "难过", "talk": "说话",
             "laugh": "大笑", "angry": "生气跺脚", "punch": "出拳", "hurt": "被打中",
-            "coverEars": "捂耳朵", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
+            "coverEars": "捂耳朵", "peace": "剪刀手", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
             "shakeDry": "甩干", "yawn": "打哈欠", "stretch": "伸懒腰", "sulk": "生闷气",
             "peekBack": "偷偷回头看", "confused": "歪头不解", "scared": "害怕发抖",
             // 物种特写
@@ -161,6 +162,8 @@ struct PropState {
     var anger: CGFloat = 0
     /// 睡觉戴睡帽
     var nightcap = false
+    /// 手脚的颜色（剪刀手的手指用），由 Pet 按物种填；快照里没填就是白色
+    var handColor: CGColor?
     /// 天气换装：下雨举伞、晴天热戴墨镜、冷了围围巾
     var umbrellaUp = false
     var sunglasses = false

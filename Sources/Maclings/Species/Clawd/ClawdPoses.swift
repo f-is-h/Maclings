@@ -72,6 +72,11 @@ extension ClawdParts {
                 $0.arms = [R(-4, 3, 4, 4), R(16, 3, 4, 4)] }),
             (0.3, fig { $0.eyes = .flat }),
         ], loop: false),
+        // 剪刀手：前手举到脑袋旁边，^ ^，身子一歪一歪（手指由道具层按手的位置画）
+        .peace: even(3, loop: true, [
+            fig { $0.eyes = .happy; $0.arms = [R(-4, 4, 4, 4), R(16, 3, 2, 3), R(17, -2, 3, 5), R(17, -5, 1, 3), R(19, -5, 1, 3)]; $0.hand = (18.5, -2) },
+            fig { $0.eyes = .happy; $0.x = -7; $0.h = 11; $0.arms = [R(-4, 5, 4, 4), R(16, 3, 2, 3), R(17, -2, 3, 5), R(17, -5, 1, 3), R(19, -5, 1, 3)]; $0.hand = (18.5, -2) },
+        ]),
         // 捂耳朵：两只手贴在脑袋两边，> <
         .coverEars: even(5, loop: true, [
             // 胳膊肘往外撑、往上折，小手钩住头顶两角（像死死按住耳朵），脑袋左右晃
@@ -165,7 +170,7 @@ extension ClawdParts {
 
     /// 循环意图每次做多久（秒）
     static let loopDurations: [Intent: ClosedRange<Double>] = [
-        .talk: 1.5...3, .laugh: 1.2...2.5, .angry: 1.5...3, .coverEars: 1.5...4, .eat: 2...4, .drink: 1.5...3,
+        .talk: 1.5...3, .laugh: 1.2...2.5, .angry: 1.5...3, .coverEars: 1.5...4, .peace: 1.5...3, .eat: 2...4, .drink: 1.5...3,
         .bathe: 2...5, .shakeDry: 0.8...1.5, .sulk: 3...6, .confused: 1.5...3, .scared: 1...3,
     ]
 

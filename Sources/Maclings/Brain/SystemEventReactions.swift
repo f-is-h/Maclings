@@ -189,6 +189,12 @@ enum SystemEventReactions {
             action = GestureSequenceAction(key: "meeting", [[.special("tiptoe"), .intent(.coverEars)]])
         case .meeting(false):
             return
+        case .screenshot:
+            // 要拍照了：转过来比个剪刀手
+            if pet.isSleeping { return }
+            action = GestureSequenceAction(key: "screenshot", [[.intent(.peace), .intent(.cheer)]]) { p in
+                p.facingOverride = nil
+            }
         }
         pet.brain.force(action, pet, ctx)
     }

@@ -24,6 +24,8 @@ final class SystemEvents {
         case loud
         /// 开始开会 / 会开完了
         case meeting(Bool)
+        /// 按下了截图快捷键（需要输入监控权限）
+        case screenshot
     }
 
     var onEvent: ((Event) -> Void)?
@@ -67,7 +69,7 @@ final class SystemEvents {
     /// 调试：MACLINGS_FAKE_EVENTS=userBack,dark,light,plug,loud 从第 5 秒起每 7 秒触发一个
     private func scheduleFakeEvents() {
         guard DebugMode.enabled, let list = ProcessInfo.processInfo.environment["MACLINGS_FAKE_EVENTS"] else { return }
-        let map: [String: Event] = ["away": .userAway, "userBack": .userBack, "dark": .darkMode(true), "light": .darkMode(false), "plug": .pluggedIn, "loud": .loud]
+        let map: [String: Event] = ["away": .userAway, "userBack": .userBack, "dark": .darkMode(true), "light": .darkMode(false), "plug": .pluggedIn, "loud": .loud, "screenshot": .screenshot]
         for (i, name) in list.split(separator: ",").enumerated() {
             guard let e = map[String(name)] else { continue }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5 + Double(i) * 7) { [weak self] in self?.fire(e) }

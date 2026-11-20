@@ -36,7 +36,7 @@ enum PropsRenderer {
                           pose: PetPose, metrics: PetMetrics) {
         let any = props.snotBubble > 0.5 || props.dirt > 0.02 || props.injury > 0.02 || props.held != nil
             || props.bathFoam > 0.05 || props.wet > 0.05 || props.anger > 0.05 || props.nightcap || props.fightCloud > 0.02
-            || props.tired > 0.05 || props.sunglasses || props.scarf || props.snowfall > 0.01
+            || props.tired > 0.05 || pose.gesture == .intent(.peace) || props.sunglasses || props.scarf || props.snowfall > 0.01
         guard any else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
@@ -49,6 +49,7 @@ enum PropsRenderer {
             if props.sunglasses { s.sunglasses() }
             if props.nightcap { s.nightcap() }
             if let h = props.held { s.held(h) }
+            if pose.gesture == .intent(.peace) { s.peaceFingers(props) }
             if props.snotBubble > 0.5 { s.snot(props.snotBubble) }
             if props.anger > 0.05 { s.anger(props.anger) }
             if props.tired > 0.05 { s.tired(props.tired) }
@@ -507,6 +508,26 @@ private struct Scene {
         p.fillStroke(CGPath(roundedRect: brim, cornerWidth: p.px ? 0 : 2.5, cornerHeight: p.px ? 0 : 2.5, transform: nil), fill: Pal.white)
         // 小球
         p.circle(tip, 3.2, fill: Pal.white, stroke: Pal.outline)
+    }
+
+    // MARK: 剪刀手
+
+    /// 从手里伸出两根张开的手指（V），颜色跟手脚一样
+    func peaceFingers(_ props: PropState) {
+        guard !p.px else { return }   // 像素风的物种自己按格子画手指
+        let h = a.hand
+        let len = max(8, m.bodyWidth * 0.2), w = max(3, m.bodyWidth * 0.07)
+        for ang in [0.28, -0.12] as [CGFloat] {
+            let path = CGMutablePath()
+            let tip = CGPoint(x: h.x + dir * sin(ang) * len, y: h.y + cos(ang) * len)
+            path.move(to: h); path.addLine(to: tip)
+            if p.px {
+                p.stroke(path, (props.handColor ?? Pal.limb), width: w)
+            } else {
+                p.stroke(path, Pal.outline, width: w + 2)
+                p.stroke(path, (props.handColor ?? Pal.limb), width: w)
+            }
+        }
     }
 
     // MARK: 天气

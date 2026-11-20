@@ -1,0 +1,61 @@
+import CoreGraphics
+import Foundation
+
+// 对键盘的反应（数据来自 InputWatcher，需要输入监控权限）：
+// 截图比剪刀手走 SystemEvents 的一次性事件；这里是"你在打字时，凑到光标旁边趴着盯着看"。
+
+/// 打字时凑过去看：沿着脚下这层走到光标正下方旁边，坐下，眼睛跟着光标；你停下不打了它就走开
+final class WatchTypingAction: PetAction {
+    let key = "watchTyping"
+    private var t = 0.0
+    private var arrived = false
+    private var idle = 0.0
+    private var nextTick = 1.5
+
+    func start(_ pet: Pet, _ ctx: BrainContext) {
+        pet.systemCooldown(key, 90...200)
+        go(pet, ctx)
+    }
+
+    private func go(_ pet: Pet, _ ctx: BrainContext) {
+        let caret = InputWatcher.shared.caretPoint()
+        let r = pet.walkableRange(ctx.world)
+        // 站在光标旁边一点（靠近自己这一侧），别正好挡在光标下面
+        let side: CGFloat = pet.pos.x < caret.x ? -1 : 1
+        let x = min(max(caret.x + side * pet.metrics.bodyWidth * 0.9, r.lowerBound + 10), r.upperBound - 10)
+        pet.lookOverride = caret
+        pet.walk(to: x, speed: 1.2)
+    }
+
+    func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
+        t += dt
+        let typing = InputWatcher.shared.typing
+        idle = typing ? 0 : idle + dt
+        if idle > 4 { return false }            // 不打了：看够了
+        pet.lookOverride = InputWatcher.shared.caretPoint()
+        if !arrived {
+            if pet.walkArrived || t > 8 {
+                arrived = true
+                pet.stopWalking()
+                pet.stanceOverride = .sit
+            }
+            return true
+        }
+        // 偶尔歪头想一想、看懂了似的点子，大部分时间就是盯着
+        nextTick -= dt
+        if nextTick <= 0 && pet.gestureDone {
+            nextTick = .random(in: 3...6)
+            let g: Gesture = [.intent(.think), .intent(.confused), .intent(.idea)].randomElement()!
+            pet.playGesture(g)
+        }
+        return t < 30
+    }
+}
+
+extension Behaviors {
+    static func inputCandidates(_ pet: Pet, _ ctx: BrainContext) -> [Candidate] {
+        guard pet.isGrounded, pet.props.held == nil, InputWatcher.shared.typing,
+              pet.systemReady("watchTyping"), pet.age > 15 else { return [] }
+        return [Candidate(key: "watchTyping", score: 0.5 * pet.personality.weight("watchTyping")) { WatchTypingAction() }]
+    }
+}

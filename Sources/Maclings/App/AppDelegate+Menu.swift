@@ -210,6 +210,8 @@ extension AppDelegate {
         toggle("假装电量低", ev.fakeLowBattery != nil) { ev.fakeLowBattery = ev.fakeLowBattery == nil ? true : nil }
         toggle("假装在开会", ev.fakeMeeting != nil) { ev.fakeMeeting = ev.fakeMeeting == nil ? true : nil }
         toggle("假装是深夜", ev.fakeLateNight != nil) { ev.fakeLateNight = ev.fakeLateNight == nil ? true : nil }
+        let iw = InputWatcher.shared
+        toggle("假装在打字", iw.fakeTyping == true) { iw.fakeTyping = iw.fakeTyping == true ? nil : true }
         // 假装天气
         let wx = Weather.shared
         for (title, key) in [("假装下雨", "rain"), ("假装下雪", "snow"), ("假装又晴又热", "hot"), ("假装很冷", "cold")] {
@@ -219,7 +221,7 @@ extension AppDelegate {
         // 假装系统事件（点一下触发一次）
         m.addItem(.separator())
         for (title, e) in [("假装：你走开了（锁屏）", SystemEvents.Event.userAway), ("假装：你回来了（屏幕唤醒）", .userBack), ("假装：切到深色模式", .darkMode(true)),
-                           ("假装：切到浅色模式", .darkMode(false)), ("假装：插上电源", .pluggedIn), ("假装：音量开到最大", .loud)] {
+                           ("假装：切到浅色模式", .darkMode(false)), ("假装：插上电源", .pluggedIn), ("假装：音量开到最大", .loud), ("假装：按了截图快捷键", .screenshot)] {
             m.addItem(ClosureMenuItem(title: title) { ev.fire(e) })
         }
 
