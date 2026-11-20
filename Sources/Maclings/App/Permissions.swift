@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 
@@ -12,11 +13,23 @@ enum Permissions {
 
     static func requestAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        _ = AXIsProcessTrustedWithOptions(options)   // 这个系统框自带"打开系统设置"按钮
     }
 
-    static func requestInputMonitoring() { _ = CGRequestListenEventAccess() }
-    static func requestScreenRecording() { _ = CGRequestScreenCaptureAccess() }
+    // 系统只在第一次申请时弹框；之前拒绝过、或者列表里已经有这个 App 但开关是关的，再申请就什么都不显示。
+    // 所以申请完还没拿到，就直接打开系统设置里对应的页面，让用户自己打开开关。
+    static func requestInputMonitoring() {
+        if !CGRequestListenEventAccess() { openSettings("Privacy_ListenEvent") }
+    }
+    static func requestScreenRecording() {
+        if !CGRequestScreenCaptureAccess() { openSettings("Privacy_ScreenCapture") }
+    }
+
+    static func openSettings(_ anchor: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     static func requestAll() {
         requestAccessibility()
