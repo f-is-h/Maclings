@@ -681,7 +681,8 @@ struct CodexRenderer: PetRenderer {
             // 身体不额外加起伏：实际位移已经是慢起慢停，再叠一个 sin 鼓包，往上爬会冲过头再落回来，
             // 往下爬更会先往上顶一下才往下走（看起来像原地抖一下）
             let q = ph < 0.5 ? 0 : (ph - 0.5) / 0.5
-            let rise: CGFloat = down ? -8 : 10
+            // 上下爬用同一套脚：伸手时这只脚往下蹬直一点，拉身子时收回（往上抬时腿会绕过胯甩一下，不好看）
+            let rise: CGFloat = -8
             let stepUp = ph < 0.5 ? rise * smooth(ph / 0.5) : rise * (1 - smooth(q))
             let swing = 4 * sin(.pi * min(1, ph * 2))
             let lifted = CGPoint(x: footX - (ph < 0.5 ? swing : 0), y: fBot + stepUp)
