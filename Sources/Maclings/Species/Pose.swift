@@ -65,6 +65,8 @@ enum Intent: String, CaseIterable {
     case confused      // 不解（歪头、问号）
     case scared        // 害怕（发抖）
     case peace         // 比剪刀手（截图时）
+    case putOn         // 从身边拿起东西举到头上戴好（帽子、墨镜、围巾）
+    case takeOff       // 从头上摘下来放回身边
 
     /// 闲着没事时可以随便做一段的（其余的只在特定场景由行为层指定）
     var idleFlourish: Bool {
@@ -95,7 +97,7 @@ enum Gesture: Hashable {
             "wave": "挥手", "cheer": "欢呼", "excited": "兴奋", "think": "思考", "idea": "想到了",
             "lookAround": "东张西望", "facepalm": "捂脸", "sad": "难过", "talk": "说话",
             "laugh": "大笑", "angry": "生气跺脚", "punch": "出拳", "hurt": "被打中",
-            "coverEars": "捂耳朵", "peace": "剪刀手", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
+            "coverEars": "捂耳朵", "peace": "剪刀手", "putOn": "戴上", "takeOff": "摘下", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
             "shakeDry": "甩干", "yawn": "打哈欠", "stretch": "伸懒腰", "sulk": "生闷气",
             "peekBack": "偷偷回头看", "confused": "歪头不解", "scared": "害怕发抖",
             // 物种特写

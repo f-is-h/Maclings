@@ -533,17 +533,17 @@ private struct Scene {
         ctx.restoreGState()
     }
 
-    /// 戴上的过程：前 30% 从手里掏出来（冒出来、抖一抖），后 70% 从手挪到戴的位置、同时长到原大小。
-    /// 收起来时 v 倒着走，就是摘下来塞回手里
+    /// 戴上的过程：前 30% 从手里掏出来（冒出来、抖一抖），中间一直拿在手里跟着手走（手由"戴上"动作举到头上），
+    /// 最后 20% 从手挪到戴的位置。收起来时 v 倒着走：先从头上回到手里，再跟着手放下、缩回去
     func putOn(_ v: CGFloat, at wear: CGPoint, _ draw: () -> Void) {
         guard v < 0.999 else { draw(); return }
-        let popK = smoothV(min(1, v / 0.3)), move = smoothV(max(0, (v - 0.3) / 0.7))
+        let popK = smoothV(min(1, v / 0.3)), move = smoothV(max(0, (v - 0.8) / 0.2))
         let h = a.hand
         let p = CGPoint(x: h.x + (wear.x - h.x) * move, y: h.y + (wear.y - h.y) * move)
-        let k = max(0.01, popK * (0.55 + 0.45 * move))
+        let k = max(0.01, popK * (0.7 + 0.3 * move))
         ctx.saveGState()
         ctx.translateBy(x: p.x, y: p.y)
-        ctx.rotate(by: sin(t * 24) * 0.2 * (1 - move))
+        ctx.rotate(by: sin(t * 24) * 0.15 * (1 - popK))
         ctx.scaleBy(x: k, y: k)
         ctx.translateBy(x: -wear.x, y: -wear.y)
         draw()

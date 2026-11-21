@@ -65,8 +65,9 @@ enum SnapshotV3 {
         add("捂耳朵 晃", .none) { $0.gesture = .intent(.coverEars); $0.gestureTime = 0.5; $0.gestureDuration = 2; $0.time = 0.5 }
         add("剪刀手", .none) { $0.gesture = .intent(.peace); $0.gestureTime = 0.2; $0.gestureDuration = 2 }
         add("剪刀手 左", .none) { $0.gesture = .intent(.peace); $0.gestureTime = 0.5; $0.gestureDuration = 2; $0.facing = -1 }
-        add("掏睡帽 0.2", .none) { $0.props.nightcap = true; $0.props.nightcapOn = 0.2 }
-        add("戴睡帽 0.6", .none) { $0.props.nightcap = true; $0.props.nightcapOn = 0.6 }
+        add("掏睡帽 0.2", .none) { $0.props.nightcap = true; $0.props.nightcapOn = 0.2; $0.gesture = .intent(.putOn); $0.gestureTime = 0.2; $0.gestureDuration = 1.1 }
+        add("举睡帽 0.5", .none) { $0.props.nightcap = true; $0.props.nightcapOn = 0.5; $0.gesture = .intent(.putOn); $0.gestureTime = 0.5; $0.gestureDuration = 1.1 }
+        add("戴睡帽 0.9", .none) { $0.props.nightcap = true; $0.props.nightcapOn = 0.9; $0.gesture = .intent(.putOn); $0.gestureTime = 0.9; $0.gestureDuration = 1.1 }
         add("戴墨镜 0.5", .none) { $0.props.sunglasses = true; $0.props.sunglassesOn = 0.5 }
         add("撑伞 0.4", .none) { $0.props.umbrellaUp = true; $0.props.umbrellaOn = 0.4 }
         add("下雨举伞", .none) { $0.props.umbrellaUp = true }

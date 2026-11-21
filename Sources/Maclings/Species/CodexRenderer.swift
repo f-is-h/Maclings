@@ -273,6 +273,19 @@ struct CodexRenderer: PetRenderer {
         Rig(headDX: 1, face: .happy, armR: .rel(52, 43), tilt: -0.06),
     ])
 
+    /// 戴上：一只手先在身边拿，举起来，按到头顶上
+    static let putOn = Row(durations: [300, 400, 400], rigs: [
+        Rig(armR: .out),
+        Rig(armR: .up),
+        Rig(face: .happy, armR: .onHead),
+    ])
+    /// 摘下：手先按在头顶，举起来，放回身边
+    static let takeOff = Row(durations: [300, 300, 300], rigs: [
+        Rig(armR: .onHead),
+        Rig(armR: .up),
+        Rig(armR: .out),
+    ])
+
     /// 捂耳朵：两只手按住脑袋两侧，眯着眼微微摇头
     static let coverEars = Row(durations: timing(4, 200, 300), rigs: [
         Rig(squat: 2, headDX: -1, face: .squint, armL: .ears, armR: .ears),
@@ -412,6 +425,8 @@ struct CodexRenderer: PetRenderer {
             .intent(.hurt): Self.once(Self.hurt),
             .intent(.coverEars): 2...4,
             .intent(.peace): 1.5...3,
+            .intent(.putOn): Self.once(Self.putOn),
+            .intent(.takeOff): Self.once(Self.takeOff),
             .intent(.eat): 2...4,
             .intent(.drink): 2...3.5,
             .intent(.bathe): 3...5,
@@ -446,6 +461,8 @@ struct CodexRenderer: PetRenderer {
         case .intent(.hurt): return (hurt, false, true)
         case .intent(.coverEars): return (coverEars, true, false)
         case .intent(.peace): return (peace, true, true)
+        case .intent(.putOn): return (putOn, false, true)
+        case .intent(.takeOff): return (takeOff, false, true)
         case .intent(.eat): return (eat, true, true)
         case .intent(.drink): return (drink, true, true)
         case .intent(.bathe): return (bathe, true, false)

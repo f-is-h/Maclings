@@ -134,6 +134,8 @@ final class Pet {
     var lastHeld: HeldItem?
     /// 被从这个窗口上推下去：飞出它的范围之前不落回去（窗口贴着菜单栏时没法往上弹）
     var noLandOn: CGWindowID?
+    /// 脚下的窗口从系统列表里消失了多久（短暂消失不算关掉）
+    var windowMissingFor: Double = 0
     /// 等着做的反应（手上的事做完再做），见 PendingReaction
     var pendingReactions: [PendingReaction] = []
     /// 正在边缘保持平衡（这时站得比平时更靠外也不掉）
@@ -481,7 +483,14 @@ final class Pet {
 
         case .window(let id):
             let b = w.visibleFrame(near: pos)
-            let live = w.liveFrame(of: id)
+            var live = w.liveFrame(of: id)
+            // 切深浅色、App 重绘时窗口会在系统列表里短暂消失一两帧：0.6 秒内按上一帧的位置继续站着，不当成窗口关了
+            if live == nil {
+                windowMissingFor += Double(dt)
+                if windowMissingFor < 0.6, let lf = lastSupportFrame { live = lf }
+            } else {
+                windowMissingFor = 0
+            }
             // 窗口刚缩了一截：脚下只差不到半个身子的，先扒在边上站不稳，不直接掉
             let justShrank = live.map { f in lastSupportFrame.map { $0.width - f.width > 8 } ?? false } ?? false
             let slack: CGFloat = isTeetering || justShrank ? half : 6
@@ -1118,6 +1127,11 @@ extension Pet {
         let d = CGFloat(dt)
         func step(_ p: inout CGFloat?, _ on: Bool) {
             var v = p ?? 0
+            // 刚开始戴 / 刚开始摘：用手去拿（会这个动作、站着、手上没在做别的动作时）
+            if (on && v <= 0.001) || (!on && v >= 0.999) {
+                let g: Gesture = .intent(on ? .putOn : .takeOff)
+                if isGrounded && !isSleeping && gesture == nil && species.renderer.gestures[g] != nil { playGesture(g) }
+            }
             v = on ? min(1, v + d / 1.0) : max(0, v - d / 0.9)
             p = v
         }
