@@ -72,7 +72,7 @@ struct PendingReaction {
 extension Pet {
     /// 现在不适合打断去做反应：在爬、挂着、坐在边上、站在边上晃、站在同伴头上 / 被背着、被拎着、在空中、和同伴做事
     var busyForReaction: Bool {
-        !isGrounded || isCarried || session != nil || isClimbing || support == .mount || stanceOverride != nil || isTeetering
+        !Spaces.shared.isActive(self) || !isGrounded || isCarried || session != nil || isClimbing || support == .mount || stanceOverride != nil || isTeetering
     }
 
     /// 手上正在做一件有目的的事（走去爬墙、追鼠标、吃东西……）：反应排队等它做完。

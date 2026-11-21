@@ -1,144 +1,174 @@
 import AppKit
 
-// 多桌面（Spaces）：宠物"住"在启动时的那个桌面，切到别的桌面时会有一只过来串门，从屏幕边上探头看看，
-// 然后要么走进来陪你，要么缩回去。你回到家里那个桌面时，串门的回家。
-// 系统没有公开的桌面编号接口，所以用一个看不见的 1×1 小窗口当"家"的记号：它不跟着切桌面，
-// 它在当前桌面上，就说明你在家。串门靠临时给宠物窗口打开"在所有桌面显示"。
-// 菜单里可以关掉（关掉就是以前的样子：在每个桌面都显示）。
+// 多桌面（Spaces）：每个桌面有自己的宠物。
+//
+// - 系统没有公开的"桌面编号"接口。我们在每个第一次见到的桌面上放一个看不见的 1×1 小窗口当标记
+//   （不在所有桌面显示，所以它只属于那个桌面），之后哪个标记在当前桌面上，就知道现在是第几个桌面。
+// - 宠物窗口始终"在所有桌面显示"，显示还是隐藏由这里决定（orderFront / orderOut），不交给系统，
+//   所以宠物不会被困在某个桌面上。每只宠物记住自己住在哪个桌面（Pet.spaceID）。
+// - 切到某个桌面：只显示住在那里的宠物，其他的暂停（它们看不见这个桌面的窗口，乱走会掉下去）。
+// - 切到一个没有宠物的桌面：过一两秒，刚才那个桌面里最好奇的那只从屏幕边探头，走进来后就住在这里；
+//   另一只偶尔也跟过来。胆小的探一眼会缩回去（回到原来的桌面）。
+// - 菜单里可以关掉：关掉就是以前的样子，两只在每个桌面都显示、一直在动。
 
 final class Spaces {
     static let shared = Spaces()
 
-    private var marker: NSPanel?
-    /// 你现在在不在宠物家里那个桌面
-    private(set) var atHome = true
-    var onChange: (() -> Void)?
+    /// 桌面编号 → 标记窗口
+    private var markers: [Int: NSPanel] = [:]
+    private var nextID = 0
+    /// 现在在哪个桌面（nil：还没认出来，或者功能关着）
+    private(set) var current: Int?
+    /// 上一个桌面（串门的从这里来）
+    private var previous: Int?
+    private var pets: () -> [Pet] = { [] }
+    /// 切桌面的次数：延迟执行的串门用它判断"中间又切走了没有"
+    private var switchSerial = 0
 
     var enabled: Bool {
         get { UserDefaults.standard.object(forKey: "spaces.homeOnly") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "spaces.homeOnly"); apply() }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "spaces.homeOnly")
+            identify()
+            if newValue { for p in pets() { p.spaceID = current } }
+            applyVisibility()
+        }
     }
-
-    var pets: () -> [Pet] = { [] }
 
     func start(pets: @escaping () -> [Pet]) {
         self.pets = pets
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            self?.spaceChanged()
+        }
+        identify()
+    }
+
+    // MARK: 认桌面
+
+    private func makeMarker() -> NSPanel {
         let m = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         m.isOpaque = false
         m.backgroundColor = .clear
         m.ignoresMouseEvents = true
-        m.collectionBehavior = [.ignoresCycle, .stationary]
+        m.hasShadow = false
+        // 不在所有桌面显示：标记只属于它出生的那个桌面。允许出现在全屏 App 的桌面里
+        m.collectionBehavior = [.ignoresCycle, .stationary, .fullScreenAuxiliary]
         m.alphaValue = 0.01
+        m.isReleasedWhenClosed = false
         m.orderFrontRegardless()
-        marker = m
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
-                                                          object: nil, queue: .main) { [weak self] _ in
-            self?.spaceChanged()
-        }
-        apply()
+        return m
     }
 
-    /// 按开关设置每只宠物的窗口
-    func apply() {
-        for p in pets() {
-            if enabled && !p.visiting {
-                p.panel.collectionBehavior.remove(.canJoinAllSpaces)
-            } else {
-                p.panel.collectionBehavior.insert(.canJoinAllSpaces)
+    /// 认出当前桌面；第一次见到的桌面放一个新标记
+    private func identify() {
+        guard enabled else { current = nil; return }
+        if let id = markers.first(where: { $0.value.isOnActiveSpace })?.key {
+            current = id
+            return
+        }
+        let id = nextID
+        nextID += 1
+        markers[id] = makeMarker()
+        current = id
+        if Brain.logging { print("    认出新桌面 #\(id)"); fflush(stdout) }
+    }
+
+    /// 宠物现在是否在你眼前（该更新、该显示）
+    func isActive(_ p: Pet) -> Bool {
+        guard enabled, let c = current else { return true }
+        return p.spaceID == nil || p.spaceID == c
+    }
+
+    /// 按每只住在哪个桌面显示或隐藏
+    func applyVisibility() {
+        for p in pets() where p.isAlive {
+            p.panel.collectionBehavior.insert(.canJoinAllSpaces)
+            // 正被拎着的：拎着它切桌面，就是把它带过去
+            if p.support == .dragged { p.spaceID = enabled ? current : nil }
+            if isActive(p) {
+                if !p.panel.isVisible { p.panel.orderFrontRegardless() }
+            } else if p.panel.isVisible {
+                p.panel.orderOut(nil)
             }
         }
-        atHome = true
-        onChange?()
     }
 
-    /// 把"家"搬到你现在这个桌面，所有宠物都过来（召回所有宠物时用）。
-    /// 做法：先让记号窗口和宠物窗口临时出现在所有桌面，下一轮再取消，它们就留在当前桌面上
-    func moveHomeHere() {
-        guard enabled, let marker else { return }
-        let all = pets()
-        marker.collectionBehavior.insert(.canJoinAllSpaces)
-        for p in all {
-            p.visiting = false
-            p.hiddenAway = false
-            p.edgeSlack = 0
-            p.panel.collectionBehavior.insert(.canJoinAllSpaces)
-            p.panel.orderFrontRegardless()
-        }
-        marker.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
-            marker.collectionBehavior.remove(.canJoinAllSpaces)
-            for p in all { p.panel.collectionBehavior.remove(.canJoinAllSpaces) }
-            atHome = true
-            onChange?()
-        }
-    }
+    // MARK: 宠物的去留
 
-    /// 新领养 / 叫回的宠物：在家里那个桌面上出现
+    /// 新领养 / 叫回的宠物：住在当前桌面
     func adopt(_ p: Pet) {
-        guard enabled, marker != nil else { return }
-        if atHome {
-            p.panel.collectionBehavior.remove(.canJoinAllSpaces)
-        } else {
-            // 你不在家时领养的：先在这儿陪你，等你回家时一起回去
-            p.visiting = true
-        }
+        p.panel.collectionBehavior.insert(.canJoinAllSpaces)
+        p.spaceID = enabled ? current : nil
+    }
+
+    /// 把所有宠物叫到当前桌面
+    func gatherHere() {
+        identify()
+        for p in pets() { p.spaceID = current }
+        applyVisibility()
     }
 
     private func spaceChanged() {
-        guard enabled, let marker else { return }
+        guard enabled else { return }
         // 通知来的时候窗口状态有时还没更新，稍等一下再看
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
-            atHome = marker.isOnActiveSpace
-            if Brain.logging { print("    切换桌面：\(atHome ? "回到家里" : "离开了家")"); fflush(stdout) }
-            if atHome { comeHome() } else { maybeVisit() }
-            onChange?()
+            let before = current
+            identify()
+            guard current != before else { return }
+            previous = before
+            switchSerial += 1
+            applyVisibility()
+            let here = pets().filter { $0.isAlive && $0.spaceID == current }
+            if Brain.logging {
+                print("    切换桌面：#\(before.map(String.init) ?? "?") → #\(current.map(String.init) ?? "?")，这里住着 \(here.map(\.name))")
+                fflush(stdout)
+            }
+            if here.isEmpty { scheduleVisit(serial: switchSerial) }
         }
     }
 
-    /// 回家：串门的宠物窗口不再跟着切桌面，缩回去藏着的重新出现
-    private func comeHome() {
-        for p in pets() where p.visiting {
-            p.visiting = false
-            if p.panel.isVisible == false { p.panel.orderFrontRegardless() }
-            p.panel.collectionBehavior.remove(.canJoinAllSpaces)
-            p.edgeSlack = 0
-            if p.hiddenAway {
-                p.hiddenAway = false
-                p.brain.cancel(p)
+    /// 你到了一个没有宠物的桌面：过一会儿来一只，偶尔再来第二只
+    private func scheduleVisit(serial: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 1.5...3.5)) { [self] in
+            guard serial == switchSerial, enabled, let here = current,
+                  !pets().contains(where: { $0.spaceID == here }) else { return }
+            guard let p = pickVisitor() else { return }
+            visit(p, to: here)
+            // 第二只偶尔也跟过来
+            guard Double.random(in: 0...1) < 0.35 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 4...9)) { [self] in
+                guard serial == switchSerial, current == here, let q = pickVisitor() else { return }
+                visit(q, to: here)
             }
         }
     }
 
-    /// 你去了别的桌面：过一会儿，挑一只闲着的过来串门（已经有串门的就不再来了）
-    private func maybeVisit() {
-        let all = pets()
-        if let v = all.first(where: { $0.visiting }) {
-            // 缩回去藏着的那只，再跟过来探一次头
-            if v.hiddenAway { schedule(v) }
-            return
-        }
-        let delay = Double.random(in: 1.5...4)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
-            guard !atHome, enabled, !pets().contains(where: { $0.visiting }) else { return }
-            let candidates = pets().filter { $0.isAlive && !$0.isSleeping && !$0.isCarried && $0.session == nil && $0.mount == nil && $0.rider == nil }
-            // 好奇心强的更愿意来
-            guard let p = candidates.max(by: { $0.personality.curiosity + .random(in: 0...0.4) < $1.personality.curiosity + .random(in: 0...0.4) })
-            else { return }
-            schedule(p)
-        }
+    /// 挑一只来串门：优先刚才那个桌面里的，醒着、闲着、最好奇的
+    private func pickVisitor() -> Pet? {
+        let others = pets().filter { $0.isAlive && $0.spaceID != current && !$0.isSleeping && !$0.isCarried
+            && $0.session == nil && $0.mount == nil && $0.rider == nil && $0.support != .dragged }
+        let fromPrev = others.filter { $0.spaceID == previous }
+        let pool = fromPrev.isEmpty ? others : fromPrev
+        return pool.max { $0.personality.curiosity + .random(in: 0...0.4) < $1.personality.curiosity + .random(in: 0...0.4) }
     }
 
-    private func schedule(_ p: Pet) {
-        p.visiting = true
-        p.hiddenAway = false
-        p.panel.collectionBehavior.insert(.canJoinAllSpaces)
-        p.panel.orderFrontRegardless()
-        if let ctx = p.lastContext { p.brain.force(VisitSpaceAction(), p, ctx) }
+    private func visit(_ p: Pet, to space: Int) {
+        let from = p.spaceID
+        p.spaceID = space
+        applyVisibility()
+        if let ctx = p.lastContext { p.brain.force(VisitSpaceAction(from: from), p, ctx) }
+    }
+
+    /// 串门的探头后缩回去了：回到原来的桌面
+    func sendBack(_ p: Pet, to space: Int?) {
+        p.spaceID = space
+        applyVisibility()
     }
 }
 
-/// 串门：从屏幕左右边缘探出半个身子，东张西望，然后走进来陪你，或者缩回去
+/// 串门：从屏幕左右边缘探出半个身子，东张西望，然后走进来住下，或者缩回去（回原来的桌面）
 final class VisitSpaceAction: PetAction {
     let key = "visitSpace"
     private enum Phase { case peek, enter, retreat }
@@ -146,6 +176,10 @@ final class VisitSpaceAction: PetAction {
     private var t = 0.0
     private var side: CGFloat = -1
     private var edgeX: CGFloat = 0
+    /// 从哪个桌面来（缩回去时回那里）；调试表演时是 nil，只是走回屏幕里
+    private let from: Int?
+
+    init(from: Int? = nil) { self.from = from }
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         let w = ctx.world
@@ -170,11 +204,11 @@ final class VisitSpaceAction: PetAction {
             if t > 0.6 && t - dt <= 0.6 { pet.playGesture(.intent(.lookAround)) }
             if t > 3.2 && pet.gestureDone {
                 t = 0
-                // 胆子大、好奇的走进来；胆小的看一眼就缩回去
-                if Double.random(in: 0...1) < 0.35 + 0.5 * pet.personality.curiosity {
+                // 胆子大、好奇的走进来住下；胆小的看一眼就缩回去
+                if from == nil || Double.random(in: 0...1) < 0.55 + 0.4 * pet.personality.curiosity {
                     phase = .enter
                     pet.facingOverride = nil
-                    if Brain.logging { print("    串门：走进来"); fflush(stdout) }
+                    if Brain.logging { print("    串门：走进来住下"); fflush(stdout) }
                     pet.walk(to: edgeX - side * pet.metrics.bodyWidth * 2.5, speed: 1)
                     pet.playGesture(.intent(.wave))
                 } else {
@@ -187,14 +221,10 @@ final class VisitSpaceAction: PetAction {
             }
             return true
         case .enter:
-            // 走进来就当这里是家了（直到你回家那个桌面）
             return !(pet.walkArrived || t > 5)
         case .retreat:
             if pet.walkArrived || t > 4 {
-                // 调试表演时你其实就在家：不藏，直接结束（stop 会把它推回屏幕里）
-                if Spaces.shared.atHome { return false }
-                pet.hiddenAway = true
-                pet.panel.orderOut(nil)
+                if from != nil { Spaces.shared.sendBack(pet, to: from) }
                 return false
             }
             return true
@@ -203,7 +233,6 @@ final class VisitSpaceAction: PetAction {
 
     func stop(_ pet: Pet) {
         pet.resetActionState()
-        // 藏起来的那只保持在屏幕外，回家时再出现
-        if !pet.hiddenAway { pet.edgeSlack = 0 }
+        pet.edgeSlack = 0
     }
 }

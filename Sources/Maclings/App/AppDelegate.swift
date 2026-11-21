@@ -66,9 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         world.beginFrame(dt: dt)
 
-        // 多桌面：你不在家那个桌面时，留在家里的先暂停（它们看不见当前桌面的窗口，乱走会掉下去），只更新来串门的
-        let home = Spaces.shared.atHome || !Spaces.shared.enabled
-        let active = pets.filter { home ? true : ($0.visiting && !$0.hiddenAway) }
+        // 多桌面：只更新住在当前桌面的宠物，别的桌面上的先暂停（它们看不见这个桌面的窗口，乱走会掉下去）
+        let active = pets.filter { Spaces.shared.isActive($0) }
         let ctx = BrainContext(world: world, pets: active, quiet: quietMode || SystemEvents.shared.inMeeting, store: store)
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
         for pet in active.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
@@ -228,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "召回所有宠物（到这个桌面）") { [weak self] in
             guard let self else { return }
             // 多桌面：顺便把家搬到你现在这个桌面，留在别的桌面上的也一起叫过来
-            Spaces.shared.moveHomeHere()
+            Spaces.shared.gatherHere()
             for pet in self.pets { self.drop(pet) }
         })
 
@@ -237,7 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quiet = ClosureMenuItem(title: "安静模式") { [weak self] in self?.quietMode.toggle() }
         quiet.state = quietMode ? .on : .off
         menu.addItem(quiet)
-        let homeOnly = ClosureMenuItem(title: "只住在一个桌面（切走时会来串门）") { Spaces.shared.enabled.toggle() }
+        let homeOnly = ClosureMenuItem(title: "每个桌面住各自的宠物（切过去会来串门）") { Spaces.shared.enabled.toggle() }
         homeOnly.state = Spaces.shared.enabled ? .on : .off
         menu.addItem(homeOnly)
 

@@ -127,9 +127,8 @@ final class Pet {
     var hideBehind: CGWindowID?
     /// 躲到屏幕边外面时允许走出屏幕多少（捉迷藏）
     var edgeSlack: CGFloat = 0
-    /// 多桌面：正在别的桌面串门（窗口临时在所有桌面显示）；hiddenAway 是探完头缩回去了，等你回家
-    var visiting = false
-    var hiddenAway = false
+    /// 多桌面：住在哪个桌面（Spaces 给的编号；nil 表示不分桌面、哪里都在）
+    var spaceID: Int?
     /// 上一帧手里拿的东西（换了就重新播"掏出来"）
     var lastHeld: HeldItem?
     /// 被从这个窗口上推下去：飞出它的范围之前不落回去（窗口贴着菜单栏时没法往上弹）
