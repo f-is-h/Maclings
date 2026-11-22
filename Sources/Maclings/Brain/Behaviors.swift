@@ -86,7 +86,8 @@ enum Behaviors {
 
         // 和同伴：聊天、邀请一起玩、记仇的去挑衅、困了去挨着睡着的同伴睡
         if !ctx.quiet {
-            for other in ctx.pets where Social.canPair(pet, other) {
+            // 刚打过架（冷却期内）：不主动搭理对方，气才消得下去
+            for other in ctx.pets where Social.canPair(pet, other) && !Social.recentlyFought(ctx, pet, other) {
                 let r = Social.relationship(ctx, pet, other)
                 let social = p.sociability * (1 + r.affinity * 0.5)
                 out.append(Candidate(key: "chat", score: (0.08 + n.boredom * 0.3) * social) {
@@ -102,7 +103,7 @@ enum Behaviors {
                     })
                 }
                 let temper = pet.memory?.traits.temper ?? 0.3
-                if r.grudge > 0.35 {
+                if r.grudge > 0.35 && Social.sinceLastFight(ctx, pet, other) > Social.provokeCooldown {
                     out.append(Candidate(key: "provoke", score: r.grudge * temper * 0.8) {
                         StartSessionAction(key: "chat") {
                             ChatSession(pet, other, context: .idle, seed: Utterance(act: .taunt, topic: .fight, mood: -2, intensity: 2))
@@ -147,7 +148,7 @@ enum Behaviors {
             for other in ctx.pets where other !== pet && other.isGrounded && !other.isSleeping {
                 let dx = abs(other.pos.x - pet.pos.x)
                 let dy = abs(other.pos.y - pet.pos.y)
-                if dx < 500 && dy < 40 && pet.canGreet(other) {
+                if dx < 500 && dy < 40 && pet.canGreet(other) && !Social.recentlyFought(ctx, pet, other) {
                     out.append(Candidate(key: "greet", score: 0.7 * p.sociability) { GreetAction(other: other) })
                 }
             }

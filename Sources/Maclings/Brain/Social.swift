@@ -60,10 +60,26 @@ enum Social {
 
     static func updateRelationship(_ ctx: BrainContext, _ p: Pet, _ q: Pet, _ change: (inout Relationship) -> Void) {
         ctx.store?.updateRelationship(p.id, q.id) { r in
+            let old = r
             change(&r)
-            r.affinity = clamp(r.affinity, -1, 1)
-            r.grudge = clamp(r.grudge, 0, 1)
+            r = Relationship.damped(r, from: old)
         }
+    }
+
+    /// 打完架多久之内不会再动手（只会吵、会走开）
+    static let fightCooldown: TimeInterval = 15 * 60
+    /// 打完架多久之后才会主动去挑衅
+    static let provokeCooldown: TimeInterval = 40 * 60
+
+    /// 上次打架过去了多久（没打过：很久）
+    static func sinceLastFight(_ ctx: BrainContext, _ p: Pet, _ q: Pet) -> TimeInterval {
+        guard let t = relationship(ctx, p, q).lastFight else { return .infinity }
+        return Date().timeIntervalSince(t)
+    }
+
+    /// 两只刚打过架、还在冷却期
+    static func recentlyFought(_ ctx: BrainContext, _ p: Pet, _ q: Pet) -> Bool {
+        sinceLastFight(ctx, p, q) < fightCooldown
     }
 
     static func mind(_ ctx: BrainContext, of p: Pet, toward q: Pet) -> MindState {
@@ -82,7 +98,8 @@ enum Social {
               p.canThink, q.canThink, !p.isSleeping, !q.isSleeping,
               p.support != .mount, q.support != .mount else { return false }
         // 对方正在做的事要能被打断
-        let busy: Set<String> = ["chaseCursor", "jumpUp", "hopDown", "sleep", "sleepTogether", "care"]
+        let busy: Set<String> = ["chaseCursor", "jumpUp", "hopDown", "sleep", "sleepTogether", "care", "coolOff"]
+        if p.brain.current?.key == "coolOff" { return false }
         if let k = q.brain.current?.key, busy.contains(k) { return false }
         return abs(p.pos.x - q.pos.x) < maxDistance && abs(p.pos.y - q.pos.y) < 40
     }
@@ -109,7 +126,7 @@ final class ChatSession: PairSession {
     private var turn = 0
     private var seed: Utterance?
     private var pendingOutcome: Consequence = .none
-    private var quarrel = false
+    private(set) var quarrel = false
     // 正在说的那句
     private var current: Utterance?
     private var text = ""
@@ -270,7 +287,13 @@ extension Social {
         case .quarrel:
             break
         case .fight:
-            FightSession(a, b).begin(key: "fight", ctx)
+            if recentlyFought(ctx, a, b) {
+                // 刚打过一架：撂下狠话、气呼呼地走开，不再动手
+                if Brain.logging { print("    刚打过架，不再动手：分开冷静"); fflush(stdout) }
+                coolOff(a, b, ctx)
+            } else {
+                FightSession(a, b).begin(key: "fight", ctx)
+            }
         case .sulk:
             SulkSession(a, b).begin(key: "sulk", ctx)
         case .reconcile:
@@ -294,6 +317,14 @@ extension Social {
             a.playGesture(.intent(.sad))
             a.sound(.sad, intensity: 0.4)
         }
+    }
+
+    /// 分开冷静：脾气大的那只走开，另一只冲它跺跺脚，各自待着
+    static func coolOff(_ a: Pet, _ b: Pet, _ ctx: BrainContext) {
+        let ta = a.memory?.traits.temper ?? 0.3, tb = b.memory?.traits.temper ?? 0.3
+        let (leaver, stayer) = ta + .random(in: -0.2...0.2) >= tb ? (a, b) : (b, a)
+        leaver.brain.force(CoolOffAction(from: stayer, leaving: true), leaver, ctx)
+        stayer.brain.force(CoolOffAction(from: leaver, leaving: false), stayer, ctx)
     }
 
     /// 答应了邀请：开始一起做那件事
@@ -524,14 +555,77 @@ final class SulkSession: PairSession {
         }
         if age > duration {
             end()
-            // 脾气小、好感高的那只先开口
+            // 脾气小、好感高的那只先开口；两只都还气着，就各走各的（不然一开口又吵起来）
             func softness(_ p: Pet, _ q: Pet) -> Double {
                 let m = Social.mind(ctx, of: p, toward: q)
-                return m.affinity - m.temper + .random(in: -0.3...0.3)
+                return m.affinity - m.grudge * 0.5 - m.temper + .random(in: -0.3...0.3)
             }
-            let (first, second) = softness(a, b) >= softness(b, a) ? (a, b) : (b, a)
-            ChatSession(first, second, context: .afterFight).begin(key: "chat", ctx)
+            let (sa, sb) = (softness(a, b), softness(b, a))
+            let (first, second) = sa >= sb ? (a, b) : (b, a)
+            let talk = min(0.9, max(0.15, 0.6 + max(sa, sb)))
+            if Double.random(in: 0...1) < talk {
+                ChatSession(first, second, context: .afterFight).begin(key: "chat", ctx)
+            } else {
+                if Brain.logging { print("    生完闷气还是不想说话：各走各的"); fflush(stdout) }
+                Social.coolOff(first, second, ctx)
+            }
         }
+    }
+}
+
+// MARK: - 分开冷静
+
+/// 吵完、打完还是气不过：走开的那只气呼呼地走远，背对着对方坐下生闷气；留下的那只冲它跺跺脚，转过身去。
+/// 这段时间不和对方搭话（canPair 里算"忙"），气慢慢消掉。
+final class CoolOffAction: PetAction {
+    let key = "coolOff"
+    private weak var other: Pet?
+    private let leaving: Bool
+    private var t = 0.0
+    private var arrived = false
+    private let duration = Double.random(in: 10...18)
+
+    init(from other: Pet, leaving: Bool) {
+        self.other = other
+        self.leaving = leaving
+    }
+
+    func start(_ pet: Pet, _ ctx: BrainContext) {
+        pet.stopWalking()
+        if let o = other { Social.face(pet, o) }
+        if leaving {
+            // 往远离对方的方向走；那边没地方了就往另一边绕开
+            let r = pet.walkableRange(ctx.world)
+            let away: CGFloat = (other?.pos.x ?? pet.pos.x) <= pet.pos.x ? 1 : -1
+            let d = CGFloat.random(in: 220...380)
+            var tx = clamp(pet.pos.x + away * d, r.lowerBound + 10, r.upperBound - 10)
+            if abs(tx - pet.pos.x) < 120 { tx = clamp(pet.pos.x - away * d, r.lowerBound + 10, r.upperBound - 10) }
+            pet.playGesture(.intent(.angry))
+            pet.sound(.angry, intensity: 0.5)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak pet] in
+                guard let pet, pet.brain.current?.key == "coolOff" else { return }
+                pet.lookOverride = nil
+                pet.facingOverride = nil
+                pet.walk(to: tx, speed: 1.3)
+            }
+        } else {
+            pet.playGesture(.intent(.angry))
+        }
+    }
+
+    func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
+        t += dt
+        if leaving && !arrived {
+            if (t > 1 && pet.walkArrived) || t > 7 { arrived = true; pet.stopWalking() } else { return true }
+        }
+        if !leaving && !arrived && pet.gestureDone { arrived = true }
+        guard arrived else { return true }
+        pet.stanceOverride = .sit
+        // 背对着对方生闷气
+        if let o = other { pet.facingOverride = o.pos.x >= pet.pos.x ? -1 : 1 }
+        pet.lookOverride = nil
+        if pet.gestureDone && t < duration - 1 { pet.playGesture(.intent(.sulk)) }
+        return t < duration
     }
 }
 

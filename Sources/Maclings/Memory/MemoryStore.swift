@@ -17,6 +17,22 @@ struct Relationship: Codable, Equatable {
     var sleptTogether: Int = 0
     var lastFight: Date?
     var lastReconcile: Date?
+
+    /// 平常的好感：好感偏低时会随时间慢慢回到这里
+    static let baselineAffinity = 0.3
+
+    /// 一次变化的递减：越到底，坏事的影响越小（积怨涨得越来越慢、好感跌得越来越慢），
+    /// 不会因为接连几次冲突就一路掉到底、再也爬不回来。好事不打折。
+    static func damped(_ new: Relationship, from old: Relationship) -> Relationship {
+        var r = new
+        let dg = new.grudge - old.grudge
+        if dg > 0 { r.grudge = old.grudge + dg * (1 - old.grudge) * (1 - old.grudge) }
+        let da = new.affinity - old.affinity
+        if da < 0 { r.affinity = old.affinity + da * (old.affinity + 1) / 2 }
+        r.affinity = min(1, max(-1, r.affinity))
+        r.grudge = min(1, max(0, r.grudge))
+        return r
+    }
 }
 
 final class MemoryStore {
@@ -29,8 +45,10 @@ final class MemoryStore {
         return base.appendingPathComponent("Maclings", isDirectory: true)
     }
 
-    /// 积怨完全消退需要的时间（线性）：5 天
-    static let grudgeFadeSeconds = 5.0 * 86400
+    /// 积怨完全消退需要的时间（线性）：2 天
+    static let grudgeFadeSeconds = 2.0 * 86400
+    /// 好感偏低时回到平常（baselineAffinity）的速度：每天回升多少
+    static let affinityRecoverPerDay = 0.6
     /// 主文件的备份最多一天做一份
     static let backupInterval: TimeInterval = 86400
 
@@ -216,7 +234,7 @@ final class MemoryStore {
         relationships[key(a, b)] = r
     }
 
-    /// 积怨随时间慢慢消退（5 天从 1 退到 0）。按真实时间结算，所以 App 没开的时候也算；
+    /// 积怨随时间慢慢消退（2 天从 1 退到 0），偏低的好感慢慢回到平常。按真实时间结算，所以 App 没开的时候也算；
     /// load / save / tick 都会调用，不用担心谁没调。
     private func settleRelationships() {
         let t = now()
@@ -225,8 +243,13 @@ final class MemoryStore {
         let elapsed = t.timeIntervalSince(last)
         guard elapsed > 0 else { return }
         let drop = elapsed / Self.grudgeFadeSeconds
-        for (k, var r) in relationships where r.grudge > 0 {
+        let rise = elapsed / 86400 * Self.affinityRecoverPerDay
+        for (k, var r) in relationships where r.grudge > 0 || r.affinity < Relationship.baselineAffinity {
             r.grudge = max(0, r.grudge - drop)
+            // 气会消：好感偏低的慢慢回到平常；好感高的不往下掉
+            if r.affinity < Relationship.baselineAffinity {
+                r.affinity = min(Relationship.baselineAffinity, r.affinity + rise)
+            }
             relationships[k] = r
         }
     }

@@ -135,10 +135,7 @@ final class PushedAngryAction: PetAction {
         return since < 4.5 || !pet.gestureDone
     }
 
-    func stop(_ pet: Pet) {
-        pet.props.anger = 0
-        pet.resetActionState()
-    }
+    // 生气不在这里清零：Pet.settleTransientProps 会让它慢慢消掉
 }
 
 extension Behaviors {
@@ -147,7 +144,7 @@ extension Behaviors {
         guard !ctx.quiet, case .window(let id) = pet.support, pet.systemReady("pushOff"), pet.age > 30,
               let f = ctx.world.liveFrame(of: id) else { return [] }
         var out: [Candidate] = []
-        for other in ctx.pets where Social.canPair(pet, other, maxDistance: 160) {
+        for other in ctx.pets where Social.canPair(pet, other, maxDistance: 160) && !Social.recentlyFought(ctx, pet, other) {
             guard case .window(let oid) = other.support, oid == id else { continue }
             // 对方离哪边的窗口边近、而且自己在它里侧
             let toLeft = other.pos.x - f.minX, toRight = f.maxX - other.pos.x

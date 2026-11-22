@@ -376,7 +376,7 @@ enum MemorySelfTest {
             x.care = CareState(fullness: 0.9, hydration: 0.9, cleanliness: 0.9)
             z.care = CareState(fullness: 0.2, hydration: 0.2, cleanliness: 0.2)
             y.isActive = false
-            store.updateRelationship(x.id, y.id) { $0.grudge = 0.5 }
+            store.updateRelationship(x.id, y.id) { $0.grudge = 0.5; $0.affinity = -1 }
             store.saveAndClose()
 
             func reload(after seconds: Double) -> MemoryStore {
@@ -389,12 +389,24 @@ enum MemorySelfTest {
             let x1 = s1.memory(id: x.id)!
             check(abs(x1.care.fullness - (0.9 - 2.0 / 8 * 0.5)) < 1e-6 && abs(x1.care.hydration - (0.9 - 2.0 / 6 * 0.5)) < 1e-6, "离线 2 小时：饱 \(f(x1.care.fullness)) 渴 \(f(x1.care.hydration))")
             check(abs(s1.relationship(x.id, y.id).grudge - (0.5 - 7200 / MemoryStore.grudgeFadeSeconds)) < 1e-6, "离线 2 小时积怨 0.5 -> \(f(s1.relationship(x.id, y.id).grudge, 4))")
+            check(abs(s1.relationship(x.id, y.id).affinity - (-1 + 2.0 / 24 * MemoryStore.affinityRecoverPerDay)) < 1e-6, "离线 2 小时好感 -1 -> \(f(s1.relationship(x.id, y.id).affinity, 4))")
             let s2 = reload(after: 3 * 86400)
             let x2 = s2.memory(id: x.id)!, z2 = s2.memory(id: z.id)!, y2 = s2.memory(id: y.id)!
             check(abs(x2.care.fullness - 0.35) < 1e-9 && abs(x2.care.hydration - 0.35) < 1e-9 && abs(x2.care.cleanliness - 0.35) < 1e-9, "离线 3 天：都停在下限 0.35（\(f(x2.care.fullness)) \(f(x2.care.hydration)) \(f(x2.care.cleanliness))）")
             check(z2.care.fullness == 0.2 && z2.care.hydration == 0.2 && z2.care.cleanliness == 0.2, "本来就低于下限的不再降")
             check(y2.care == CareState(), "被送回家的宠物不算离线下降")
             check(s2.relationship(x.id, y.id).grudge == 0, "离线 3 天积怨消退到 0")
+            check(s2.relationship(x.id, y.id).affinity == Relationship.baselineAffinity, "离线 3 天好感回到平常 \(Relationship.baselineAffinity)，不会超过")
+            // 递减：到底了坏事不再扣，积怨越高涨得越慢，好事不打折
+            var floor = Relationship(); floor.affinity = -1; floor.grudge = 1
+            var worse = floor; worse.affinity -= 0.05; worse.grudge += 0.25
+            check(Relationship.damped(worse, from: floor) == floor, "到底了：坏事不再往下扣")
+            var mid = Relationship(); mid.affinity = 0; mid.grudge = 0.5
+            var hit = mid; hit.affinity -= 0.1; hit.grudge += 0.2
+            let d = Relationship.damped(hit, from: mid)
+            check(abs(d.affinity - -0.05) < 1e-9 && abs(d.grudge - 0.55) < 1e-9, "半路：好感 -0.1 折成 \(f(d.affinity, 3))，积怨 +0.2 折成 +\(f(d.grudge - 0.5, 3))")
+            var nice = floor; nice.affinity += 0.06; nice.grudge -= 0.3
+            check(Relationship.damped(nice, from: floor) == nice, "好事不打折")
         }
 
         // MARK: 5. 损坏容错

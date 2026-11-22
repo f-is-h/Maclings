@@ -288,6 +288,7 @@ final class Pet {
         }
         applyWeather()
         animateWear(dt)
+        settleTransientProps(dt)
         recoverStamina(dt)
         moodBoost *= exp(-dt / 60)
         senseCursor(dt, w)
@@ -1105,6 +1106,17 @@ final class Pet {
 
 extension Pet {
     /// 每帧按真实天气换装。道具层只读 props，这里不判断物种
+    /// 临时外观（生气、泡沫、湿身）由设置它的行为每帧维持；没人维持了（行为结束、被打断、睡着、被拎走）就自己慢慢消掉，
+    /// 不会因为某条收尾路径漏了清理就一直挂着
+    private func settleTransientProps(_ dt: Double) {
+        let fighting = session is FightSession || (session as? ChatSession)?.quarrel == true || brain.current?.key == "pushedAngry"
+        if !fighting { props.anger = max(0, props.anger - CGFloat(dt * 0.18)) }
+        if !(brain.current is BathAction) {
+            props.bathFoam = max(0, props.bathFoam - CGFloat(dt * 1.2))
+            props.wet = max(0, props.wet - CGFloat(dt * 0.35))
+        }
+    }
+
     func applyWeather() {
         props.handColor = species.renderer.limbColor
         let wx = Weather.shared
