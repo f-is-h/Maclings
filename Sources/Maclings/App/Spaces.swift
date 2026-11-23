@@ -88,7 +88,7 @@ final class Spaces {
     private var nextMarkerID = 1_000_000
 
     /// 每只宠物在每个空间上的舞台窗口（"空间|宠物"）。只能在那个空间上创建，之后一直留在那里
-    private var stages: [String: NSPanel] = [:]
+    private var stages: [String: PetPanel] = [:]
 
     /// 正在探身子 / 串门的：跨在两个空间的接缝上
     private struct Crossing {
@@ -99,6 +99,8 @@ final class Spaces {
         let here: Int
         /// 这边的横坐标 + offset = 原来那个桌面上的横坐标（差一个屏幕宽）
         let offset: CGFloat
+        /// 切走后正在原来的桌面上走回来：只画在那个桌面的舞台上（here 就是原来的桌面）
+        var returning = false
     }
     private var crossings: [Crossing] = []
     private var lastPeek = -Double.infinity
@@ -127,6 +129,7 @@ final class Spaces {
             self?.spaceChanged()
         }
         identify()
+        if ProcessInfo.processInfo.environment["MACLINGS_SPACES_TEST"] != nil { runSelfTest() }
         if Brain.logging {
             print("    多桌面：\(SystemSpaces.mainDisplay() != nil ? "用系统空间编号" : "系统接口不可用，用标记窗口")，现在在 \(label(current))")
             fflush(stdout)
@@ -237,6 +240,12 @@ final class Spaces {
         applyVisibility()
     }
 
+    /// 启动恢复完：当前空间上没有宠物（都住在别的桌面）就像切过来一样来一只
+    func afterRestore() {
+        guard enabled, let c = current, !pets().contains(where: { $0.isAlive && $0.spaceID == c }) else { return }
+        scheduleVisit(serial: switchSerial)
+    }
+
     /// 把所有宠物叫到当前空间
     func gatherHere() {
         for c in crossings { if let p = c.pet { endVisit(p, stay: true) } }
@@ -267,7 +276,7 @@ final class Spaces {
             previous = before
             switchSerial += 1
             // 正在探身子的：你离开了那个空间，它就退回原来的桌面
-            for c in crossings where c.here != now { pullBack(c) }
+            for c in crossings where c.here != now && !c.returning { pullBack(c) }
             // 被你带进全屏 App 的：跟着你走
             if let b = before, fullscreenIDs.contains(b) {
                 for p in pets() where p.spaceID == b && !isCrossing(p) { p.spaceID = now }
@@ -290,7 +299,8 @@ final class Spaces {
     /// 你到了一个没有宠物的空间：过一会儿来一只（普通桌面偶尔再来第二只；全屏 App 只是偶尔有一只探身子看看）
     private func scheduleVisit(serial: Int) {
         let peekOnly = !currentIsDesktop
-        if peekOnly {
+        // 调试模式下每次都来，方便上手试
+        if peekOnly && !DebugMode.enabled {
             guard CACurrentMediaTime() - lastPeek > Self.peekCooldown, Double.random(in: 0...1) < Self.peekChance else { return }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 1.5...3.5)) { [self] in
@@ -353,25 +363,36 @@ final class Spaces {
         applyVisibility()
     }
 
-    /// 探身子探到一半你切走了：退回原来的桌面，从屏幕边退回来
+    /// 探身子探到一半你切走了：退回原来的桌面，从屏幕边走回来
     private func pullBack(_ c: Crossing) {
         guard let p = c.pet else { crossings.removeAll { $0.pet == nil }; return }
         crossings.removeAll { $0.pet === p }
         p.brain.cancel(p)
-        hideStages(of: p)
-        guard let home = c.home else { return }
+        hideStage(of: p, on: c.here)
+        guard let home = c.home else { applyVisibility(); return }
         let x = p.pos.x + c.offset
         p.place(at: CGPoint(x: x, y: p.pos.y))
         p.spaceID = home
         if Brain.logging { print("    \(p.name) 探身子时你切走了：退回 \(label(home))"); fflush(stdout) }
-        // 还有一部分在屏幕外：放宽边界，走回来
+        // 走回来的路上继续画在原来桌面的舞台上：切换动画可能还没播完，自己的窗口在所有桌面显示、不跟着空间滑。
+        // 走回来（StepBackInAction 结束）再换回自己的窗口
+        // （那个桌面这次还没去过、没有舞台的，只能直接用自己的窗口）
+        if stages[stageKey(home, p)] != nil {
+            crossings.append(Crossing(pet: p, home: nil, here: home, offset: 0, returning: true))
+            syncStages()
+        } else {
+            applyVisibility()
+        }
+        // 还有一部分在屏幕外：放宽边界
         let edge: CGFloat = c.offset > 0 ? 1 : -1
         let half = p.metrics.bodyWidth / 2, m = Self.mainFrame
         let b = p.lastContext?.world.visibleFrame(near: CGPoint(x: m.midX, y: m.midY)) ?? m
         let over = edge > 0 ? x - (b.maxX - half) : (b.minX + half) - x
-        if over > 0, let ctx = p.lastContext {
-            p.edgeSlack = over + 1
+        if let ctx = p.lastContext {
             p.brain.force(StepBackInAction(edge: edge), p, ctx)
+            p.edgeSlack = max(0, over) + 1
+        } else {
+            endVisit(p, stay: true)
         }
     }
 
@@ -399,15 +420,12 @@ final class Spaces {
         }
     }
 
-    private func makeStage(for p: Pet) -> NSPanel {
+    private func makeStage(for p: Pet) -> PetPanel {
         let f = p.panel.frame
-        let s = NSPanel(contentRect: f, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        s.isOpaque = false
-        s.backgroundColor = .clear
-        s.hasShadow = false
-        s.level = p.panel.level
+        let s = PetPanel(size: f.size)
+        s.setFrame(f, display: false)
+        // 不接收鼠标：探身子的时候点不到、拎不起来（拎起来会和"退回原来的桌面"打架）
         s.ignoresMouseEvents = true
-        s.hidesOnDeactivate = false
         // 不在所有桌面显示：只属于创建时所在的空间，切换动画里跟着那个空间滑动
         s.collectionBehavior = [.ignoresCycle, .fullScreenAuxiliary]
         s.isReleasedWhenClosed = false
@@ -419,6 +437,10 @@ final class Spaces {
         // 一直摆在那个空间上（用透明度显示隐藏）：收起来再摆出来会跑到你当时所在的空间
         s.orderFrontRegardless()
         return s
+    }
+
+    private func hideStage(of p: Pet, on space: Int) {
+        if let s = stages[stageKey(space, p)], s.alphaValue != 0 { s.alphaValue = 0 }
     }
 
     private func hideStages(of p: Pet) {
@@ -438,10 +460,59 @@ final class Spaces {
         }
     }
 
-    private func show(_ s: NSPanel, at f: CGRect) {
+    private func show(_ s: PetPanel, at f: CGRect) {
         if s.frame != f { s.setFrame(f, display: false) }
         if s.alphaValue != 1 { s.alphaValue = 1 }
         s.contentView?.needsDisplay = true
+    }
+}
+
+// MARK: 自测（MACLINGS_SPACES_TEST=1）
+// 不真的切空间：假装宠物原来住在一个看不见的桌面 #-1（在当前空间上给它备一个舞台），
+// 先完整走一遍"探身子 → 缩回去"，再走一遍"探身子 → 你切走了 → 退回去走回来"，打印窗口状态。
+
+extension Spaces {
+    fileprivate static let fakeHome = -1
+
+    private func dump(_ title: String, _ p: Pet) {
+        let mine = stages.filter { $0.key.hasSuffix("|\(p.id.uuidString)") }.sorted { $0.key < $1.key }
+        let st = mine.map { k, s in "\(k.split(separator: "|")[0]):α\(Int(s.alphaValue)) x=\(Int(s.frame.minX))" }.joined(separator: " ")
+        print("    自测[\(title)] 自己的窗口\(p.panel.isVisible ? "显示" : "藏着") x=\(Int(p.panel.frame.minX)) pos.x=\(Int(p.pos.x)) 住在 \(label(p.spaceID)) 跨接缝 \(isCrossing(p)) 舞台 \(st) 行为 \(p.brain.current?.key ?? "-")")
+        fflush(stdout)
+    }
+
+    func runSelfTest() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [self] in
+            guard let p = pets().first(where: \.isAlive), let here = current else { print("    自测：没有宠物"); return }
+            print("    自测 1：探身子 → 缩回去（屏幕宽 \(Int(Self.mainFrame.width))）")
+            p.spaceID = Self.fakeHome
+            visit(p, to: here, peekOnly: true)
+            stages[stageKey(Self.fakeHome, p)] = makeStage(for: p)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in dump("探身子 1.5 秒", p) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [self] in
+                dump("缩回去以后", p)
+                print("    自测 2：探身子 → 切走 → 退回去")
+                p.spaceID = Self.fakeHome
+                visit(p, to: here, peekOnly: true)
+                stages[stageKey(Self.fakeHome, p)] = makeStage(for: p)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
+                    dump("切走前", p)
+                    // 假装你切到了它原来的桌面
+                    current = Self.fakeHome
+                    for c in crossings where c.here != Self.fakeHome && !c.returning { pullBack(c) }
+                    applyVisibility()
+                    dump("刚退回", p)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in dump("走回来 0.5 秒", p) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [self] in
+                        dump("走回来以后", p)
+                        current = here
+                        p.spaceID = here
+                        applyVisibility()
+                        dump("还原", p)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -545,7 +616,7 @@ final class StepBackInAction: PetAction {
         let b = ctx.world.visibleFrame(near: CGPoint(x: m.midX, y: m.midY))
         let half = pet.metrics.bodyWidth / 2
         pet.facingOverride = -edge
-        pet.walk(to: edge > 0 ? b.maxX - half * 1.6 : b.minX + half * 1.6, speed: 0.9)
+        pet.walk(to: edge > 0 ? b.maxX - half * 2.4 : b.minX + half * 2.4, speed: 0.9)
     }
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
@@ -556,5 +627,6 @@ final class StepBackInAction: PetAction {
     func stop(_ pet: Pet) {
         pet.resetActionState()
         pet.edgeSlack = 0
+        Spaces.shared.endVisit(pet, stay: true)
     }
 }

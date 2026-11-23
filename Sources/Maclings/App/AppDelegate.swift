@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         setupStatusItem()
         restoreRoster()
+        Spaces.shared.afterRestore()
         handleTermination()
         startDemoIfRequested()
 
