@@ -38,7 +38,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| `App/` | 入口 `main.swift`、主循环 `AppDelegate`、菜单 `AppDelegate+Menu`（每只宠物的右键菜单、表演场景、假装开关、天气菜单）、多桌面 `Spaces`（含串门行为 `VisitSpaceAction`）、权限、调试快照 `Snapshot*` |
+| `App/` | 入口 `main.swift`、主循环 `AppDelegate`、菜单 `AppDelegate+Menu`（每只宠物的右键菜单、表演场景、假装开关、天气菜单）、多桌面 `Spaces`（含系统空间读取 `SystemSpaces`、串门行为 `VisitSpaceAction`、切走时退回来的 `StepBackInAction`）、权限、调试快照 `Snapshot*` |
 | `World/` | `WorldModel`：屏幕、窗口、平台、鼠标、晃鼠标检测；0.4.0 起还有真实世界的数据源：`SystemMonitor`（CPU / 内存 / 网络）、`SystemEvents`（锁屏、深浅色、电源、音量、开会、深夜）、`Weather`（Open-Meteo）、`InputWatcher`（键盘节奏、截图快捷键、文本光标位置） |
 | `Pet/` | `Pet`：一只宠物的状态和每帧逻辑；`Pet+Interaction`（站在同伴身上、记忆和音效小工具）、`Pet+Bubble`（鼻涕泡）、`Pet+Climb`（攀岩、倒挂）、`PetCollisions`（宠物之间碰撞）、`PetWindow` |
 | `Brain/` | `Brain`：打分和选择；`Behaviors`：候选行为；`PairSession` + `Social`：双宠会话（对话、打架、生闷气、背人、叠罗汉、模仿）；`Activities`：一起睡、吃喝洗澡、抢食、晃鼠标反应、抱怨；`Terrain`：地形行为（爬窗口、站不稳、扒住窗口侧边）；`PushOff`：使坏把同伴推下窗口；对真实世界的反应 `SystemReactions` / `SystemEventReactions` / `WeatherReactions` / `InputReactions`；`ChatLog`、`Diary` |
@@ -140,7 +140,7 @@
 
 0.4.0 新增的候选都在 `Behaviors.propose` 末尾按组加入（`systemCandidates`、`systemEventCandidates`、`weatherCandidates`、`inputCandidates`、`pushOffCandidates`、`edgeCandidates`），都要求站在地上，每个 key 各自有冷却（`pet.systemCooldown` / `systemReady`），权重键就是表里的 key。
 
-不在打分里、由事件直接触发的：`cursorShake`（主人晃鼠标）、`care`（菜单里喂食 / 喂水 / 洗澡）、系统事件的反应（`SystemEventReactions`，见 8.6）、串门 `visitSpace`（切桌面时 `Spaces` 调）、扒住窗口侧边 `grabbedWindow`（松手时 `grabWindowSideIfNear` 调）、开始打字时凑过来的 `watchTyping`（`InputWatcher.onTypingStart` → `WatchTypingAction.invite`）、推完窃笑 `snicker` 和被推下去生气 `pushedAngry`（`PushOffSession` 推出去之后直接接上）。
+不在打分里、由事件直接触发的：`cursorShake`（主人晃鼠标）、`care`（菜单里喂食 / 喂水 / 洗澡）、系统事件的反应（`SystemEventReactions`，见 8.6）、串门 `visitSpace`（切桌面时 `Spaces` 调）、探身子时你切走了退回来的 `stepBackIn`（`Spaces.pullBack` 调）、扒住窗口侧边 `grabbedWindow`（松手时 `grabWindowSideIfNear` 调）、开始打字时凑过来的 `watchTyping`（`InputWatcher.onTypingStart` → `WatchTypingAction.invite`）、推完窃笑 `snicker` 和被推下去生气 `pushedAngry`（`PushOffSession` 推出去之后直接接上）。
 
 ### 反应（`ReactionKind`）
 
@@ -476,14 +476,20 @@
 
 #### 多桌面（`App/Spaces.swift`）
 
-每个桌面有自己的宠物（0.4.0 后期重做过一次，见第 11 节踩坑）。
+每个普通桌面有自己的宠物；全屏 App 不算桌面（0.4.0 后期重做过两次，见第 11 节踩坑）。
 
-- **认桌面**：系统没有公开的桌面编号接口。每第一次见到一个桌面，就在那里放一个看不见的 1×1 标记窗口（`NSPanel`，透明度 0.01、不接收鼠标、`[.ignoresCycle, .stationary, .fullScreenAuxiliary]`，**不**设 `.canJoinAllSpaces`，所以它只属于出生的那个桌面），给一个编号。`activeSpaceDidChangeNotification` 来了以后等 0.15 秒，看哪个标记 `isOnActiveSpace`，就知道现在是第几个桌面；都不在就是新桌面，再放一个。编号只在这次运行里有效，重启后所有宠物住在启动时的桌面。
-- **宠物住哪里**：`Pet.spaceID`。宠物窗口**始终** `.canJoinAllSpaces`，显示还是隐藏由 `Spaces.applyVisibility` 自己 `orderFront` / `orderOut` 决定，不交给系统，所以宠物不会被困在某个桌面上。只有住在当前桌面的宠物在更新、在显示（`isActive`），别的暂停；暂停的宠物收到系统事件时一律排进反应队列（`busyForReaction` 里算忙），回来后再按当时的状态核对。
-- **串门**：切到一个没有宠物的桌面，1.5～3.5 秒后从刚才那个桌面挑一只醒着、闲着、最好奇的，把它的 `spaceID` 改成当前桌面，`VisitSpaceAction` 让它从离鼠标近的那一侧屏幕边探出半个身子，东张西望 3 秒多，然后按 0.55 + 0.4×好奇 的概率走进来**住下**（之后不会自动跟着你走），否则缩回去、回到原来的桌面（`sendBack`）。35% 的概率 4～9 秒后第二只也跟过来。中间你又切走了就取消（`switchSerial`）。
-- 拎着宠物切桌面：被拎着的那只住到新桌面（把它带过去）。
-- 新领养 / 叫回的住在当前桌面；菜单栏"召回所有宠物（到这个桌面）"调 `gatherHere`，把所有宠物的 `spaceID` 改成当前桌面。
-- 菜单栏"每个桌面住各自的宠物（切过去会来串门）"可以关掉：关掉后 `spaceID` 不再起作用，两只在每个桌面都显示、一直在动（0.3.0 的样子）。
+- **认空间**（`SystemSpaces`）：系统没有公开接口，用 SkyLight 的私有函数 `SLSMainConnectionID` + `SLSCopyManagedDisplaySpaces`（`dlopen` + `dlsym` 动态加载，旧名字 `CGS…` 也试）读主屏幕（`CGMainDisplayID`，"显示器具有单独的空间"关着时标识是 `Main`）的当前空间和全部空间：`ManagedSpaceID` 是编号，`type` 0 是普通桌面、4 是全屏 App，`uuid` 第一个桌面是空串；`Spaces` 数组是从左到右的顺序。`activeSpaceDidChangeNotification` 来了以后等 0.15 秒再读。
+  - 接口找不到（系统改了）时退回旧办法：每个第一次见到的空间放一个看不见的 1×1 标记窗口（不设 `.canJoinAllSpaces`，只属于出生的那个空间），看哪个 `isOnActiveSpace`；全屏靠"有别的 App 的普通窗口盖满整块主屏幕"推断（`coversMainScreen`）。这时没有顺序和 uuid：探身子从离鼠标近的一侧进来，重启后不记得住哪里。
+  - `MACLINGS_LOG=1` 启动时打印用的是哪种（`多桌面：用系统空间编号，现在在 #1`）。
+- **宠物住哪里**：`Pet.spaceID`。宠物窗口**始终** `.canJoinAllSpaces`，显示还是隐藏由 `Spaces.applyVisibility` 自己 `orderFront` / `orderOut` 决定，不交给系统，所以宠物不会被困在某个桌面上。只有住在当前空间的宠物在更新、在显示（`isActive`），别的暂停；暂停的宠物收到系统事件时一律排进反应队列（`busyForReaction` 里算忙），回来后再按当时的状态核对。
+- **记住住处**：每次显示隐藏后把每只住的桌面按 uuid 存进 UserDefaults `spaces.homes`（宠物 id → 桌面 uuid）；启动恢复时（`adopt(restoring: true)`）回到那个桌面，桌面没了就住当前空间。叫回、新领养的住当前空间。住的桌面被删掉了，切空间时搬到当前空间。
+- **串门**（普通桌面）：切到一个没有宠物的普通桌面，1.5～3.5 秒后从刚才那个空间挑一只醒着、闲着、最好奇的，`VisitSpaceAction` 让它从**原来桌面那一侧**的主屏幕边（原来的在左边就从左边）探出半个身子，东张西望 3 秒多，然后按 0.55 + 0.4×好奇 的概率走进来**住下**，否则缩回去、回原来的桌面。35% 的概率 4～9 秒后第二只也跟过来。中间你又切走了就取消（`switchSerial`）。
+- **探身子**（全屏 App）：切到全屏 App 时，概率 `peekChance` = 0.5、距上次至少 `peekCooldown` = 180 秒，才有一只探身子进来看看，**一定缩回去**，不跟第二只。
+- **整只画出来**（舞台窗口）：每只宠物在每个空间上有一个"舞台"窗口（`stages`，键是"空间|宠物 id"），不设 `.canJoinAllSpaces`，只属于创建时你所在的空间，所以只能在你到某个空间时给那里备好（`prepareStages`），之后一直摆在那里、用透明度显示隐藏（收起来再摆出来会跑到你当时所在的空间）。探身子期间（`crossings`）宠物自己的窗口藏起来，`syncStages` 每帧把它画到两个舞台上：这边的舞台和它的窗口同一个位置；原来桌面的舞台平移一个屏幕宽（`offset` = −side × 屏幕宽），屏幕边自然把它切成"头在这边、屁股在那边"。切换动画里两个舞台各跟着自己的空间滑，两半接在一起。
+- **结束**（`endVisit`）：走进来就住下；缩回去就站到原来桌面上那半身子所在的位置（`x + offset`，夹在屏幕里）；探头时被打断，普通桌面住下、全屏 App 回去。**探到一半你切走了**（`pullBack`）：退回原来的桌面，放在那边的位置，露在屏幕外的部分用 `edgeSlack` 放宽，`StepBackInAction` 从屏幕边走回来。
+- **被带进全屏 App 的**（拎进去、在全屏 App 里召回或领养的）：你离开那个全屏空间时跟着你走（`spaceID` 改成你去的空间），不会留在里面。全屏 App 里的宠物照旧按 0.3.0 的规则躲到角落。
+- 菜单栏"召回所有宠物（到这个桌面）"调 `gatherHere`，把所有宠物的 `spaceID` 改成当前空间。
+- 菜单栏"每个桌面住各自的宠物（切过去会来串门）"可以关掉：关掉后 `spaceID` 不再起作用，两只在每个空间都显示、一直在动（0.3.0 的样子）。
 
 #### 地形补充
 
@@ -523,7 +529,7 @@
 
 - 调试版"表演"菜单下半部分有假装开关（再点一次恢复）：电脑很热、内存很紧、断网、电量低、在开会、深夜、在打字（打开时还会马上叫一只过来，和真的开始打字一样）、下雨、下雪、又晴又热、很冷；再往下是点一下触发一次的"假装：你走开了 / 你回来了 / 切到深色 / 切到浅色 / 插上电源 / 音量开到最大 / 按了截图快捷键"。
 - 新增表演场景：`从屏幕边探头串门`（不真的切桌面，只演探头那段）、`放到窗口侧边`（模拟拎起来放到一个高度 > 300 的窗口侧边旁边，测扒住）、`把同伴推下窗口`（两只放到同一个窗口顶上直接开推，见上面"使坏"）。
-- `MACLINGS_LOG=1` 会打印系统事件（`系统事件：…`）、天气（`天气：东京 rain 16.0°C`）、"键盘感知已开启"、开始打字时叫过来的是谁（`开始打字：某某 凑过来看`）、切桌面（`切换桌面：回到家里 / 离开了家`）、串门的探头 / 走进来 / 缩回去、扒住窗口边的打算和结束原因、推下窗口（`某某 把 某某 推下去了`，带两只的位置和支撑面）。
+- `MACLINGS_LOG=1` 会打印系统事件（`系统事件：…`）、天气（`天气：东京 rain 16.0°C`）、"键盘感知已开启"、开始打字时叫过来的是谁（`开始打字：某某 凑过来看`）、切空间（`切换桌面：#1 → #307（全屏），这里住着 []`）、串门 / 探身子 / 走进来 / 缩回去 / 回到哪个空间 / 切走时退回、扒住窗口边的打算和结束原因、推下窗口（`某某 把 某某 推下去了`，带两只的位置和支撑面）。
 - 快照：`MACLINGS_SNAPSHOT_SET=v3` 里加了扇扇子、举天线、找到信号、捂耳朵、剪刀手、举伞、墨镜、围巾、堆雪人、雪人堆好和 Clawd 的五个腿部特写，以及戴东西的中间过程（掏睡帽 0.2、戴睡帽 0.6、戴墨镜 0.5、撑伞 0.4）；`=scenes` 的打架格子画出了烟尘里的手脚。
 - 攀爬分帧：v3 快照再加 `MACLINGS_CLIMB_SEQ=1`，只画一下攀爬往上、往下各 12 帧（见 8.5）。
 
@@ -600,6 +606,8 @@
 ## 11. 踩过的坑
 
 - **多桌面不能靠"窗口只属于一个桌面"来放宠物**：最初的做法是宠物窗口平时只属于启动时的"家"，串门时临时打开 `.canJoinAllSpaces`。问题是我们没法把窗口送到指定的桌面，只能开关"在所有桌面显示"：留在家里的那只只能等你回去（期间暂停、对深浅色都没反应），串门的那只则会跟着你划到每一个桌面，看起来像在屏幕坐标不变地瞬移；重启时你在哪个桌面哪里就成了家，用户看来就是"一只不见了"。现在宠物窗口始终在所有桌面显示，住哪里由我们自己记、自己显示隐藏。
+- **全屏 App 也是一个空间**：第一版多桌面只认"空间"，全屏 App（比如全屏的浏览器）也被当成一个没有宠物的桌面：每次切进去，最好奇的那只就来串门、住在里面，你切回普通桌面时那里还有另一只，不算空桌面，它就一直留在全屏 App 里，用户看来就是"它跑到另一个桌面去了"。标记窗口没法知道空间类型，所以改成读系统的空间列表（私有接口，带退回）。
+- **"在所有桌面显示"的窗口不跟着空间滑**：切换动画里它停在屏幕上不动，所以探身子时不能用宠物自己的窗口画，要用只属于那个空间的舞台窗口。
 - **SwiftPM 在 Claude Code 的沙盒里报 "Invalid manifest"**：`swift build` 要加 `--disable-sandbox`（`build.sh` 已经加了）。
 - **运行 App、`pkill`、探针要在沙盒外**：沙盒里连不上窗口服务器，也看不到别的进程。
 - **权限每次重编都丢**：临时签名（ad-hoc）时系统每次都当成新 App。先跑一次 `scripts/setup-signing.sh`：它生成一张自签名代码签名证书，放进单独的钥匙串 `~/Library/Keychains/maclings-signing.keychain-db`（不碰登录钥匙串，不改系统信任设置）。之后 `build.sh` 自动用它签名，签名要求固定为 `identifier "xyz.fi5h.maclings" and certificate leaf = H"..."`，重编不影响已经给的权限，可以用 `codesign -dr - build/Maclings.app` 确认。换电脑或删了这个钥匙串就要重新授权。也可以用 `MACLINGS_SIGN_IDENTITY` 指定别的证书。
@@ -638,7 +646,7 @@
 - **Clawd 的数据是原版素材**：公开发布前需要替换成自己画的。
 - **Codex 的原版 16 方向转头没有照搬**；0.2.0 新增的动作是照着原版风格设计的。
 - **只在单屏上测过**：多屏的地面高度切换有代码，但没实测。
-- **多桌面靠每个桌面一个标记窗口判断**：系统没有公开的桌面编号接口。多屏各自独立桌面（"显示器具有单独的空间"）时，标记只按主屏幕的当前桌面认，代码里没有专门处理；全屏 App 的桌面靠 `.fullScreenAuxiliary` 放标记，没有实测。
+- **多桌面用了私有接口**：`SLSCopyManagedDisplaySpaces` 系统升级可能改，改了会退回标记窗口的旧办法（全屏靠窗口大小推断，见 8.6 多桌面）。只按主屏幕的空间认，副屏各自切桌面不管。舞台窗口在非当前空间上挪位置、改透明度是否一直留在原空间，靠用户实机切换验证。
 - **专注模式没做**：原因见第 11 节。
 - **拖拽到窗口侧边扒住、串门、打字时盯着看、推下窗口**这类手感和时机只能让用户上手试，快照和假装开关只能验证画面和流程。
 - **没有自动化测试**：目前靠快照、日志和探针手动验证。

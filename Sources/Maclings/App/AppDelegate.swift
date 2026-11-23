@@ -72,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
         for pet in active.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
         collisions.resolve(active, dt: dt)
+        // 正在探身子的：画到两边空间的舞台窗口上
+        Spaces.shared.syncStages()
         store.tick(dt: dt)
 
         // 过了零点：给每只写昨天的日记
@@ -139,11 +141,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for species in SpeciesRegistry.all { store.adopt(speciesID: species.id, name: species.displayName) }
             store.save()
         }
-        for m in store.pets where m.isActive { bringOut(m) }
+        for m in store.pets where m.isActive { bringOut(m, restoring: true) }
     }
 
     /// 让一只已领养的宠物出现在桌面上
-    private func bringOut(_ memory: PetMemory) {
+    /// restoring：启动时恢复的（回到上次住的桌面）
+    private func bringOut(_ memory: PetMemory, restoring: Bool = false) {
         guard let species = SpeciesRegistry.species(id: memory.identity.speciesID),
               !pets.contains(where: { $0.id == memory.id }) else { return }
         memory.isActive = true
@@ -157,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pets.append(pet)
         drop(pet)
-        Spaces.shared.adopt(pet)
+        Spaces.shared.adopt(pet, restoring: restoring)
     }
 
     /// 领养一只新的
