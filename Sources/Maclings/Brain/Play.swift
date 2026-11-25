@@ -14,6 +14,8 @@ final class HideSeekSession: PairSession {
     private let window: CGWindowID?
     private var spotX: CGFloat
     private var seekLegs = 0
+    /// 躲在屏幕边外面的：已经开始走回来了
+    private var walkedBack = false
     private var giveUpAt = Double.random(in: 18...28)
 
     /// 找个地方躲：优先躲到盖住地面的窗口后面，没有就躲到屏幕边外面（只露一点点）
@@ -93,7 +95,14 @@ final class HideSeekSession: PairSession {
                 phase = .found(until: age + 2.5)
             }
         case .found(let until):
-            if age > until {
+            // 躲在屏幕边外面的：笑完 / 欢呼完再走回来（边做动作边走会被取消），走回来才结束（结束时收回 edgeSlack）
+            if window == nil && !walkedBack && (hider.gestureDone || age > until) {
+                walkedBack = true
+                let b = ctx.world.visibleFrame(near: hider.pos)
+                hider.walk(to: clamp(hider.pos.x, b.minX + hider.metrics.bodyWidth, b.maxX - hider.metrics.bodyWidth), speed: 1.2)
+            }
+            let back = window != nil || (walkedBack && hider.walkArrived)
+            if age > until && back || age > until + 5 {
                 Social.updateRelationship(ctx, hider, seeker) { $0.affinity += 0.04 }
                 phase = .done
                 end()
@@ -105,11 +114,6 @@ final class HideSeekSession: PairSession {
 
     private func reveal(_ hider: Pet, _ seeker: Pet, found: Bool) {
         hider.hideBehind = nil
-        if window == nil {
-            // 从屏幕边外面走回来（走回来之前一直允许站在边外，会话结束时再收回）
-            let b = hider.lastContext?.world.visibleFrame(near: hider.pos) ?? .zero
-            hider.walk(to: clamp(hider.pos.x, b.minX + hider.metrics.bodyWidth, b.maxX - hider.metrics.bodyWidth), speed: 1.2)
-        }
         seeker.stopWalking()
         Social.face(hider, seeker)
         Social.face(seeker, hider)

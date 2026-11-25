@@ -731,6 +731,11 @@ final class Pet {
     @discardableResult
     func playGesture(_ g: Gesture) -> Bool {
         guard let range = species.renderer.gestures[g] else { return false }
+        // 调试：整段动作取消了正在走的路（"先 walk 再 playGesture" 的写法，走路不会发生）
+        if Brain.logging && walkTarget != nil {
+            print(String(format: "%8.1f", age), species.id, "⚠️ 做 \(g.name) 取消了走路（\(brain.current?.key ?? "-")）")
+            fflush(stdout)
+        }
         stopWalking()
         gesture = g
         gestureTime = 0

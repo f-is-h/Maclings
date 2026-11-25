@@ -583,6 +583,9 @@ final class CoolOffAction: PetAction {
     private let leaving: Bool
     private var t = 0.0
     private var arrived = false
+    /// 走开的目标（跺完脚才出发）、出发的时刻
+    private var leaveTo: CGFloat?
+    private var walkFrom = 0.0
     private let duration = Double.random(in: 10...18)
 
     init(from other: Pet, leaving: Bool) {
@@ -600,14 +603,9 @@ final class CoolOffAction: PetAction {
             let d = CGFloat.random(in: 220...380)
             var tx = clamp(pet.pos.x + away * d, r.lowerBound + 10, r.upperBound - 10)
             if abs(tx - pet.pos.x) < 120 { tx = clamp(pet.pos.x - away * d, r.lowerBound + 10, r.upperBound - 10) }
+            leaveTo = tx
             pet.playGesture(.intent(.angry))
             pet.sound(.angry, intensity: 0.5)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak pet] in
-                guard let pet, pet.brain.current?.key == "coolOff" else { return }
-                pet.lookOverride = nil
-                pet.facingOverride = nil
-                pet.walk(to: tx, speed: 1.3)
-            }
         } else {
             pet.playGesture(.intent(.angry))
         }
@@ -616,7 +614,17 @@ final class CoolOffAction: PetAction {
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
         if leaving && !arrived {
-            if (t > 1 && pet.walkArrived) || t > 7 { arrived = true; pet.stopWalking() } else { return true }
+            // 跺完脚再走开（边跺脚边走会定着滑过去）
+            if let tx = leaveTo {
+                guard pet.gestureDone || t > 3.2 else { return true }
+                leaveTo = nil
+                walkFrom = t
+                pet.lookOverride = nil
+                pet.facingOverride = nil
+                pet.walk(to: tx, speed: 1.3)
+                return true
+            }
+            if pet.walkArrived || t - walkFrom > 7 { arrived = true; pet.stopWalking() } else { return true }
         }
         if !leaving && !arrived && pet.gestureDone { arrived = true }
         guard arrived else { return true }
