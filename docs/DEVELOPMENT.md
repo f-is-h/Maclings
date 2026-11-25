@@ -426,6 +426,7 @@
 - **降落伞**：从墙上 / 天花板松手、离地够高时，按冒险程度有机会打开（`pet.parachuting`），下落速度限制在约 70 点/秒，左右飘，落地收起。
 - **新站姿**：`sitEdge` 坐在窗口顶边（或 Dock 上）晃腿；`peekOver` 趴在窗口顶边探头往下看；`teeter` 窗口突然缩小时在边上手乱挥，65% 稳住往里退，35% 掉下去。
 - **遮挡**：`pose.occluders`（本地坐标的矩形）里的部分不画、也不接收点击。捉迷藏躲在窗口后面时用它；没有能躲的窗口就躲到屏幕边外面（`pet.edgeSlack` 允许走出屏幕）。
+- **窗口短暂消失不算关掉**：切深浅色、App 重绘时，窗口会在系统窗口列表里消失一两帧。站在窗口上的宠物 `liveFrame` 拿不到时，0.6 秒内（`Pet.windowMissingFor`）按上一帧的位置 `lastSupportFrame` 继续站着，超过 0.6 秒才当成窗口关了、脚下一空。原来一切深色模式，站在窗口顶上的都会掉下来。
 - **窗口事件**：`WorldModel.newWindows` 记录新弹出的大窗口（一次冒出很多的不算），附近的宠物吓一跳、看一眼；`isFullscreen(near:)` 检测盖满整块屏幕的窗口，地上的宠物会躲到角落坐着。
 - **前台调度缩略图**：`WorldModel.stageThumbnails` 认出缩略图（和 WindowManager 的窗口完全重叠）；站在上面时脚底比外框顶边低 `stageTopInsetRatio`（没授权时的估计值 0.03；实测各缩略图在 0～0.1 之间）；缩略图换组原地变大小时当作脚下的东西没了。缩略图上下只隔十几点，平台不套用"顶上 30 点内有窗口就站不下"的规则，只扣真正压住顶边的部分。
 - **前台调度精确边缘**（`World/StageCalibrator.swift`，需要屏幕录制权限，默认关）：菜单「让宠物看清前台调度的缩略图」打开后才申请权限。缩略图是系统直接合成的，和它同尺寸的 WindowManager 窗口截出来是空白（2026-11-19 实测），所以用 ScreenCaptureKit 对同一块屏幕截两张：实际画面（去掉自己的宠物窗口）和只有壁纸（层级最低、铺满屏幕的那几个窗口）。两张不一样的像素就是缩略图，逐列找最上面连续几行都不同的像素，拟合成一条斜线，得到左右两端的顶边高度和看得见的左右范围，按缩略图尺寸缓存。`topInset(of:frame:x:)` 按 x 在两端之间插值，平台只取看得见的那段。`MACLINGS_STAGE_DUMP=<目录>` 会把截到的图存下来，`MACLINGS_LOG=1` 打印量出来的比例。
@@ -455,7 +456,14 @@
 | 电量低（状态） | 没接电且电量 ≤ 20% | 候选 `lowBattery`；走路 ×0.6 |
 | 深夜（状态） | 0:00～4:59 | 精力消耗 ×1.6；你还在用电脑时候选 `nagSleep`：走到鼠标下面用宠物语催你睡觉（翻译器里能看到，词库在 `Phrasebook` 的 `.goodnight` + `.owner`） |
 
-- 一次性事件由 `SystemEventReactions.handle` 分给每只，错开 0.25～0.7 秒各自反应；正在和同伴做事、被拎着、在空中的不打断。大多数反应是 `GestureSequenceAction`：按顺序做几段整段动作，每步取这个物种会的第一个。
+- 一次性事件由 `SystemEventReactions.handle` 分给每只，错开 0.25～0.7 秒各自反应。大多数反应是 `GestureSequenceAction`：按顺序做几段整段动作，每步取这个物种会的第一个。
+- **反应排队**（`PendingReaction`，`Pet.pendingReactions`）：每个反应带 `key`、过期时间 `expires`、到时再核对的 `valid` 和生成动作的 `make`。
+  - 现在不方便的先排进队列，不打断：`busyForReaction`（不在当前桌面、不在地上、被拎着、和同伴做事、在爬、站在同伴头上、站不稳、有强加的站姿）、睡着、或者 `doingSomething`（手上的行为不是 idle / wander / watchCursor / gesture，比如走去爬墙、追鼠标、吃东西）。打断这些会松手掉下来，或者把有目的的事做到一半丢掉。
+  - 同一个 `key` 只留最新的一个（先切深色又切回浅色，只剩"摘帽子"）。
+  - `Brain` 在手上没有行为、`busyForReaction` 为假、没睡着时调 `takePendingReaction`：过期的、`valid` 不再成立的直接丢掉（比如开会已经结束），取到第一个有效的就 `force` 开始。
+  - 各反应的等待上限：截图 3 秒（晚了就没意义）、音量最大 6 秒、开会 30 秒（还得在开会）、深浅色 120 秒、你走开 1 小时，其他见 `SystemEventReactions`。
+  - 深浅色共用一个 `key`（`appearance`），戴 / 摘睡帽是序列里的一步（`GestureSequenceAction` 的 `.run` / `.wait`）：深色"张望 → 掏出睡帽戴上 → 打哈欠"，浅色"捂脸 → 摘睡帽 → 伸懒腰"。`valid` 核对现在还是不是那个模式、帽子戴没戴，切过去又切回来的不会白戴一次。睡着的直接戴上，不排队。
+  - `MACLINGS_LOG=1` 打印"先记下，做完手上的事再做：xxx"和"丢掉过时的反应：xxx"。
 - `userIdle`（你多久没动鼠标键盘）读的是 `CGEventSource.secondsSinceLastEventType`，不需要输入监控权限。
 
 #### 天气（`World/Weather.swift` + `Brain/WeatherReactions.swift` + `Pet.applyWeather`）
