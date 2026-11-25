@@ -87,6 +87,13 @@ enum SnapshotV3 {
         add("冷：围巾", .none) { $0.props.scarf = true; $0.facing = -1 }
         add("下雪 堆雪人", .none) { $0.props.scarf = true; $0.props.snowfall = 1; $0.props.snowman = 0.6; $0.props.snowmanDX = 70 }
         add("雪人堆好", .none) { $0.props.scarf = true; $0.props.snowfall = 1; $0.props.snowman = 1; $0.props.snowmanDX = 70 }
+        // 0.5.0 涂鸦：画一半、画完（几种图案）、擦到一半
+        add("涂鸦 画一半", .none) { $0.facing = 1; $0.armRaise = 0.5; $0.props.doodle = 0.5; $0.props.doodleDX = 58; $0.props.doodleKind = 2 }
+        for k in 0..<Doodle.kinds.count {
+            add("涂鸦 \(Doodle.kinds[k])", .none) { $0.facing = k % 2 == 0 ? 1 : -1; $0.props.doodle = 1; $0.props.doodleDX = k % 2 == 0 ? 58 : -58
+                $0.props.doodleKind = k; $0.props.doodleColor = Doodle.crayons[k % Doodle.crayons.count] }
+        }
+        add("涂鸦 擦一半", .none) { $0.facing = 1; $0.props.doodle = 1; $0.props.doodleFade = 0.5; $0.props.doodleDX = 58; $0.props.doodleKind = 0 }
         // Clawd 用腿做文章的特写（Codex 不会，画成站着）
         for (name, t) in [("tapFoot", 0.1), ("kick", 0.05), ("kick", 0.4), ("march", 0.0), ("march", 0.3), ("tiptoe", 0.5), ("paw", 0.0)] {
             add("\(name) \(t)", .none) { $0.gesture = .special(name); $0.gestureTime = t; $0.gestureDuration = 3 }

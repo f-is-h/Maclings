@@ -177,6 +177,20 @@ extension AppDelegate {
         return item
     }
 
+    // MARK: - 活泼等级
+
+    func mischiefMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "活泼等级", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        for lv in Mischief.levels {
+            let it = ClosureMenuItem(title: "\(lv.name)：\(lv.note)") { Mischief.level = lv.level }
+            it.state = Mischief.level == lv.level ? .on : .off
+            m.addItem(it)
+        }
+        item.submenu = m
+        return item
+    }
+
     // MARK: - 外观
 
     /// Codex 的像素感：格子多大（关 / 细 / 中 / 粗）
@@ -432,6 +446,22 @@ extension AppDelegate {
         add("晃鼠标的反应") { a, b, ctx in
             a.brain.force(CursorShakeReaction(), a, ctx)
             b.brain.force(CursorShakeReaction(), b, ctx)
+        }
+        // 0.5.0
+        add("抓住光标挂着") { a, _, ctx in
+            // 把光标放到它头顶上方一点再扑（光标在 500 点外它追不上）
+            a.brain.force(ChaseCursorAction(grab: true), a, ctx)
+        }
+        add("涂鸦") { [weak self] a, b, ctx in
+            guard let (side, x) = DoodleAction.target(for: a, ctx.world) else {
+                _ = self?.together(a, b, ctx, retry: "涂鸦")
+                return
+            }
+            a.brain.force(DoodleAction(side: side, targetX: x), a, ctx)
+        }
+        add("Dock 图标弹跳") { a, b, _ in
+            // 假装有个 App 在宠物脚下的 Dock 位置启动
+            DockReactions.appLaunched(iconX: a.pos.x + 30, pets: [a, b]) { [weak self] in self?.lastContext }
         }
         return list
     }

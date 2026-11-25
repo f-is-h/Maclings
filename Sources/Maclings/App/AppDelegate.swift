@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Spaces.shared.start { [unowned self] in self.pets }
         InputWatcher.shared.onScreenshot = { SystemEvents.shared.fire(.screenshot) }
         InputWatcher.shared.onTypingStart = { [unowned self] in WatchTypingAction.invite(self.pets, self.lastContext) }
+        DockWatcher.shared.start()
+        DockWatcher.shared.onAppLaunch = { [weak self] x, _ in
+            guard let self else { return }
+            DockReactions.appLaunched(iconX: x, pets: self.pets) { [unowned self] in self.lastContext }
+        }
         SystemEvents.shared.onEvent = { [weak self] e in
             guard let self else { return }
             SystemEventReactions.handle(e, pets: self.pets) { [unowned self] in self.lastContext }
@@ -212,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "翻译器…") { [weak self] in self?.showTranslator() })
         if DebugMode.enabled && pets.count >= 2 { menu.addItem(showOffMenu()) }
         menu.addItem(soundMenu())
+        menu.addItem(mischiefMenu())
         menu.addItem(pixelArtMenu())
         menu.addItem(stageMenuItem())
         menu.addItem(.separator())

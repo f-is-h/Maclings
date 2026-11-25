@@ -123,6 +123,9 @@ final class Pet {
     var climbMove = ClimbMove()
     /// 扑鼠标扑到一半（两只扑到一起会撞成一团）
     var pouncing = false
+    /// 抓着鼠标光标挂着（活泼等级 ≥ 1 的恶作剧，`ChaseCursorAction` 扑上去时抓住）。
+    /// 期间窗口不接收鼠标：你照常点东西，它只是挂在光标上
+    private(set) var hangingOnCursor = false
     /// 躲在哪个窗口后面（捉迷藏）
     var hideBehind: CGWindowID?
     /// 躲到屏幕边外面时允许走出屏幕多少（捉迷藏）
@@ -760,8 +763,9 @@ final class Pet {
         stanceOverride = nil
         facingOverride = nil
         climbVelocity = 0
-        // 行为结束时还挂在墙上 / 天花板上：松手
+        // 行为结束时还挂在墙上 / 天花板上 / 光标上：松手
         if isClimbing { letGo() }
+        releaseCursor()
         speech = nil
         props.held = nil
     }
@@ -785,6 +789,35 @@ final class Pet {
         if isGrounded { hop(vy: 260, vx: 0) }
         spawnHearts(1)
     }
+
+    // MARK: - 抓着光标挂着
+
+    /// 伸手抓住光标：之后跟着光标走（用拖拽的物理和姿势），头顶贴着光标尖
+    func grabCursor() {
+        let top = species.renderer.anchors(for: pose, metrics: metrics).headTop
+        dragOffset = CGVector(dx: -top.x, dy: -(top.y + 2))
+        dragVelocity = .zero
+        dragMoved = false
+        pouncing = false
+        parachuting = false
+        props.parachute = 0
+        lastSupportFrame = nil
+        support = .dragged
+        hangingOnCursor = true
+    }
+
+    /// 松手：按光标最近的速度甩出去（甩得快就是被你甩下来的）
+    func releaseCursor() {
+        guard hangingOnCursor else { return }
+        hangingOnCursor = false
+        support = .air
+        airOwnedByAction = false
+        vel = (dragVelocity * 0.6).clamped(to: 1400)
+        if vel.length > 500 { remember(.thrown(speed: Double(vel.length))) }
+    }
+
+    /// 光标最近的移动速度（点/秒），挂着时用来判断是不是被甩了
+    var hangSpeed: CGFloat { dragVelocity.length }
 
     // MARK: - 鼠标操作（来自 PetView）
 
@@ -1113,7 +1146,7 @@ final class Pet {
         // 只有鼠标在身上时才接收点击，其余区域点击穿透到下面的窗口
         // 躲在窗口后面的部分不接收点击（让给前面的窗口）
         let hidden = pose.occluders.contains { $0.offsetBy(dx: pos.x, dy: pos.y).contains(cursor) }
-        let hot = support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden)
+        let hot = !hangingOnCursor && (support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden))
         if panel.ignoresMouseEvents == hot { panel.ignoresMouseEvents = !hot }
         view.needsDisplay = true
     }

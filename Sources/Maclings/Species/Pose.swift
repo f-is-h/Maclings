@@ -188,6 +188,13 @@ struct PropState {
     /// 堆雪人：0 没有 … 1 堆好了；snowmanDX 是雪人相对脚底的水平位置
     var snowman: CGFloat = 0
     var snowmanDX: CGFloat = 0
+    /// 涂鸦（0.5.0）：画到哪了 0 没有 … 1 画完；doodleFade 1 清楚 … 0 擦掉了；
+    /// doodleDX 是涂鸦中心相对脚底的水平位置，doodleKind 画什么（`Doodle`），doodleColor 蜡笔颜色
+    var doodle: CGFloat = 0
+    var doodleFade: CGFloat = 1
+    var doodleDX: CGFloat = 0
+    var doodleKind = 0
+    var doodleColor: UInt32 = 0xe5484d
     /// 打架时的烟尘团强度 0…1，以及中心相对脚底的水平偏移（点）。只由打架双方中的一只来画
     var fightCloud: CGFloat = 0
     var fightCloudDX: CGFloat = 0

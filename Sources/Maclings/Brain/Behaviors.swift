@@ -126,6 +126,7 @@ enum Behaviors {
         out += weatherCandidates(pet, ctx)
         out += inputCandidates(pet, ctx)
         out += pushOffCandidates(pet, ctx)
+        out += doodleCandidates(pet, ctx)
         out += edgeCandidates(pet, ctx)
 
         // 饿了、渴了、脏了：跟主人抱怨
@@ -352,12 +353,33 @@ final class ChaseCursorAction: PetAction {
     let boredomRelief = 0.08
     private var t = 0.0
     private var pounced = false
+    /// 扑上去时抓不抓光标（活泼等级 ≥ 1，三成左右；调试表演可以指定一定抓）
+    private let wantsGrab: Bool
+
+    init(grab: Bool? = nil) {
+        wantsGrab = grab ?? (Mischief.allows(1) && Double.random(in: 0..<1) < 0.35)
+    }
+    /// 抓着光标挂了多久、打算挂多久、光标停了多久
+    private var hang = -1.0
+    private let hangFor = Double.random(in: 3...7)
+    private var still = 0.0
 
     func start(_ pet: Pet, _ ctx: BrainContext) {}
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
+        if hang >= 0 { return updateHang(pet, ctx, dt: dt) }
         if pounced {
+            // 往上扑的时候头顶碰到光标：伸手抓住，挂在上面（只差一点，贴上去不会跳一下）
+            let c = ctx.world.cursor
+            if wantsGrab, !pet.isGrounded, abs(c.x - pet.pos.x) < 35, abs(c.y - (pet.pos.y + pet.metrics.height)) < 14 {
+                pet.grabCursor()
+                pet.expressionOverride = .happy
+                pet.sound(.happy, intensity: 0.6)
+                hang = 0
+                if Brain.logging { print("    \(pet.name) 抓住光标挂着（打算 \(String(format: "%.1f", hangFor)) 秒）"); fflush(stdout) }
+                return true
+            }
             if pet.isGrounded {
                 pet.react(.happy, 0.8)
                 return false
@@ -385,6 +407,29 @@ final class ChaseCursorAction: PetAction {
             pet.walk(to: c.x, speed: 1.7)
         }
         return t < 7 && c.distance(to: pet.headPoint) < 600
+    }
+
+    /// 挂在光标上：晃腿、开心；挂够了、你一点鼠标、光标停太久就松手，甩得太快就被甩下来
+    private func updateHang(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
+        if pet.support != .dragged {
+            // 已经松手了：等落地
+            if pet.isGrounded { pet.react(.happy, 0.8); return false }
+            return hang < hangFor + 6
+        }
+        hang += dt
+        still = ctx.world.cursorStillTime > 0.2 ? still + dt : 0
+        let shaken = pet.hangSpeed > 2200
+        let clicked = CGEventSource.buttonState(.combinedSessionState, button: .left) || CGEventSource.buttonState(.combinedSessionState, button: .right)
+        if hang > hangFor || shaken || clicked || still > 2.5 {
+            pet.releaseCursor()
+            pet.expressionOverride = shaken ? .surprised : nil
+            if shaken { pet.sound(.surprised, intensity: 0.6) }
+            if Brain.logging {
+                let why = shaken ? "被甩下来" : clicked ? "你点了鼠标" : still > 2.5 ? "光标不动了" : "挂够了"
+                print("    \(pet.name) 松开光标：\(why)"); fflush(stdout)
+            }
+        }
+        return true
     }
 }
 

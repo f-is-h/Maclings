@@ -11,11 +11,15 @@ enum PropsRenderer {
     static func drawBehind(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                            pose: PetPose, metrics: PetMetrics) {
         guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 || props.parachute > 0.01
-                || !pose.climbHolds.isEmpty || props.level(props.umbrellaUp, props.umbrellaOn) > 0.01 || props.snowman > 0.01 else { return }
+                || !pose.climbHolds.isEmpty || props.level(props.umbrellaUp, props.umbrellaOn) > 0.01 || props.snowman > 0.01
+                || props.doodle > 0.01 else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
             if !pose.climbHolds.isEmpty && pose.stance == .climb { s.climbHolds() }
             if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX) }
+            if props.doodle > 0.01 && props.doodleFade > 0.01 {
+                s.doodle(props.doodle, fade: props.doodleFade, dx: props.doodleDX, kind: props.doodleKind, color: Pal.rgb(props.doodleColor))
+            }
             let um = props.level(props.umbrellaUp, props.umbrellaOn)
             if um > 0.01 && props.parachute < 0.01 {
                 // 从手里掏出收着的伞，"啪"地撑开；收伞倒过来
@@ -686,6 +690,37 @@ private struct Scene {
         // 两颗纽扣
         p.circle(CGPoint(x: c1.x, y: c1.y + r1 * 0.3), e, fill: Pal.outline)
         p.circle(CGPoint(x: c1.x, y: c1.y - r1 * 0.15), e, fill: Pal.outline)
+    }
+
+    // MARK: 涂鸦
+
+    /// 涂鸦：按笔画顺序一笔一笔画出来（v 是画到哪了），擦的时候整体变淡。画在身边离地面一点的"屏幕上"
+    func doodle(_ v: CGFloat, fade: CGFloat, dx: CGFloat, kind: Int, color: CGColor) {
+        let strokes = Doodle.strokes(kind)
+        let size = Doodle.halfSize(m, cell: p.px ? p.s : 0)
+        let c = CGPoint(x: dx, y: size + 6)
+        func pt(_ q: CGPoint) -> CGPoint { CGPoint(x: c.x + q.x * size, y: c.y + q.y * size) }
+        // 按总长度分配进度
+        let lengths = strokes.map { s in zip(s, s.dropFirst()).reduce(CGFloat(0)) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) } }
+        var left = lengths.reduce(0, +) * min(1, v)
+        let path = CGMutablePath()
+        for (s, len) in zip(strokes, lengths) where left > 0 && s.count > 1 {
+            path.move(to: pt(s[0]))
+            if left >= len {
+                for q in s.dropFirst() { path.addLine(to: pt(q)) }
+            } else {
+                var rest = left
+                for (a, b) in zip(s, s.dropFirst()) {
+                    let d = hypot(b.x - a.x, b.y - a.y)
+                    if rest >= d { path.addLine(to: pt(b)); rest -= d; continue }
+                    let t = d > 0 ? rest / d : 0
+                    path.addLine(to: pt(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)))
+                    break
+                }
+            }
+            left -= len
+        }
+        p.stroke(path, color.copy(alpha: fade) ?? color, width: p.px ? p.s : 2.2)
     }
 
     // MARK: 打架烟尘
