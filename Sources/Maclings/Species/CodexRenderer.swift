@@ -9,7 +9,11 @@ struct CodexRenderer: PetRenderer {
     /// 参考画布 1 像素 = k 点
     private static let k: CGFloat = 0.38
     static let metrics = PetMetrics(bodyWidth: 143 * k, height: 169 * k, eyeHeight: 99 * k,
-                                    climbStride: 16, climbGrip: 66, footReach: 22 * k)
+                                    climbStride: 16, climbGrip: 66, footReach: 22 * k,
+                                    // 一步：脚相对胯前后各 12 参考像素，着地时从前退到后正好 24 像素
+                                    gaitStep: 2 * gaitReach * k)
+    /// 走路时脚相对胯最远伸出多少（参考像素，按走路速度；跑起来跟着步长变大）
+    private static let gaitReach: CGFloat = 12
 
     var style: RenderStyle { .smooth }
 
@@ -88,7 +92,8 @@ struct CodexRenderer: PetRenderer {
 
     /// 腿：站着（原版的方块腿）、坐着（脚掌朝前摊开）、悬空耷拉（参数是晃动相位）、
     /// 0.3.0 的 feet：从屁股连到两个指定的脚（参考画布绝对坐标，画面左、右），front 决定画在身体前面还是后面
-    enum Legs { case stand, sit, dangle(CGFloat), feet(CGPoint, CGPoint, front: Bool) }
+    /// stride：走路的两只脚，dx 是脚底相对胯往前多远、dy 是脚底离地多高（参考像素，朝右为前）
+    enum Legs { case stand, sit, dangle(CGFloat), feet(CGPoint, CGPoint, front: Bool), stride(CGVector, CGVector) }
 
     struct Rig {
         /// 整体抬高（参考像素，向上为正）
@@ -158,22 +163,6 @@ struct CodexRenderer: PetRenderer {
     static let idle = Row(durations: [280, 110, 110, 140, 140, 320].map { $0 * 6 }, rigs: [
         Rig(), Rig(face: .blink), Rig(), Rig(), Rig(), Rig(face: .blink),
     ])
-
-    /// 第 1 行：往右跑（往左跑是整体镜像）
-    static let run: Row = {
-        var rigs: [Rig] = []
-        for i in 0..<8 {
-            let ph = CGFloat(i) / 8 * 2 * .pi
-            var r = Rig(screenDX: 9)
-            r.lift = abs(sin(ph)) * 3
-            r.legL = (dx: sin(ph) * 7, lift: max(0, sin(ph)) * 9)
-            r.legR = (dx: -sin(ph) * 7, lift: max(0, -sin(ph)) * 9)
-            r.armL = .swing(-sin(ph))
-            r.armR = .swing(sin(ph))
-            rigs.append(r)
-        }
-        return Row(durations: timing(8, 120, 220), rigs: rigs)
-    }()
 
     /// 第 3 行：挥手
     static let wave = Row(durations: timing(4, 140, 280), rigs: [
@@ -535,11 +524,10 @@ struct CodexRenderer: PetRenderer {
                         legL: (dx: -3, lift: 0), legR: (dx: 3, lift: 0))
             r.headDX = CGFloat(sin(t * 7)) * 0.6
             if pose.moveSpeed > 5 {
-                // 背着走：小碎步
-                let ph = CGFloat(pose.moveTime * Double(pose.moveSpeed) / 85) * 2 * .pi / 0.98
-                r.legL = (dx: sin(ph) * 4, lift: max(0, sin(ph)) * 5)
-                r.legR = (dx: -sin(ph) * 4, lift: max(0, -sin(ph)) * 5)
-                r.lift = abs(sin(ph)) * 1.5
+                // 背着走：蹲着迈步，脚抬得低（步子和走路一样按距离推进，脚不滑）
+                let g = gait(pose, height: 5)
+                r.legs = .stride(g.l, g.r)
+                r.lift = -g.drop
                 return (r, left)
             }
             return (r, false)
@@ -589,10 +577,7 @@ struct CodexRenderer: PetRenderer {
             return (info.0.rig(at: pose.gestureTime, loop: info.loop), info.mirrors && left)
         }
 
-        if pose.moveSpeed > 5 {
-            // 走得越快，脚步越密
-            return (Self.run.rig(at: pose.moveTime * Double(pose.moveSpeed) / 85), left)
-        }
+        if pose.moveSpeed > 5 { return (walkRig(pose), left) }
 
         switch pose.expression {
         case .happy: return (Self.review.rig(at: pose.time), false)
@@ -1108,6 +1093,40 @@ struct CodexRenderer: PetRenderer {
             .concatenating(rig.pre)
     }
 
+    // MARK: - 走路
+
+    /// 原版的跑步行是 8 帧（7 × 120 ms + 220 ms）、腿只前后平移 7 像素，按时间放：Codex 每秒走几十点，
+    /// 着地的脚只跟得上身体的八分之一，看起来在滑。现在步子按走过的距离推进（pose.gaitPhase），
+    /// 着地的脚相对身体以走路速度往后退，在屏幕上不动；抬起的脚沿弧线往前迈。
+    /// 身体跟着着地那条腿的角度起伏：腿长不变，腿斜着时胯就低一点（两脚叉开时最低）。
+    private func gait(_ pose: PetPose, height: CGFloat) -> (l: CGVector, r: CGVector, drop: CGFloat, swing: CGFloat) {
+        // 脚相对胯前后各伸多远：着地半圈里从 +A 退到 −A，正好等于身体走的一步
+        let A = Self.metrics.gaitStepLength(at: pose.moveSpeed) / Self.k / 2
+        func foot(_ u: CGFloat) -> CGVector {
+            let u = u - floor(u)
+            if u < 0.5 { return CGVector(dx: A - 4 * A * u, dy: 0) }   // 着地：匀速往后退
+            let s = (u - 0.5) * 2                                          // 抬起：慢起慢落地往前迈
+            return CGVector(dx: -A + 2 * A * s * s * (3 - 2 * s), dy: height * sin(.pi * s))
+        }
+        let l = foot(pose.gaitPhase), r = foot(pose.gaitPhase + 0.5)
+        let ul = pose.gaitPhase - floor(pose.gaitPhase)
+        let planted = ul < 0.5 ? l.dx : r.dx
+        let L = Self.legLength
+        let drop = L - sqrt(max(0, L * L - planted * planted))
+        return (l, r, drop, A > 0 ? l.dx / A : 0)
+    }
+
+    private func walkRig(_ pose: PetPose) -> Rig {
+        let g = gait(pose, height: 8)
+        var r = Rig(screenDX: 9)   // 屏幕往前偏，和原版跑步行一样
+        r.lift = -g.drop
+        r.legs = .stride(g.l, g.r)
+        // 手和同侧的腿反着摆
+        r.armL = .swing(-g.swing)
+        r.armR = .swing(g.swing)
+        return r
+    }
+
     /// 身体整体上移量（参考像素）
     private func up(_ rig: Rig) -> CGFloat { rig.lift - rig.squat }
 
@@ -1229,6 +1248,7 @@ struct CodexRenderer: PetRenderer {
         // 腿
         switch rig.legs {
         case .stand: drawStandingLegs(ctx, rig, pose: pose, o: o)
+        case .stride(let a, let b): drawStrideLegs(ctx, a, b, up: up, o: o)
         case .sit, .dangle: break  // 坐着、耷拉的腿画在身体前面
         case .feet(let a, let b, let front):
             if !front { drawFeetLegs(ctx, a, b, up: up, o: o) }
@@ -1273,7 +1293,7 @@ struct CodexRenderer: PetRenderer {
         }
 
         switch rig.legs {
-        case .stand: break
+        case .stand, .stride: break
         case .sit: drawSittingLegs(ctx, up: up, o: o)
         case .dangle(let ph): drawDanglingLegs(ctx, up: up, phase: ph, o: o)
         case .feet(let a, let b, let front):
@@ -1415,6 +1435,15 @@ struct CodexRenderer: PetRenderer {
             let x = Self.hipX[i] + leg.dx + swing
             drawLeg(ctx, hip: CGPoint(x: x, y: top), foot: CGPoint(x: x, y: max(bottom, top + 10)),
                     knee: CGVector(dx: 0, dy: -1), o: o, straight: true)
+        }
+    }
+
+    /// 走路：胯固定在身体下面，腿从胯斜着伸到脚底；脚抬起来时膝盖往前弯
+    private func drawStrideLegs(_ ctx: CGContext, _ a: CGVector, _ b: CGVector, up: CGFloat, o: CGFloat) {
+        for (i, f) in [a, b].enumerated() {
+            let hip = CGPoint(x: Self.hipX[i], y: Self.hipY - up)
+            let foot = CGPoint(x: Self.hipX[i] + f.dx, y: Self.hipY + Self.legLength - f.dy)
+            drawLeg(ctx, hip: hip, foot: foot, knee: CGVector(dx: 1, dy: 0), o: o)
         }
     }
 

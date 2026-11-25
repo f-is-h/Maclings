@@ -2,7 +2,7 @@ import AppKit
 
 /// 0.3.0 的新站姿和道具：MACLINGS_SNAPSHOT_SET=v3。每格画了参考线（墙、天花板、窗口边），检查原点约定对不对。
 enum SnapshotV3 {
-    enum Guide { case none, wall, ceiling, edge, windowBelow, corner }
+    enum Guide { case none, wall, ceiling, edge, windowBelow, corner, track }
 
     static var poses: [(String, PetPose, Guide)] {
         var out: [(String, PetPose, Guide)] = []
@@ -23,6 +23,17 @@ enum SnapshotV3 {
                 add(String(format: "上 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph) } }
             for i in 0..<12 { let ph = CGFloat(i) / 12
                 add(String(format: "下 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph, dir: -1) } }
+            return out
+        }
+        if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] != nil {
+            // 调试：走路一圈拆成帧，地上的刻度跟着世界走（身体往前走了多远，刻度就往后挪多远），
+            // 着地的脚应该一直压在同一个刻度上
+            for (facing, speed, n) in [(CGFloat(1), CGFloat(60), 12), (-1, 60, 6), (1, 108, 6)] {
+                for i in 0..<n { let ph = CGFloat(i) / CGFloat(n)
+                    add(String(format: "走 %@ %.0f %.2f", facing > 0 ? "右" : "左", speed, ph), .track) {
+                        $0.facing = facing; $0.moveSpeed = speed; $0.moveTime = 1; $0.walkAmount = 1; $0.gaitPhase = ph } }
+            }
+            add("背着走 0.25", .track) { $0.stance = .carrying; $0.moveSpeed = 60; $0.moveTime = 1; $0.gaitPhase = 0.25 }
             return out
         }
         add("攀岩 扒住不动", .wall) { climb(&$0, facing: -1, phase: -1, step: 1) }
@@ -140,6 +151,13 @@ enum SnapshotV3 {
                 case .corner:
                     // 窗口在 facing 那一侧，顶角在原点
                     ctx.fill(CGRect(x: f > 0 ? 0 : -150, y: -60, width: 150, height: 60))
+                case .track:
+                    // 世界坐标里每 6 点一道刻度；身体相对世界走了 gaitPhase 圈 × 2 步
+                    let dist = pose.gaitPhase * 2 * m.gaitStepLength(at: pose.moveSpeed) * f
+                    ctx.fill(CGRect(x: -90, y: -6, width: 180, height: 6))
+                    ctx.setFillColor(CGColor(srgbRed: 0.85, green: 0.2, blue: 0.2, alpha: 1))
+                    var x = -90 - dist.truncatingRemainder(dividingBy: 6)
+                    while x < 90 { ctx.fill(CGRect(x: x - 0.4, y: -6, width: 0.8, height: 6)); x += 6 }
                 case .none:
                     break
                 }

@@ -281,6 +281,8 @@ struct PetPose {
     /// 走路速度（点/秒）和这次连续走了多久
     var moveSpeed: CGFloat = 0
     var moveTime: Double = 0
+    /// 走路的步子进度（圈数，一圈左右各迈一步），按走过的距离推进，见 `PetMetrics.gaitStep`
+    var gaitPhase: CGFloat = 0
     /// 落地后过了多久
     var sinceLanded: Double = 99
     /// 想蹲多低：1 正常，越小蹲得越低（蓄力跳之类）

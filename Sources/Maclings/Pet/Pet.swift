@@ -174,6 +174,8 @@ final class Pet {
     private var blinkTimer = Double.random(in: 1...4)
     private var blinkProgress: Double = -1
     private var walkPhase: CGFloat = 0
+    /// 走路的步子进度（圈数），按走过的距离推进，见 PetMetrics.gaitStep
+    private var gaitPhase: CGFloat = 0
     private var walkAmount: CGFloat = 0
     private var dangle: CGFloat = 0
     private var dizzyAmount: CGFloat = 0
@@ -927,6 +929,11 @@ final class Pet {
         moveTime = (moving || climbing) ? moveTime + dtD : 0
         walkAmount = lerp(walkAmount, moving ? 1 : 0, smoothing(10, dt))
         walkPhase += abs(walkVelocity) * dt * 0.16
+        // 步子按走过的距离推进（不按时间）：速度怎么变，着地的脚都钉在地上
+        if moving && metrics.gaitStep > 0 {
+            let v = abs(walkVelocity)
+            gaitPhase = (gaitPhase + v * dt / (2 * metrics.gaitStepLength(at: v))).truncatingRemainder(dividingBy: 1)
+        }
         let dangling = support == .dragged || support == .air || support == .floating || isCarried
         dangle = lerp(dangle, dangling ? 1 : 0, smoothing(12, dt))
         dizzyAmount = lerp(dizzyAmount, reaction?.kind == .dizzy ? 1 : 0, smoothing(6, dt))
@@ -1048,6 +1055,7 @@ final class Pet {
         )
         pose.stance = currentStance(moving: moving)
         pose.stanceProgress = CGFloat(mantleProgress ?? 0)
+        pose.gaitPhase = gaitPhase
         // 窗口边和屏幕边缘用同一套攀岩姿势（四条腿交替、Codex 腿长统一）；旧的"抱着边爬"手长腿短，不再用
         pose.climbHug = wallWindow != nil   // 爬的是窗口边：姿势和屏幕边一样，Clawd 的手伸进窗口那一侧
         if case .wall = support, mantleProgress == nil { fillClimbPose(&pose) }

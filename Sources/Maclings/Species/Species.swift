@@ -13,6 +13,16 @@ struct PetMetrics {
     var climbGrip: CGFloat = 60
     /// 站着时最外侧那只脚的外沿离中心多远（站在窗口顶上时不让脚踩到圆角外面）。0 表示按身宽的 0.3 估
     var footReach: CGFloat = 0
+    /// 走路一步的步长（点）：身体每走这么远迈一步，步子按走过的距离推进（`PetPose.gaitPhase`），着地的脚钉在地上不滑。
+    /// 0 表示不用（Clawd 的原版逐帧动画按时间放）
+    var gaitStep: CGFloat = 0
+    /// 走得比这个速度快时步子跟着变大，最多 1.25 倍（跑起来步频不会快得发虚）
+    var gaitRunFrom: CGFloat = 80
+
+    /// 某个速度下实际的步长。Pet 推进步子和绘制器摆脚都用它，两边必须一致，否则脚会滑
+    func gaitStepLength(at speed: CGFloat) -> CGFloat {
+        gaitStep * min(1.25, max(1, speed / gaitRunFrom))
+    }
 }
 
 /// 性格：同一套行为，乘上不同的权重就是不同的性格
@@ -113,7 +123,7 @@ enum SpeciesRegistry {
         displayName: "Codex",
         metrics: CodexRenderer.metrics,
         personality: Personality(
-            walkSpeed: 85,
+            walkSpeed: 60,
             curiosity: 0.9,
             playfulness: 1.4,
             sociability: 0.9,
