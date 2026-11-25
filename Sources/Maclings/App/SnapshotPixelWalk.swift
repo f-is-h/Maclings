@@ -7,7 +7,9 @@ import AppKit
 enum SnapshotPixelWalk {
     static func render(to path: String) {
         let s = SpeciesRegistry.codex
-        let speed: CGFloat = 60, dt: CGFloat = 1 / 60, frames = 36
+        // 速度和起点故意不对齐格子（每帧走的不是整格、起点带小数），身体对齐和脚的补偿才会真的用上
+        let env = ProcessInfo.processInfo.environment
+        let speed = CGFloat(Double(env["MACLINGS_PW_SPEED"] ?? "") ?? 47), dt: CGFloat = 1 / 60, frames = 36
         let rowH: CGFloat = 6, width: CGFloat = 150
         let scale: CGFloat = 2
         let size = CGSize(width: width * 2 + 20, height: rowH * CGFloat(frames))
@@ -20,7 +22,7 @@ enum SnapshotPixelWalk {
         // 左边朝右走，右边朝左走
         for (col, facing) in [(0, CGFloat(1)), (1, -1)] {
             var phase: CGFloat = 0
-            let x0: CGFloat = CGFloat(col) * (width + 20) + (facing > 0 ? 30 : width - 30)
+            let x0: CGFloat = CGFloat(col) * (width + 20) + (facing > 0 ? 30.3 : width - 30.3)
             for i in 0..<frames {
                 let x = x0 + facing * speed * dt * CGFloat(i)
                 var p = PetPose()

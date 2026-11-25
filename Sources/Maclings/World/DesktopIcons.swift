@@ -21,34 +21,50 @@ final class DesktopIcons {
 
     // MARK: 读
 
-    /// 最多每 3 秒读一次（问 Finder 要辅助功能树不便宜）
+    private let queue = DispatchQueue(label: "maclings.desktop-icons")
+    private var reading = false
+
+    /// 最多每 3 秒读一次，在后台读（问 Finder 要辅助功能树是跨进程的，Finder 卡住时不能拖住动画）
     func refreshIfNeeded() {
-        guard Date().timeIntervalSince(lastRead) > 3 else { return }
+        guard !reading, Date().timeIntervalSince(lastRead) > 3 else { return }
         lastRead = Date()
         guard AXIsProcessTrusted(),
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
             icons = []; return
         }
+        let pid = finder.processIdentifier
         let primaryH = NSScreen.screens.first?.frame.height ?? 0
+        reading = true
+        queue.async { [weak self] in
+            let out = Self.readIcons(pid: pid, primaryH: primaryH)
+            DispatchQueue.main.async {
+                self?.icons = out
+                self?.reading = false
+            }
+        }
+    }
+
+    /// 桌面是 Finder 应用下面的 AXScrollArea（普通 Finder 窗口是 AXWindow、菜单栏是 AXMenuBar，都不进去），
+    /// 图标是它里面（可能再隔一层分组）的 AXImage
+    private static func readIcons(pid: pid_t, primaryH: CGFloat) -> [Icon] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
         var out: [Icon] = []
-        // 桌面是 Finder 应用下面的一个滚动区域，图标是里面（可能再隔一层分组）的 AXImage
-        func walk(_ e: AXUIElement, depth: Int) {
-            guard depth <= 3 else { return }
-            for c in Self.children(e) {
-                let role = Self.str(c, kAXRoleAttribute)
-                if role == "AXWindow" { continue }   // 普通的 Finder 窗口不管
-                if role == "AXImage", let name = Self.str(c, kAXTitleAttribute), !name.isEmpty, let r = Self.frame(c) {
+        func collect(_ e: AXUIElement, depth: Int) {
+            for c in children(e) {
+                if str(c, kAXRoleAttribute) == "AXImage" {
+                    guard let name = str(c, kAXTitleAttribute), !name.isEmpty, let r = frame(c) else { continue }
                     let cocoa = CGRect(x: r.minX, y: primaryH - r.maxY, width: r.width, height: r.height)
                     out.append(Icon(id: 0x8000_0000 | CGWindowID(truncatingIfNeeded: abs(name.hashValue) & 0x7fff_ffff), name: name, frame: cocoa))
-                } else {
-                    walk(c, depth: depth + 1)
+                } else if depth < 2 {
+                    collect(c, depth: depth + 1)
                 }
             }
         }
-        let app = AXUIElementCreateApplication(finder.processIdentifier)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        walk(app, depth: 0)
-        icons = out
+        for area in children(app) where str(area, kAXRoleAttribute) == "AXScrollArea" {
+            collect(area, depth: 0)
+        }
+        return out
     }
 
     func icon(id: CGWindowID) -> Icon? { icons.first { $0.id == id } }
@@ -84,8 +100,10 @@ final class DesktopIcons {
     /// 横着推一段（点，正数往右）。成功就记账，delay 秒后推回去
     func shove(_ name: String, dx: CGFloat, restoreAfter delay: Double) -> Bool {
         guard Mischief.allows(3), canMove, let from = position(of: name) else { return false }
-        let to = CGPoint(x: from.x + dx, y: from.y)
-        guard setPosition(of: name, to) else { return false }
+        guard setPosition(of: name, CGPoint(x: from.x + dx, y: from.y)) else { return false }
+        // 记实际落到哪（Finder 开着"对齐网格"时会吸附，和算出来的不一样，推回时要按实际位置认）
+        let to = position(of: name) ?? CGPoint(x: from.x + dx, y: from.y)
+        guard abs(to.x - from.x) > 1 || abs(to.y - from.y) > 1 else { return false }
         ledger.append(Entry(name: name, from: from, to: to))
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.restore(name) }
         lastRead = .distantPast

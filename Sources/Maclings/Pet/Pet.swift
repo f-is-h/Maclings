@@ -806,14 +806,14 @@ final class Pet {
         hangingOnCursor = true
     }
 
-    /// 松手：按光标最近的速度甩出去（甩得快就是被你甩下来的）
+    /// 松手：按光标最近的速度甩出去。
+    /// 是它自己扑上去抓的，不算"被拎起 / 被甩 / 摔晕"：不记进成长记录，落地按自己跳的算（不摔晕，也不影响对主人的信任）
     func releaseCursor() {
         guard hangingOnCursor else { return }
         hangingOnCursor = false
         support = .air
-        airOwnedByAction = false
+        airOwnedByAction = true
         vel = (dragVelocity * 0.6).clamped(to: 1400)
-        if vel.length > 500 { remember(.thrown(speed: Double(vel.length))) }
     }
 
     /// 光标最近的移动速度（点/秒），挂着时用来判断是不是被甩了
@@ -1039,7 +1039,7 @@ final class Pet {
             }
         } else if isSleeping {
             expr = sleepSmile > 0 ? .happy : .sleeping
-        } else if support == .dragged {
+        } else if support == .dragged && !hangingOnCursor {
             expr = vel.length > 900 ? .surprised : .normal
         } else if let e = expressionOverride {
             expr = e

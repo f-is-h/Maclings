@@ -197,7 +197,9 @@ enum Behaviors {
         let half = pet.metrics.bodyWidth * 0.5
         let options = w.platforms.compactMap { pl -> CGPoint? in
             let dy = pl.y - pet.pos.y
-            guard dy > 25, dy < 300, pl.maxX - pl.minX > pet.metrics.bodyWidth * 1.6 else { return nil }
+            // 桌面图标只有 64 点左右宽：站得下就行（不然永远跳不上去）
+            let minWidth = pl.windowID & 0x8000_0000 != 0 ? pet.metrics.bodyWidth * 0.9 : pet.metrics.bodyWidth * 1.6
+            guard dy > 25, dy < 300, pl.maxX - pl.minX > minWidth else { return nil }
             let lo = pl.minX + half
             let hi = pl.maxX - half
             let tx = clamp(pet.pos.x + .random(in: -80...80), lo, hi)

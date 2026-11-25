@@ -78,7 +78,7 @@ final class PetView: NSView {
         if cell > 0 {
             PixelArt.draw(in: ctx, cell: cell, screenOrigin: screenOrigin) { c, shift, cp in
                 var p = pose
-                p.pixelShiftX = shift
+                p.pixelShiftX = PixelArt.noCompensation ? 0 : shift
                 p.pixelCell = cp
                 body(c, p)
             }

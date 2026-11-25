@@ -17,10 +17,14 @@ enum PixelArt {
     /// 菜单里的几档
     static let presets: [(name: String, size: CGFloat)] = [("关", 0), ("细（1 点）", 1), ("中（1.5 点）", 1.5), ("粗（2 点）", 2)]
 
+    private static let envOverride: CGFloat? = ProcessInfo.processInfo.environment["MACLINGS_PIXEL"].flatMap(Double.init).map { CGFloat($0) }
+    /// 测试用：`MACLINGS_PIXEL_NOCOMP=1` 不告诉绘制器身体挪了多少（着地的脚不补偿），自测里用来对照
+    static let noCompensation = ProcessInfo.processInfo.environment["MACLINGS_PIXEL_NOCOMP"] != nil
+
     /// 现在的格子大小（点），0 表示关。`MACLINGS_PIXEL=1.5` 可以临时覆盖（快照对比用）
     static var size: CGFloat {
         get {
-            if let e = ProcessInfo.processInfo.environment["MACLINGS_PIXEL"], let v = Double(e) { return CGFloat(v) }
+            if let v = envOverride { return v }
             guard UserDefaults.standard.object(forKey: defaultsKey) != nil else { return defaultSize }
             return CGFloat(UserDefaults.standard.double(forKey: defaultsKey))
         }
