@@ -50,6 +50,13 @@ final class WorldModel {
     private var knownIDs: Set<CGWindowID> = []
     private var firstRefresh = true
 
+    /// 桌面小组件（0.5.0）：属于通知中心、在桌面层（比所有普通窗口都低）。上面有地方时可以站
+    private(set) var widgets: [WindowInfo] = []
+    private var widgetIDs: Set<CGWindowID> = []
+    private var widgetRefreshIn = 0
+    private lazy var widgetOwnerPID: pid_t? = NSRunningApplication.runningApplications(
+        withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier
+
     private var liveFrameCache: [CGWindowID: CGRect] = [:]
     private var missingCache: Set<CGWindowID> = []
 
@@ -160,12 +167,48 @@ final class WorldModel {
         newWindows.removeAll { clock - $0.at > 1.5 }
         knownIDs = ids
         firstRefresh = false
+        // 小组件很少动：每秒读一次就够（读窗口列表不便宜）
+        widgetRefreshIn -= 1
+        if widgetRefreshIn <= 0 {
+            widgetRefreshIn = 10
+            refreshWidgets()
+        }
+        DesktopIcons.shared.refreshIfNeeded()
         rebuildPlatforms()
+    }
+
+    func isWidget(_ id: CGWindowID) -> Bool { widgetIDs.contains(id) }
+
+    private func refreshWidgets() {
+        if widgetOwnerPID == nil || NSRunningApplication(processIdentifier: widgetOwnerPID!) == nil {
+            widgetOwnerPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier
+        }
+        guard let owner = widgetOwnerPID,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            widgets = []; widgetIDs = []; return
+        }
+        var out: [WindowInfo] = []
+        for d in list {
+            guard let pid = d[kCGWindowOwnerPID as String] as? pid_t, pid == owner,
+                  let layer = d[kCGWindowLayer as String] as? Int, layer < 0,
+                  let id = (d[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                  let bd = d[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary),
+                  r.width >= 100, r.height >= 100,
+                  // 盖满整块屏幕的（通知中心本身的背景之类）不算
+                  !screenFrames.contains(where: { $0.width <= r.width + 1 && $0.height <= r.height + 1 }) else { continue }
+            out.append(WindowInfo(id: id, pid: pid, owner: "小组件", frame: toCocoa(r)))
+        }
+        widgets = out
+        widgetIDs = Set(out.map(\.id))
     }
 
     private func rebuildPlatforms() {
         var out: [Platform] = []
-        for (i, w) in windows.enumerated() {
+        // 小组件、桌面图标排在所有窗口后面：普通窗口都在它们前面，盖住顶边的部分站不了
+        let icons = DesktopIcons.shared.icons.map { WindowInfo(id: $0.id, pid: 0, owner: "桌面图标", frame: $0.frame) }
+        let all = windows + widgets + icons
+        for (i, w) in all.enumerated() {
             let y = w.frame.maxY - topInset(of: w.id, frame: w.frame)
             let vf = visibleFrame(near: CGPoint(x: w.frame.midX, y: y - 1))
             // 贴着菜单栏的窗口（最大化）顶上站不下
@@ -181,7 +224,7 @@ final class WorldModel {
             // 前台调度缩略图上下只隔十几点，宠物又浮在所有窗口上面，只扣真正压住顶边的
             let thumb = stageThumbnails.contains(w.id)
             for j in 0..<i {
-                let f = windows[j].frame
+                let f = all[j].frame
                 guard f.minY < y + (thumb ? 2 : 30), f.maxY > y - 2 else { continue }
                 segs = segs.flatMap { s -> [(CGFloat, CGFloat)] in
                     if f.maxX <= s.0 || f.minX >= s.1 { return [s] }
@@ -219,6 +262,8 @@ final class WorldModel {
     /// 某个窗口当前的实时位置（每帧最多查一次）。窗口没了或最小化返回 nil。
     func liveFrame(of id: CGWindowID) -> CGRect? {
         if let f = liveFrameCache[id] { return f }
+        // 桌面图标不是窗口：用最近读到的位置
+        if id & 0x8000_0000 != 0 { return DesktopIcons.shared.icon(id: id)?.frame }
         if missingCache.contains(id) { return nil }
         guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]],
               let d = list.first,

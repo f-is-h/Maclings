@@ -561,6 +561,41 @@
 - 快照：`MACLINGS_SNAPSHOT_SET=v3` 里加了扇扇子、举天线、找到信号、捂耳朵、剪刀手、举伞、墨镜、围巾、堆雪人、雪人堆好和 Clawd 的五个腿部特写，以及戴东西的中间过程（掏睡帽 0.2、戴睡帽 0.6、戴墨镜 0.5、撑伞 0.4）；`=scenes` 的打架格子画出了烟尘里的手脚。
 - 攀爬分帧：v3 快照再加 `MACLINGS_CLIMB_SEQ=1`，只画一下攀爬往上、往下各 12 帧（见 8.5）。
 
+### 8.7 0.5.0：动外部的东西
+
+- **活泼等级**（`Brain/Mischief.swift`）：菜单栏"活泼等级"选，存在 `UserDefaults` 的 `mischief.level`，默认 1。`MACLINGS_MISCHIEF=3` 临时覆盖。
+  - 0 乖巧：不恶作剧（连两只之间推下窗口都不做）。
+  - 1 调皮：抓光标、涂鸦、推下窗口。都不碰你的东西。
+  - 2 捣蛋：再加推窗口 2 点，需要辅助功能权限。
+  - 3 大闹：再加踢桌面图标，需要 Finder 自动化权限。
+  - 菜单里选到 2 / 3 时才去申请权限；平时只查不问，不弹框。没给权限的那一级等于下一级。
+- **抓住光标挂着**（`ChaseCursorAction`，等级 ≥ 1，扑的时候 35% 概率）：往上扑、头顶碰到光标（横向 35 点内、高度差 14 点内）时 `Pet.grabCursor()`。
+  - 用拖拽的物理和姿势（`support = .dragged`），`dragOffset` 让头顶贴着光标尖。
+  - 挂着期间 `hangingOnCursor` 为真，窗口不接收鼠标，你照常点东西。
+  - 3～7 秒后松手。你按下鼠标（`CGEventSource.buttonState`，不需要权限）、光标甩得比 2200 点/秒快、光标停 2.5 秒以上，也会提前松手，按光标最近的速度甩出去。
+  - 行为被打断时 `resetActionState` 里也会松手。
+- **涂鸦**（`Brain/Doodle.swift`，等级 ≥ 1，冷却 10～20 分钟）：在地上、离屏幕左右边 700 点内时，走到靠边的地方，面朝屏幕边。
+  - 画 3～4.5 秒，涂鸦一笔一笔按长度出现；欢呼一下，欣赏 4～7 秒，再用手抹掉（1.6 秒变淡）。
+  - 涂鸦是道具 `PropState.doodle*`，画在宠物自己的窗口里，跟着身体风格：Clawd 和开着像素感的 Codex 是像素涂鸦。像素风至少 11 格宽（`Doodle.halfSize`），不然只是一团。
+  - 图案在 `Doodle.strokes`：爱心、星星、笑脸、太阳、小花、小房子、波浪。蜡笔颜色随机。
+- **Dock 跟着蹦**（`World/DockWatcher.swift` + `Brain/DockReactions.swift`，不分等级）：
+  - `NSWorkspace.willLaunchApplicationNotification`（不需要权限）。0.25 秒后有辅助功能权限就去 Dock 的辅助功能树里找同名的图标、拿 x。
+  - 站在 Dock 上（地面、Dock 在屏幕底下）的宠物：图标在身边 110 点内的跟着蹦三下（间隔 0.5 秒，和图标弹跳差不多）；远的、不知道图标在哪的一半概率看一眼小跳一下。开会时不蹦。
+- **小组件当平台**（`WorldModel.widgets`）：桌面小组件是通知中心（`com.apple.notificationcenterui`）的窗口，在桌面层（层级约 −2147483601），`.excludeDesktopElements` 会把它们排除掉，所以每秒单独读一次。
+  - 平台计算时排在所有普通窗口后面，被窗口盖住的顶边站不了。贴着菜单栏摆的小组件顶上没地方，本来就站不了。
+  - 小组件"当家"（布置、持久化）还没做：小组件常贴着菜单栏摆，顶上站不下，怎么布置要先定。
+- **推窗口**（`Brain/WindowNudge.swift`，等级 ≥ 2 + 辅助功能，冷却 20～40 分钟）：在地上、260 点内有一个窗口的侧边挡在身子高度上，宽度 ≥ 300、外面还有地方站。
+  - 走过去，面朝窗口，蹲一下、出拳。窗口用辅助功能往外挪 2 点（按 pid + 位置大小找 `AXWindow`），窃笑 2.5～4.5 秒，再出拳推回原位。
+  - 推回去之前看一眼：窗口不在推完的位置上（你挪过）就不动。行为被打断时 `stop` 里也推回去。
+- **桌面图标**（`World/DesktopIcons.swift`）：
+  - 读：辅助功能，Finder 应用下面（跳过 `AXWindow`）三层以内的 `AXImage` 就是桌面图标，取名字和位置，最多 3 秒读一次，辅助功能调用超时 0.25 秒（Finder 卡住时不拖住动画）。图标排在小组件后面当平台，编号是合成的（最高位置 1），`liveFrame` 认得。
+  - 踢图标（`KickIconAction`，等级 3 + Finder 自动化，冷却 20～40 分钟）：站在一个图标上、同一排 90 点内还有一个图标时，走到这边的边上，踢一脚（不会踢的出拳），把那个图标横着推 24 点，窃笑。6～10 秒后推回去。
+  - 挪用 Finder 的 `set desktop position`（按显示名找 `first item of desktop whose displayed name is …`），只相对挪，不管坐标原点在哪。
+  - 权限：`AEDeterminePermissionToAutomateTarget` 带 `askUserIfNeeded = false` 只查不问；菜单里选"大闹"时才带 `true` 申请。`Info.plist` 有 `NSAppleEventsUsageDescription`。
+  - **账本**：每次挪动记在 `UserDefaults` 的 `desktopIcons.ledger`（名字、原位置、推到哪）。到时间、`SIGTERM`、正常退出时推回去，下次启动时也会把上次没推回去的推回去。推回之前看图标还在不在推开的位置上（你挪过的不动）。权限被收回时不推（发 Apple 事件会弹框），账留着。
+- **废纸篓**：没做。`~/.Trash` 受隐私保护，没有完全磁盘访问权限读不到（探针实测），不值得为它要这个权限。
+- **探针**（`App/Probe.swift`）：`MACLINGS_PROBE=desktop` 打印屏幕、非普通层的窗口（按 App 分组）、Finder 桌面和 Dock 的辅助功能树、废纸篓能不能读，然后退出，不发 Apple 事件。辅助功能权限按启动它的进程算：从终端或 Claude Code 跑，算的是终端的权限；要看 App 自己的权限，用 `open -n --env MACLINGS_PROBE=desktop --stdout 文件 -a /Applications/Maclings.app`。
+
 ## 9. 关键参数
 
 | 参数 | 位置 | 现值 | 调整方向 |
@@ -610,6 +645,8 @@
 | 攀爬分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_CLIMB_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 一下攀爬往上、往下各拆成 12 帧，看脚有没有空蹬（0.4.0） |
 | 走路分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 走路一圈拆成帧（朝右、朝左、跑），地上刻度跟着世界挪，看着地的脚滑不滑（0.4.0） |
 | 像素感 | `MACLINGS_PIXEL=1.5`（0 关）；`MACLINGS_SNAPSHOT_SET=pixelwalk MACLINGS_SNAPSHOT=out.png` | 临时改 Codex 的像素格大小；连续走路帧的脚底条，看着地的脚抖不抖（0.5.0） |
+| 活泼等级 | `MACLINGS_MISCHIEF=0…3` | 临时改活泼等级（0.5.0） |
+| 桌面探针 | `MACLINGS_PROBE=desktop`（要看 App 自己的权限就用 `open -n --env … --stdout …`） | 小组件、桌面图标、Dock、废纸篓能拿到什么（0.5.0） |
 | 行为日志 | `MACLINGS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]`；还会打印每句话（原文 → 翻译）和会话结束原因 |
 | 调试模式 | debug 编译自动打开；release 包加 `MACLINGS_DEBUG=1` | 显示菜单栏的"表演"菜单（场景、假装开关、假装事件），右键菜单里的"摸摸头""去睡觉吧""做动作""表演（某某主演）"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
 | 假装真实世界 | `MACLINGS_FAKE_*`（见 8.6） | 不用真的等 CPU 热、下雪、深夜、开会，也不用真按截图键 |

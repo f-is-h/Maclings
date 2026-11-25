@@ -73,12 +73,12 @@ final class DoodleAction: PetAction {
     }
 
     /// 能不能画：在地上（屏幕底边或 Dock 上面）、离屏幕边不太远、手里空着
-    static func target(for pet: Pet, _ w: WorldModel) -> (side: CGFloat, x: CGFloat)? {
+    static func target(for pet: Pet, _ w: WorldModel, reach: CGFloat = 700) -> (side: CGFloat, x: CGFloat)? {
         guard pet.support == .floor, pet.props.held == nil else { return nil }
         let b = w.visibleFrame(near: pet.pos)
         let toLeft = pet.pos.x - b.minX, toRight = b.maxX - pet.pos.x
         let side: CGFloat = toLeft < toRight ? -1 : 1
-        guard min(toLeft, toRight) < 700 else { return nil }
+        guard min(toLeft, toRight) < reach else { return nil }
         // 站的位置：身子 + 涂鸦都在屏幕里，涂鸦在宠物和屏幕边之间
         let gap = pet.metrics.bodyWidth * 0.5 + Doodle.halfSize(pet) * 2 + 26
         return (side, side < 0 ? b.minX + gap : b.maxX - gap)

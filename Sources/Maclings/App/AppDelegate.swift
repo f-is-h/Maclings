@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Spaces.shared.start { [unowned self] in self.pets }
         InputWatcher.shared.onScreenshot = { SystemEvents.shared.fire(.screenshot) }
         InputWatcher.shared.onTypingStart = { [unowned self] in WatchTypingAction.invite(self.pets, self.lastContext) }
+        DesktopIcons.shared.restoreLeftovers()
         DockWatcher.shared.start()
         DockWatcher.shared.onAppLaunch = { [weak self] x, _ in
             guard let self else { return }
@@ -109,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         signal(SIGTERM, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         src.setEventHandler { [weak self] in
+            DesktopIcons.shared.restore()
             self?.store.saveAndClose()
             print("收到 SIGTERM：已存盘，退出")
             fflush(stdout)
@@ -135,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        DesktopIcons.shared.restore()
         store.saveAndClose()
     }
 

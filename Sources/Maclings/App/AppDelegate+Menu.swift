@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 /// 食物的名字（和道具层画的四种食物对应）
 enum Props {
@@ -183,7 +184,12 @@ extension AppDelegate {
         let item = NSMenuItem(title: "活泼等级", action: nil, keyEquivalent: "")
         let m = NSMenu()
         for lv in Mischief.levels {
-            let it = ClosureMenuItem(title: "\(lv.name)：\(lv.note)") { Mischief.level = lv.level }
+            let it = ClosureMenuItem(title: "\(lv.name)：\(lv.note)") {
+                Mischief.level = lv.level
+                // 你自己选了要它动窗口 / 图标：这时才申请权限（平时只查不问）
+                if lv.level >= 2 && !AXIsProcessTrusted() { Permissions.requestAccessibility() }
+                if lv.level >= 3 { DesktopIcons.shared.requestPermission() }
+            }
             it.state = Mischief.level == lv.level ? .on : .off
             m.addItem(it)
         }
@@ -453,7 +459,7 @@ extension AppDelegate {
             a.brain.force(ChaseCursorAction(grab: true), a, ctx)
         }
         add("涂鸦") { [weak self] a, b, ctx in
-            guard let (side, x) = DoodleAction.target(for: a, ctx.world) else {
+            guard let (side, x) = DoodleAction.target(for: a, ctx.world, reach: .infinity) else {
                 _ = self?.together(a, b, ctx, retry: "涂鸦")
                 return
             }

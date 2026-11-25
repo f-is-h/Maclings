@@ -29,6 +29,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>活泼等级选「大闹」时，宠物会推一下桌面图标，推完再推回原位。</string>
 </dict></plist>
 PLIST
 
