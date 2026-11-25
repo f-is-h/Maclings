@@ -13,6 +13,10 @@ enum Snapshot {
             SnapshotV3.render(to: path)
             return true
         }
+        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "pixelwalk" {
+            SnapshotPixelWalk.render(to: path)
+            return true
+        }
         if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "scenes" {
             SnapshotScenes.render(to: path)
             return true

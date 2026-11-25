@@ -212,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "翻译器…") { [weak self] in self?.showTranslator() })
         if DebugMode.enabled && pets.count >= 2 { menu.addItem(showOffMenu()) }
         menu.addItem(soundMenu())
+        menu.addItem(pixelArtMenu())
         menu.addItem(stageMenuItem())
         menu.addItem(.separator())
 

@@ -283,6 +283,11 @@ struct PetPose {
     var moveTime: Double = 0
     /// 走路的步子进度（圈数，一圈左右各迈一步），按走过的距离推进，见 `PetMetrics.gaitStep`
     var gaitPhase: CGFloat = 0
+    /// 像素感：这一帧身体被往左挪了多少点（对齐到像素格，见 `PixelArt`）。
+    /// 钉在屏幕上的东西（走路着地的脚）要往右补回这么多，不然每帧会抖一格。只在绘制时设置，行为层不用管
+    var pixelShiftX: CGFloat = 0
+    /// 像素感：这一帧的格子大小（点），0 表示没开。绘制器按它把描边加粗到至少一格，不然细线会被糊掉
+    var pixelCell: CGFloat = 0
     /// 落地后过了多久
     var sinceLanded: Double = 99
     /// 想蹲多低：1 正常，越小蹲得越低（蓄力跳之类）

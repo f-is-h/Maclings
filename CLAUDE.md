@@ -14,7 +14,7 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 - 性格差异用 `Personality.weights` 表达（`"行为key"` 或 `"gesture.<名字>"`），不要在行为里判断物种。
 - `Sources/Maclings/Species/Clawd/ClawdSprites.swift` 是生成文件，**不要手改**，用 `python3 scripts/extract-clawd.py` 重新生成。
 - Clawd 的原版 25 套动画保持逐像素一致（不缩放、不任意角度旋转），选帧参数照搬原版游戏。原版没有的新姿势用方块部件按同样的格子拼；贴墙、倒挂允许 90° / 180° 旋转；挤压按整格变化。
-- Codex 是矢量重画，帧序和每帧时长照搬 ChatGPT 原版。例外是走路：按走过的距离迈步、着地的脚钉在地上（原版按时间放会滑步），见 `docs/DEVELOPMENT.md` 7.2。
+- Codex 是矢量重画，帧序和每帧时长照搬 ChatGPT 原版。显示时加像素感（`PixelArt`，画到低分辨率再最近邻放大），画法照常写矢量，不要手画像素。例外是走路：按走过的距离迈步、着地的脚钉在地上（原版按时间放会滑步），见 `docs/DEVELOPMENT.md` 7.2。
 
 ## 长期记忆
 
@@ -50,3 +50,4 @@ swiftc -O -o .build/probe scripts/probe.swift && .build/probe   # 探针：位�
 - v0.2.0：两只之间的物理和交流、成长和照顾、音效、鼻涕泡。
 - v0.3.0：爬墙、倒挂、降落伞、坐边、探头、站不稳、捉迷藏、窗口事件、全屏、对主人的信任。
 - v0.4.0：电脑状态、天气换装、系统事件、键盘感知、多桌面、使坏推下窗口、戴东西的过程、Codex 按距离迈步。
+- 0.5.0（开发中，分支 `dev/0.5.0`）：Codex 像素感、活泼等级、动外部的东西（桌面图标、Dock、窗口、小组件）。

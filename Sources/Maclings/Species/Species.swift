@@ -56,9 +56,12 @@ protocol PetRenderer {
     var style: RenderStyle { get }
     /// 手脚的主色：打架烟尘里伸出来的手脚按它上色
     var limbColor: CGColor { get }
+    /// 矢量画的物种要不要加像素感（见 `PixelArt`）。本来就是逐像素画的（Clawd）不要
+    var pixelated: Bool { get }
 }
 
 extension PetRenderer {
+    var pixelated: Bool { false }
     var gestures: [Gesture: ClosedRange<Double>] { [:] }
     var fallGears: [FallGear] { [.parachute, .umbrella] }
     var style: RenderStyle { .smooth }

@@ -37,7 +37,8 @@ final class PetView: NSView {
         ctx.saveGState()
         ctx.translateBy(x: pet.anchor.x, y: pet.anchor.y)
         PetView.clipOccluders(ctx, pet.pose, bounds: bounds.offsetBy(dx: -pet.anchor.x, dy: -pet.anchor.y))
-        PetView.drawPet(in: ctx, species: pet.species, pose: pet.pose, particles: pet.particles)
+        PetView.drawPet(in: ctx, species: pet.species, pose: pet.pose, particles: pet.particles,
+                        screenOrigin: window?.frame.origin)
         ctx.restoreGState()
     }
 
@@ -50,22 +51,40 @@ final class PetView: NSView {
     }
 
     /// 画一只宠物（原点在脚底中心）：影子 → 身后道具 → 身体 → 身前道具 → 特效 → 对话气泡。快照模式也用它。
-    static func drawPet(in ctx: CGContext, species: PetSpecies, pose: PetPose, particles: [Particle]) {
+    /// screenOrigin：所在窗口左下角在屏幕上的位置，像素感按它把格子对齐到屏幕（快照传 nil）
+    static func drawPet(in ctx: CGContext, species: PetSpecies, pose: PetPose, particles: [Particle],
+                        screenOrigin: CGPoint? = nil) {
         let r = species.renderer
         let m = species.metrics
         let anchors = r.anchors(for: pose, metrics: m)
         EffectsRenderer.drawShadow(in: ctx, pose: pose, metrics: m, style: r.style)
-        ctx.saveGState()
-        PropsRenderer.drawBehind(in: ctx, props: pose.props, anchors: anchors, style: r.style, pose: pose, metrics: m)
-        ctx.restoreGState()
-        if !pose.hidden {
+        // 身体和身上的道具：矢量画的物种按设置加像素感（影子、特效、气泡不加）
+        // 道具跟着身体的风格：像素感开着时道具也用像素画法、格子一样大（平滑画法会强制抗锯齿，伞绳之类的细线还会断）
+        func body(_ ctx: CGContext, _ pose: PetPose) {
+            let style: RenderStyle = pose.pixelCell > 0 ? .pixel(pose.pixelCell) : r.style
             ctx.saveGState()
-            r.draw(in: ctx, pose: pose, metrics: m)
+            PropsRenderer.drawBehind(in: ctx, props: pose.props, anchors: anchors, style: style, pose: pose, metrics: m)
+            ctx.restoreGState()
+            if !pose.hidden {
+                ctx.saveGState()
+                r.draw(in: ctx, pose: pose, metrics: m)
+                ctx.restoreGState()
+            }
+            ctx.saveGState()
+            PropsRenderer.drawFront(in: ctx, props: pose.props, anchors: anchors, style: style, pose: pose, metrics: m)
             ctx.restoreGState()
         }
-        ctx.saveGState()
-        PropsRenderer.drawFront(in: ctx, props: pose.props, anchors: anchors, style: r.style, pose: pose, metrics: m)
-        ctx.restoreGState()
+        let cell = r.pixelated ? PixelArt.size : 0
+        if cell > 0 {
+            PixelArt.draw(in: ctx, cell: cell, screenOrigin: screenOrigin) { c, shift, cp in
+                var p = pose
+                p.pixelShiftX = shift
+                p.pixelCell = cp
+                body(c, p)
+            }
+        } else {
+            body(ctx, pose)
+        }
         EffectsRenderer.draw(in: ctx, particles: particles, pose: pose, metrics: m)
         if let s = pose.speech {
             ctx.saveGState()

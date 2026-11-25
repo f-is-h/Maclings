@@ -177,6 +177,21 @@ extension AppDelegate {
         return item
     }
 
+    // MARK: - 外观
+
+    /// Codex 的像素感：格子多大（关 / 细 / 中 / 粗）
+    func pixelArtMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "Codex 像素感", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        for (name, v) in PixelArt.presets {
+            let it = ClosureMenuItem(title: name) { PixelArt.size = v }
+            it.state = abs(PixelArt.size - v) < 0.01 ? .on : .off
+            m.addItem(it)
+        }
+        item.submenu = m
+        return item
+    }
+
     // MARK: - 权限
 
     /// 前台调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
