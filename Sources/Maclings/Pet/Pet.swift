@@ -700,6 +700,8 @@ final class Pet {
     func walk(to x: CGFloat, speed: CGFloat = 1) {
         walkTarget = x
         walkSpeedMul = speed
+        // 放完的整段动作不再留着：绘制器只要 gesture 有值就画它，留着会定在最后一帧滑过去
+        if gesture != nil && gestureDone { gesture = nil }
     }
 
     func stopWalking() {
@@ -910,6 +912,8 @@ final class Pet {
         tilt.step(dt)
 
         if gesture != nil { gestureTime += dtD }
+        // 走着走着动作放完了：清掉，换回走路的样子（walk 里也清，这里管"边走边放、放完还在走"）
+        if gesture != nil && gestureDone && walkTarget != nil { gesture = nil }
         sinceLanded += dtD
 
         // 走路（爬墙、倒挂横荡也算在动）

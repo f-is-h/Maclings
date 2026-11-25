@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// 使坏：两只站在同一个窗口顶上，一只站在边上发呆时，另一只悄悄挪到它身后，一推——
+// 使坏：两只站在同一个窗口顶上，一只站在边上发呆时，另一只（会的先踮脚张望一下）悄悄挪到它身后，一推——
 // 被推的掉下去，推的那只捂嘴窃笑；掉下去的落地后冲着上面生气跺脚，记一笔仇（之后更容易去挑衅）。
 // 只在调皮、关系不太好（或者记着仇）时偶尔发生，冷却很长。
 
@@ -10,6 +10,8 @@ final class PushOffSession: PairSession {
     private let edgeDir: CGFloat
     private enum Phase { case sneak, windUp(at: Double), done }
     private var phase = Phase.sneak
+    /// 开始挪过去的时刻（会话的 age）
+    private var sneakFrom: Double?
 
     init(_ a: Pet, _ b: Pet, edgeDir: CGFloat) {
         self.edgeDir = edgeDir
@@ -24,11 +26,15 @@ final class PushOffSession: PairSession {
             b.facingOverride = edgeDir
             b.lookOverride = CGPoint(x: b.pos.x + edgeDir * 200, y: b.pos.y - 60)
             let spot = b.pos.x - edgeDir * (b.metrics.bodyWidth * 0.5 + a.metrics.bodyWidth * 0.45)
-            if age < 0.1 {
+            // 会踮脚张望的先踮起脚看看有没有人注意（原地做，playGesture 会让它停步），看完再放慢脚步挪过去
+            if age < 0.1, a.species.renderer.gestures[.special("tiptoe")] != nil { a.playGesture(.special("tiptoe")) }
+            if sneakFrom == nil {
+                guard a.gestureDone || age > 3 else { return }
+                sneakFrom = age
                 a.walk(to: spot, speed: 0.55)
-                if a.species.renderer.gestures[.special("tiptoe")] != nil { a.playGesture(.special("tiptoe")) }
             }
-            if age > 0.5 && (abs(a.pos.x - spot) < 5 || (a.walkArrived && age > 1)) || age > 6 {
+            let since = age - (sneakFrom ?? age)
+            if since > 0.5 && (abs(a.pos.x - spot) < 5 || (a.walkArrived && since > 1)) || since > 6 {
                 a.stopWalking()
                 a.stopGesture()
                 a.facingOverride = edgeDir

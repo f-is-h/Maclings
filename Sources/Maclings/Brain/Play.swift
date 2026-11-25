@@ -71,8 +71,17 @@ final class HideSeekSession: PairSession {
                 let r = seeker.walkableRange(ctx.world)
                 // 越找越靠近
                 let guess = seekLegs > 2 ? hider.pos.x + .random(in: -120...120) : .random(in: r.lowerBound...r.upperBound)
-                seeker.walk(to: clamp(guess, r.lowerBound, r.upperBound), speed: 1.1)
-                if Bool.random() { seeker.playGesture(.intent(.lookAround)) }
+                // 这一段要么原地张望，要么走过去（张望会让它停步，不能边走边张望）
+                let look = Bool.random()
+                if look {
+                    seeker.playGesture(.intent(.lookAround))
+                } else {
+                    seeker.walk(to: clamp(guess, r.lowerBound, r.upperBound), speed: 1.1)
+                }
+                if Brain.logging {
+                    print("    找第 \(seekLegs) 段：\(look ? "原地张望" : "走向 \(Int(guess))")，身上的动作 \(seeker.gesture.map { "\($0)" } ?? "无")")
+                    fflush(stdout)
+                }
             }
             if abs(seeker.pos.x - hider.pos.x) < 45 {
                 // 找到了！

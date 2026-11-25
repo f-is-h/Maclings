@@ -98,7 +98,7 @@ enum Social {
               p.canThink, q.canThink, !p.isSleeping, !q.isSleeping,
               p.support != .mount, q.support != .mount else { return false }
         // 对方正在做的事要能被打断
-        let busy: Set<String> = ["chaseCursor", "jumpUp", "hopDown", "sleep", "sleepTogether", "care", "coolOff"]
+        let busy: Set<String> = ["chaseCursor", "jumpUp", "hopDown", "sleep", "sleepTogether", "care", "coolOff", "visitSpace", "stepBackIn"]
         if p.brain.current?.key == "coolOff" { return false }
         if let k = q.brain.current?.key, busy.contains(k) { return false }
         return abs(p.pos.x - q.pos.x) < maxDistance && abs(p.pos.y - q.pos.y) < 40

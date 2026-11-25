@@ -522,6 +522,8 @@ final class VisitSpaceAction: PetAction {
     private enum Phase { case peek, enter, retreat }
     private var phase = Phase.peek
     private var t = 0.0
+    /// 走进来：挥完手开始走了没有
+    private var enterWalking = false
     private var side: CGFloat
     private var edgeX: CGFloat = 0
     /// 屏幕边到可走范围边的距离（Dock 在侧边时不是 0）：放宽边界时要加上
@@ -569,9 +571,8 @@ final class VisitSpaceAction: PetAction {
                 // 胆子大、好奇的走进来住下；胆小的看一眼就缩回去。全屏 App 只看看
                 if !peekOnly && (from == nil || Double.random(in: 0...1) < 0.55 + 0.4 * pet.personality.curiosity) {
                     phase = .enter
-                    pet.facingOverride = nil
                     if Brain.logging { print("    串门：走进来住下"); fflush(stdout) }
-                    pet.walk(to: edgeX - side * pet.metrics.bodyWidth * 2.5, speed: 1)
+                    // 先冲你挥挥手，挥完再走进来（playGesture 会让它停步，不能边走边挥）
                     pet.playGesture(.intent(.wave))
                 } else {
                     phase = .retreat
@@ -583,6 +584,14 @@ final class VisitSpaceAction: PetAction {
             }
             return true
         case .enter:
+            if !enterWalking {
+                guard pet.gestureDone || t > 3 else { return true }
+                enterWalking = true
+                pet.facingOverride = nil
+                pet.walk(to: edgeX - side * pet.metrics.bodyWidth * 2.5, speed: 1)
+                t = 0
+                return true
+            }
             return !(pet.walkArrived || t > 5)
         case .retreat:
             return !(pet.walkArrived || t > 4)
@@ -594,6 +603,10 @@ final class VisitSpaceAction: PetAction {
         pet.edgeSlack = 0
         // 走进来了就住下；缩回去了就回原来的桌面；还在探头时被打断：普通桌面住下，全屏 App 回去
         let stay: Bool? = phase == .enter ? true : phase == .retreat ? false : nil
+        if Brain.logging {
+            print("    串门结束：\(phase == .enter ? "走进来" : phase == .retreat ? "缩回去" : "被打断")，x=\(Int(pet.pos.x))，离屏幕边 \(Int(abs(pet.pos.x - edgeX)))")
+            fflush(stdout)
+        }
         if from == nil {
             // 调试表演：缩回去的再走回屏幕里
             return
