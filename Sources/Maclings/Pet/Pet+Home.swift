@@ -12,7 +12,7 @@ extension Pet {
         ropeTop = top
         startClimbing(side: 1, window: nil, w)
         // 起点按当前脚底定下"岩点"网格，绳梯的横档按它排，手正好抓在横档上
-        homeClip = Home.shared.frame
+        homeClip = Home.shared.card
     }
 
     /// 钻进门里：从这一刻起整只不画
@@ -36,7 +36,7 @@ extension Pet {
         if wasHome {
             if let x = Home.shared.hatchX, let y = Home.shared.doorY {
                 pos = CGPoint(x: x, y: y - 1)
-                homeClip = Home.shared.frame
+                homeClip = Home.shared.card
             }
             wallWindow = nil
             mantleProgress = nil

@@ -224,7 +224,7 @@ extension AppDelegate {
             if !Home.enabled { self?.pets.forEach { if $0.atHome || $0.ropeX != nil { $0.brain.cancel($0) } } }
         }
         it.state = Home.enabled ? .on : .off
-        it.toolTip = "宠物把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件被窗口挡住时不回家。"
+        it.toolTip = "宠物把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件或下面的装饰被窗口挡住时不回家。"
         return it
     }
 
@@ -421,11 +421,14 @@ extension AppDelegate {
                     return
                 }
                 if purpose == .sleep { a.needs.energy = min(a.needs.energy, 0.3) }
-                if Brain.logging && !home.doorVisible(ctx.world) {
-                    print("    门被窗口挡着，照样表演（真实情况下不会回家）"); fflush(stdout)
+                // 家被窗口挡着就不表演（和真实情况一致）；MACLINGS_HOME_FORCE=1 时照样回家（自测用）
+                let force = ProcessInfo.processInfo.environment["MACLINGS_HOME_FORCE"] == "1"
+                guard force || home.visible(ctx.world) else {
+                    if Brain.logging { print("    家被窗口挡着，不表演（挪开窗口再试）"); fflush(stdout) }
+                    return
                 }
                 let act = GoHomeAction(purpose: purpose)
-                act.ignoreCover = true
+                act.ignoreCover = force
                 a.brain.force(act, a, ctx)
             }
         }

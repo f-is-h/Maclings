@@ -10,9 +10,9 @@ final class GoHomeAction: PetAction {
     let boredomRelief = 0.05
     enum Purpose { case sleep, visit }
     let purpose: Purpose
-    /// 调试表演：门和绳梯那一列被窗口挡着也照样回家
+    /// 调试（MACLINGS_HOME_FORCE=1 的表演）：家被窗口挡着也照样回家
     var ignoreCover = false
-    private enum Phase { case walk, lower, climb, inside, open, ladderDown, done }
+    private enum Phase { case walk, lower, climb, inside, open, ladderDown, retreat, done }
     private var phase: Phase = .walk {
         didSet { t = 0; if Brain.logging { print("    \(name) 回家 → \(phase)"); fflush(stdout) } }
     }
@@ -48,10 +48,10 @@ final class GoHomeAction: PetAction {
         case .walk:
             guard pet.isGrounded else { return false }
             if pet.walkArrived {
-                // 到了门下：门又被挡住、梯子那一列被挡住、或者梯子有人在用，就算了
-                let clear = ignoreCover || home.doorVisible(ctx.world)
+                // 到了门下：家又被窗口挡住、或者梯子有人在用，就算了
+                let clear = ignoreCover || home.visible(ctx.world)
                 guard abs(pet.pos.x - (x - pet.metrics.bodyWidth / 2)) < 6, clear, !home.ropeBusy else {
-                    if Brain.logging { print("    \(pet.name) 到了门下但回不去：\(clear ? "梯子有人在用 / 没走到" : "门或梯子被窗口挡着")"); fflush(stdout) }
+                    if Brain.logging { print("    \(pet.name) 到了门下但回不去：\(clear ? "梯子有人在用 / 没走到" : "家被窗口挡着")"); fflush(stdout) }
                     return false
                 }
                 pet.facingOverride = 1
@@ -63,6 +63,8 @@ final class GoHomeAction: PetAction {
             }
             return t < 25
         case .lower:
+            // 放梯子时家被窗口挡住了：收梯子，不去了（stop 里收）
+            guard ignoreCover || home.visible(ctx.world) else { logCovered(pet); return false }
             if home.ropeReady(for: pet.id) && t > 0.4 {
                 pet.startRopeClimb(x: x, top: door, ctx.world)
                 phase = .climb
@@ -70,6 +72,12 @@ final class GoHomeAction: PetAction {
             return t < 4
         case .climb:
             guard pet.ropeX != nil else { return false }   // 掉下来了
+            // 爬到一半家被窗口挡住了：看不见家、只剩一条梯子很怪，顺着梯子爬回地上
+            if !ignoreCover && !home.visible(ctx.world) {
+                logCovered(pet)
+                phase = .retreat
+                return true
+            }
             pet.climbVelocity = 75
             if pet.pos.y >= door - 0.5 {
                 pet.enterHome(sleeping: purpose == .sleep)
@@ -104,7 +112,7 @@ final class GoHomeAction: PetAction {
             let done = purpose == .sleep ? (pet.needs.energy >= 0.98 && inside > 20) || (stay > 0 && inside > stay) : inside > stay
             guard done || needy || inside > 900 else { return true }
             // 门被窗口挡着就再等等（最多多等三分钟）
-            if !ignoreCover && !home.doorVisible(ctx.world) && inside < stay + 180 && !needy { return true }
+            if !ignoreCover && !home.visible(ctx.world) && inside < stay + 180 && !needy { return true }
             home.setSleeping(pet.id, false)
             home.hatchWanted.insert(pet.id)
             home.ringBell()
@@ -141,11 +149,22 @@ final class GoHomeAction: PetAction {
             // 到地上了（stepWall 落地后就不在梯子上了）
             home.raiseRope(for: pet.id)
             return false
+        case .retreat:
+            if pet.ropeX != nil {
+                pet.climbVelocity = -75
+                return t < 60
+            }
+            home.raiseRope(for: pet.id)
+            return false
         case .done:
             // 跳下去以后等落地
             return !pet.isGrounded && t < 30
         }
         return true
+    }
+
+    private func logCovered(_ pet: Pet) {
+        if Brain.logging { print("    \(pet.name) 回家途中家被窗口挡住了，不回了"); fflush(stdout) }
     }
 
     func stop(_ pet: Pet) {
@@ -170,8 +189,9 @@ extension Behaviors {
         guard Home.enabled, let x = home.hatchX, let door = home.doorY, !ctx.quiet, pet.age > 30,
               pet.isGrounded, !pet.isCarried, pet.rider == nil, pet.session == nil, pet.props.held == nil,
               pet.support != .mount, door - pet.pos.y > 200, !home.ropeBusy else { return [] }
-        // 绳梯和宠物一样浮在窗口上面，梯子那一列被挡不要紧；门得看得见（钻进被窗口盖住的小组件不合理）
-        guard home.doorVisible(ctx.world) else { home.noteBlocked("门被窗口挡着"); return [] }
+        // 整个家（卡片 + 下面的装饰）都得看得见：挡住一点，就只剩浮在窗口上面的绳梯，很怪。
+        // 绳梯和宠物一样浮在窗口上面，梯子那一列被挡不要紧
+        guard home.visible(ctx.world) else { home.noteBlocked("家被窗口挡着"); return [] }
         // 门下那个位置走得到（在同一块平台上）
         let standX = x - pet.metrics.bodyWidth / 2
         let r = pet.walkableRange(ctx.world)

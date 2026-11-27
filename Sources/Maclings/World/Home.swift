@@ -92,21 +92,29 @@ final class Home {
 
     // MARK: 几何
 
-    var hatchX: CGFloat? { frame.map { $0.midX } }
-    /// 门的高度（小组件下沿）：爬到脚底到这里就算进门了
-    var doorY: CGFloat? { frame?.minY }
+    /// 系统小组件的窗口四周各有一圈透明边（实测窗口一个挨一个排，看得见的卡片之间却隔着缝；截图量出来约 8 点）。
+    /// 认小组件、存盘用窗口外框；门、装饰、遮挡、身子钻进去的裁剪都按看得见的卡片算
+    static let cardInset: CGFloat = 8
+    static func card(of windowFrame: CGRect) -> CGRect { windowFrame.insetBy(dx: cardInset, dy: cardInset) }
 
-    /// 门那一块没被普通窗口挡住（挡住了就看不见门，不回家）
-    func doorVisible(_ w: WorldModel) -> Bool {
+    /// 当家的小组件看得见的卡片
+    var card: CGRect? { frame.map(Home.card(of:)) }
+    var hatchX: CGFloat? { card.map { $0.midX } }
+    /// 门的高度（卡片下沿）：爬到脚底到这里就算进门了
+    var doorY: CGFloat? { card?.minY }
+
+    /// 整个家（卡片 + 下面挂装饰的那一条）都没被普通窗口挡住。挡住一点就不回家：
+    /// 装饰在普通窗口下面，挡住了只看得见浮在上面的绳梯，很怪
+    func visible(_ w: WorldModel) -> Bool {
         guard let f = frame else { return false }
-        let r = CGRect(x: f.midX - 26, y: f.minY - 20, width: 52, height: 30)
-        return !w.windows.contains { !w.stageThumbnails.contains($0.id) && $0.frame.intersects(r) }
+        return Home.houseVisible(of: f, w)
     }
 
-    /// 门那一块有没有被窗口挡着（任意小组件；挑家、搬家时用）
-    private func doorVisible(of r: CGRect, _ w: WorldModel) -> Bool {
-        let d = CGRect(x: r.midX - 26, y: r.minY - 20, width: 52, height: 30)
-        return !w.windows.contains { !w.stageThumbnails.contains($0.id) && $0.frame.intersects(d) }
+    /// 任意小组件（窗口外框）当家时整个家看不看得见（挑家、搬家时用）
+    static func houseVisible(of windowFrame: CGRect, _ w: WorldModel) -> Bool {
+        let c = card(of: windowFrame)
+        let r = CGRect(x: c.minX, y: c.minY - HomeArt.depth, width: c.width, height: c.height + HomeArt.depth)
+        return !w.windows.contains { !w.stageThumbnails.contains($0.id) && $0.frame.intersects(r) }
     }
 
     /// 调试日志：为什么没回家（每个原因最多 60 秒打一次）
@@ -155,7 +163,7 @@ final class Home {
 
     /// 绳梯已经放到底了
     func ropeReady(for id: UUID) -> Bool {
-        guard let r = ropes[id], let f = frame else { return false }
+        guard let r = ropes[id], let f = card else { return false }
         return ropeShown >= f.minY - r.bottom - 1
     }
 
@@ -213,16 +221,17 @@ final class Home {
             return
         }
         resolveWidget(w, dt: dt)
-        guard let f = frame else { hidePanels(); return }
-        // 门一直被窗口挡着（累计半小时、没人在家），而别的小组件的门看得见：搬过去（装饰跟着走）
-        if doorVisible(w) { coveredFor = 0 } else { coveredFor += dt }
-        if coveredFor > 1800 && occupants.isEmpty && ropes.isEmpty && w.widgets.contains(where: { doorVisible(of: $0.frame, w) }) {
-            if Brain.logging { print("    小组件之家：门被挡了半小时，搬家"); fflush(stdout) }
+        guard frame != nil else { hidePanels(); return }
+        // 家一直被窗口挡着（累计半小时、没人在家），而别的小组件看得见：搬过去（装饰跟着走）
+        if visible(w) { coveredFor = 0 } else { coveredFor += dt }
+        if coveredFor > 1800 && occupants.isEmpty && ropes.isEmpty && w.widgets.contains(where: { Home.houseVisible(of: $0.frame, w) }) {
+            if Brain.logging { print("    小组件之家：家被挡了半小时，搬家"); fflush(stdout) }
             file.widgetSize = nil
             file.widgetCenter = nil
             resolveWidget(w, dt: dt)
             guard frame != nil else { return }
         }
+        guard let f = card else { return }
         // 门：有人要进出就开，否则关（开得快、关得慢一点）
         let target: CGFloat = hatchWanted.isEmpty ? 0 : 1
         hatchOpen += (target - hatchOpen) * CGFloat(min(1, dt * (target > hatchOpen ? 7 : 4)))
@@ -259,7 +268,7 @@ final class Home {
         }
         // 第一次（或搬家）：挑门现在看得见的里离屏幕中间最近的；都被挡着就挑靠屏幕边的（中间最常被窗口盖住）
         let vf = w.visibleFrame(near: ws[0].frame.origin)
-        let visible = ws.filter { doorVisible(of: $0.frame, w) }
+        let visible = ws.filter { Home.houseVisible(of: $0.frame, w) }
         let pick: WindowInfo
         if let v = visible.min(by: { abs($0.frame.midX - vf.midX) < abs($1.frame.midX - vf.midX) }) {
             pick = v
@@ -281,7 +290,7 @@ final class Home {
 
     /// 现在这一帧的画面状态（画布坐标原点 = origin）
     func scene(origin: CGPoint) -> HomeScene? {
-        guard let f = frame else { return nil }
+        guard let f = card else { return nil }
         let hour = Calendar.current.component(.hour, from: Date())
         var s = HomeScene(widget: f.offsetBy(dx: -origin.x, dy: -origin.y), hatchX: f.midX - origin.x)
         s.hatchOpen = hatchOpen
@@ -297,7 +306,7 @@ final class Home {
     }
 
     private func syncPanels(_ f: CGRect) {
-        // 装饰窗口：小组件下沿往下 depth，左右多留一点给闪光
+        // 装饰窗口：卡片下沿往下 depth，左右多留一点给闪光
         let dr = CGRect(x: f.minX - 16, y: f.minY - HomeArt.depth - 14, width: f.width + 32, height: HomeArt.depth + 16).integral
         if decorPanel == nil {
             decorPanel = OverlayPanel(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 3)) { [weak self] ctx, bounds, origin in
@@ -313,7 +322,7 @@ final class Home {
             let lr = CGRect(x: f.midX - 16, y: bottom - 4, width: 32, height: top - bottom + 4).integral
             if ladderPanel == nil {
                 ladderPanel = OverlayPanel(level: NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1)) { [weak self] ctx, bounds, origin in
-                    guard let self, let f = self.frame, let r = self.lastRope else { return }
+                    guard let self, let f = self.card, let r = self.lastRope else { return }
                     HomeArt.ladder(in: ctx, bounds: bounds, x: f.midX - origin.x, top: f.minY - origin.y,
                                    bottom: f.minY - self.ropeShown - origin.y, spacing: r.spacing, origin: r.origin - origin.y)
                 }
