@@ -343,8 +343,14 @@ extension AppDelegate {
         add("吵架") { a, b, ctx in
             ChatSession(a, b, context: .idle, seed: Utterance(act: .insult, topic: .fight, mood: -3, intensity: 3)).begin(key: "chat", ctx)
         }
-        add("打架") { a, b, ctx in FightSession(a, b).begin(key: "fight", ctx) }
-        add("生闷气") { a, b, ctx in SulkSession(a, b).begin(key: "sulk", ctx) }
+        add("打架") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "打架") == true else { return }
+            FightSession(a, b).begin(key: "fight", ctx)
+        }
+        add("生闷气") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "生闷气") == true else { return }
+            SulkSession(a, b).begin(key: "sulk", ctx)
+        }
         add("背人") { [weak self] a, b, ctx in
             guard self?.together(a, b, ctx, retry: "背人") == true else { return }
             PiggybackSession(rider: a, carrier: b).begin(key: "piggyback", ctx)
