@@ -125,7 +125,7 @@ extension Pet {
         }
 
         pos.x = line - side * metrics.bodyWidth / 2
-        advanceClimbMove(Double(dt))
+        advanceClimbMove(Double(dt), top: b.maxY - metrics.height - 2)
 
         if let id = wallWindow, let f = w.liveFrame(of: id) {
             // 爬到窗口顶：翻上去
@@ -158,7 +158,8 @@ extension Pet {
     }
 
     /// 推进一下一下的攀爬节奏。climbVelocity 只决定方向和平均快慢；爬到一半行为喊停也会先把这一下爬完
-    private func advanceClimbMove(_ dt: Double) {
+    /// top：屏幕边缘能爬到的最高处。已经顶到那里还想往上，就扒着不动（不再一下一下地伸手、被顶回来、再伸手）
+    private func advanceClimbMove(_ dt: Double, top: CGFloat) {
         var m = climbMove
         defer { climbMove = m }
         let stride = metrics.climbStride
@@ -172,7 +173,7 @@ extension Pet {
                 props.tired = CGFloat(clamp((0.5 - stamina) / 0.4, 0, 1))
                 return
             }
-            guard want != 0 else { m.startY = pos.y; return }
+            guard want != 0, !(want > 0 && pos.y >= top - 0.5) else { m.startY = pos.y; return }
             m.dir = want
             m.phase = 0
             m.startY = pos.y
@@ -252,6 +253,26 @@ extension Pet {
     private func drainStamina(_ amount: Double) {
         stamina = max(0, stamina - amount)
         props.tired = CGFloat(clamp((0.5 - stamina) / 0.4, 0, 1))
+    }
+
+    /// 每帧：喘气白雾慢慢淡入淡出。真喘得厉害才喘；贴墙爬时只在停下来（歇着、爬到头）时喘，正在够、正在拉身子时不喘
+    func updatePant(_ dt: Double) {
+        let reaching = isClimbing && mantleProgress == nil && climbMove.phase >= 0
+        let want: CGFloat = props.tired > 0.35 && !reaching ? 1 : 0
+        // 出来慢一点（约 0.4 秒），收回去快一点（约 0.25 秒）
+        let rate: CGFloat = want > props.pant ? 2.5 : 4
+        props.pant = want > props.pant ? min(want, props.pant + rate * CGFloat(dt)) : max(want, props.pant - rate * CGFloat(dt))
+        // 白雾跟着的位置：平滑地追头顶（约 0.25 秒跟上），离得太远（换了姿势、被拎走）就直接跳过去
+        guard props.pant > 0 else { props.pantAt = nil; props.pantFacing = nil; return }
+        let top = species.renderer.anchors(for: pose, metrics: metrics).headTop
+        let f = 1 - CGFloat(exp(-dt / 0.25))
+        if let at = props.pantAt, hypot(top.x - at.x, top.y - at.y) < 30 {
+            props.pantAt = CGPoint(x: at.x + (top.x - at.x) * f, y: at.y + (top.y - at.y) * f)
+        } else {
+            props.pantAt = top
+        }
+        let face = min(1, max(-1, pose.facing))
+        props.pantFacing = props.pantFacing.map { $0 + (face - $0) * f } ?? face
     }
 
     /// 每帧：在地上慢慢恢复体力

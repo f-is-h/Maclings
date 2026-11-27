@@ -1181,19 +1181,36 @@ private struct Scene {
             ctx.restoreGState()
         }
         // 头顶的白雾：一口一口地喘，呼出来的一团慢慢变大、往上飘、变淡。
-        // 只在真喘得厉害时有；爬墙时只在停下来歇的时候喘（边爬边冒一闪一闪的，像出了故障）
-        guard k > 0.35, pose.stance != .climb || pose.climbResting || pose.climbPhase < 0 else { return }
+        // 什么时候喘由宠物决定（props.pant，慢慢淡入淡出），这里只乘上它
+        let pant = min(1, max(0, pose.props.pant))
+        guard pant > 0.01 else { return }
         let ph = (t * (0.6 + 0.4 * k)).truncatingRemainder(dividingBy: 1)
-        var c = CGPoint(x: a.headTop.x + up.dx * (4 + ph * 7) + side.dx * headR * 0.35,
-                        y: a.headTop.y + up.dy * (4 + ph * 7) + side.dy * headR * 0.35 + ph * 3)
+        // 白雾飘在空中，不跟着脑袋的小动作走：位置和朝向用宠物平滑过的 pantAt / pantFacing（见 PropState）
+        let top = pose.props.pantAt ?? a.headTop
+        // "上"：站着、走着就是正上方；爬墙、倒挂这类身子转了的（Clawd 倒挂头朝下，Codex 倒挂身子是正的）按身体中心 → 头顶算
+        //（汗珠用的"脸 → 头顶"会随视线、原版帧一格一格地动，白雾跟着歪来歪去也像在抖）
+        var pup = CGVector(dx: 0, dy: 1)
+        switch pose.stance {
+        case .climb, .mantle, .dragged, .hang:
+            let v = CGVector(dx: top.x - a.body.midX, dy: top.y - a.body.midY)
+            let l = max(1, (v.dx * v.dx + v.dy * v.dy).squareRoot())
+            pup = CGVector(dx: v.dx / l, dy: v.dy / l)
+        default: break
+        }
+        let fac = min(1, max(-1, pose.props.pantFacing ?? pose.facing))
+        let pside = CGVector(dx: pup.dy * fac * away, dy: -pup.dx * fac * away)
+        let pr = m.bodyWidth * 0.5   // 脑袋半径用固定值，不跟着每帧的挂载点变
+        var c = CGPoint(x: top.x + pup.dx * (4 + ph * 7) + pside.dx * pr * 0.35,
+                        y: top.y + pup.dy * (4 + ph * 7) + pside.dy * pr * 0.35 + ph * 3)
         if pose.stance == .hang {
             // 倒挂时头顶就是天花板（菜单栏），白雾挪到脑袋侧面，往外飘
-            c = CGPoint(x: brow.x + dir * (headR + 5 + ph * 7), y: brow.y - 2 + ph * 2)
+            let hc = CGPoint(x: (top.x + a.body.midX) / 2, y: (top.y + a.body.midY) / 2)
+            c = CGPoint(x: hc.x + fac * (pr + 5 + ph * 7), y: hc.y - 2 + ph * 2)
         }
         let r = (2.2 + 3.2 * ph) * (0.7 + 0.5 * k)
         ctx.saveGState()
         // 淡入淡出：一口气的开头和结尾都看不见，不会突然冒出来又突然消失
-        ctx.setAlpha(sin(.pi * ph) * (0.25 + 0.35 * k))
+        ctx.setAlpha(sin(.pi * ph) * (0.25 + 0.35 * k) * pant)
         let puff = CGMutablePath()
         for (dx, dy, rr) in [(-0.7, 0.0, 0.75), (0.0, 0.35, 1.0), (0.75, 0.05, 0.7)] as [(CGFloat, CGFloat, CGFloat)] {
             puff.addEllipse(in: CGRect(x: c.x + dx * r - r * rr, y: c.y + dy * r - r * rr, width: r * rr * 2, height: r * rr * 2))

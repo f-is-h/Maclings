@@ -42,7 +42,7 @@ enum SnapshotV3 {
         add("攀岩 拉身子", .wall) { climb(&$0, facing: 1, phase: 0.72) }
         add("攀岩 远手伸", .wall) { climb(&$0, facing: -1, phase: 0.35, step: 1) }
         add("攀岩 往下", .wall) { climb(&$0, facing: -1, phase: 0.3, dir: -1) }
-        add("攀岩 累了歇着", .wall) { climb(&$0, facing: 1, phase: -1, step: 1); $0.climbResting = true; $0.props.tired = 1 }
+        add("攀岩 累了歇着", .wall) { climb(&$0, facing: 1, phase: -1, step: 1); $0.climbResting = true; $0.props.tired = 1; $0.props.pant = 1 }
         add("抱着窗口爬 伸", .wall) { climb(&$0, facing: 1, phase: 0.3); $0.climbHug = true }
         add("抱着窗口爬 蹭", .wall) { climb(&$0, facing: 1, phase: 0.75); $0.climbHug = true }
         add("抱着窗口 左", .wall) { climb(&$0, facing: -1, phase: -1, step: 1); $0.climbHug = true }
@@ -53,7 +53,7 @@ enum SnapshotV3 {
         add("hang 不动", .ceiling) { $0.stance = .hang; $0.grounded = false }
         add("hang 荡向右", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.velocity = CGVector(dx: 50, dy: 0); $0.moveSpeed = 50; $0.moveTime = 0.4 }
         add("hang 荡向左", .ceiling) { $0.stance = .hang; $0.facing = -1; $0.grounded = false; $0.velocity = CGVector(dx: -50, dy: 0); $0.moveSpeed = 50; $0.moveTime = 0.9 }
-        add("hang 累了", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.props.tired = 1 }
+        add("hang 累了", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.props.tired = 1; $0.props.pant = 1 }
         add("sitEdge", .edge) { $0.stance = .sitEdge }
         add("sitEdge 晃腿", .edge) { $0.stance = .sitEdge; $0.time = 1.4; $0.look = CGVector(dx: 0.3, dy: -0.8) }
         add("peekOver 右", .windowBelow) { $0.stance = .peekOver; $0.facing = 1 }
@@ -67,7 +67,7 @@ enum SnapshotV3 {
             p.stance = .air; p.grounded = false; p.velocity = CGVector(dx: 0, dy: -100); p.props.parachute = 1; p.dangle = 1
             p.props.fallGear = .skirt   // Codex 不会草裙，渲染时换成扑腾
         }
-        add("站着累了", .none) { $0.props.tired = 1 }
+        add("站着累了", .none) { $0.props.tired = 1; $0.props.pant = 1 }
         add("躲在窗口后面", .none) { $0.occluders = [CGRect(x: 8, y: -100, width: 200, height: 300)] }
         add("热：扇扇子", .none) { $0.props.held = .fan }
         add("断网：举天线", .none) { $0.props.held = .antenna(found: false) }

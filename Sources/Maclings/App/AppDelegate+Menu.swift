@@ -301,7 +301,9 @@ extension AppDelegate {
         // MACLINGS_DEMO_ONCE=1：只表演一次（盯一个场景的完整过程时用）
         let once = ProcessInfo.processInfo.environment["MACLINGS_DEMO_ONCE"] != nil
         Timer.scheduledTimer(withTimeInterval: interval, repeats: !once) { [weak self] _ in
-            self?.perform(scene: scenes[i % scenes.count])
+            // MACLINGS_DEMO_LEAD=codex：指定主演（物种 id），不给就是第一只
+            let lead = ProcessInfo.processInfo.environment["MACLINGS_DEMO_LEAD"].flatMap { id in self?.pets.first { $0.species.id == id } }
+            self?.perform(scene: scenes[i % scenes.count], lead: lead)
             i += 1
         }
     }

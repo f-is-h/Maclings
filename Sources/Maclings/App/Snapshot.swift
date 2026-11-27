@@ -17,6 +17,10 @@ enum Snapshot {
             SnapshotPixelWalk.render(to: path)
             return true
         }
+        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "tiredpuff" {
+            SnapshotTiredPuff.render(to: path)
+            return true
+        }
         if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "scenes" {
             SnapshotScenes.render(to: path)
             return true

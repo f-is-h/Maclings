@@ -219,6 +219,8 @@ final class Pet {
         panel.contentView = view
         view.pet = self
         panel.orderFrontRegardless()
+        // 调试：MACLINGS_STAMINA=-1 让宠物一出来就累（负数表示要歇更久才缓过来），看冒汗、喘气用
+        if DebugMode.enabled, let s = ProcessInfo.processInfo.environment["MACLINGS_STAMINA"].flatMap(Double.init) { stamina = s }
     }
 
     func remove() {
@@ -307,6 +309,7 @@ final class Pet {
         updateBubble(dt, w)
         updateMemory(dt, w)
         updateParticles(dt)
+        updatePant(dt)
         updatePose(dt, w)
         syncWindow(cursor: w.cursor)
     }
