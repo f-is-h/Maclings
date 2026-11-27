@@ -421,8 +421,8 @@ extension AppDelegate {
                     return
                 }
                 if purpose == .sleep { a.needs.energy = min(a.needs.energy, 0.3) }
-                if Brain.logging && !(home.doorVisible(ctx.world) && home.columnClear(ctx.world, bottom: a.pos.y)) {
-                    print("    门或绳梯那一列被窗口挡着，照样表演（真实情况下不会回家）"); fflush(stdout)
+                if Brain.logging && !home.doorVisible(ctx.world) {
+                    print("    门被窗口挡着，照样表演（真实情况下不会回家）"); fflush(stdout)
                 }
                 let act = GoHomeAction(purpose: purpose)
                 act.ignoreCover = true

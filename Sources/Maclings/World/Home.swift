@@ -41,6 +41,7 @@ final class Home {
     /// 当家的小组件（AppKit 坐标）；nil：关了、没有小组件、还没挑
     private(set) var frame: CGRect?
     private var lostFor = 0.0
+    private var coveredFor = 0.0
 
     // 画面状态
     private(set) var hatchOpen: CGFloat = 0
@@ -73,7 +74,8 @@ final class Home {
             if f.schema > 1 { self.readOnly = true }
             file = f
         } catch {
-            // 读坏了：改名留着，从空的开始（不覆盖原文件）
+            // 读坏了：改名留着，从空的开始（不覆盖原文件）；只读时连改名也不做，这次就不存了
+            guard !readOnly else { self.readOnly = true; return }
             let dest = u.deletingLastPathComponent().appendingPathComponent("home.json.corrupt-\(Int(Date().timeIntervalSince1970))")
             try? FileManager.default.moveItem(at: u, to: dest)
         }
@@ -101,12 +103,19 @@ final class Home {
         return !w.windows.contains { !w.stageThumbnails.contains($0.id) && $0.frame.intersects(r) }
     }
 
-    /// 从门到 bottom 这一列（绳梯）没被普通窗口挡住；except 是脚下踩着的那个窗口
-    func columnClear(_ w: WorldModel, bottom: CGFloat, except: CGWindowID? = nil) -> Bool {
-        guard let f = frame, f.minY > bottom else { return false }
-        let r = CGRect(x: f.midX - 40, y: bottom + 2, width: 80, height: f.minY - bottom - 2)
-        return !w.windows.contains { $0.id != except && !w.stageThumbnails.contains($0.id) && $0.frame.intersects(r) }
+    /// 门那一块有没有被窗口挡着（任意小组件；挑家、搬家时用）
+    private func doorVisible(of r: CGRect, _ w: WorldModel) -> Bool {
+        let d = CGRect(x: r.midX - 26, y: r.minY - 20, width: 52, height: 30)
+        return !w.windows.contains { !w.stageThumbnails.contains($0.id) && $0.frame.intersects(d) }
     }
+
+    /// 调试日志：为什么没回家（每个原因最多 60 秒打一次）
+    func noteBlocked(_ why: String) {
+        guard Brain.logging, time - (blockedLoggedAt[why] ?? -999) > 60 else { return }
+        blockedLoggedAt[why] = time
+        print("    小组件之家：没回家，\(why)"); fflush(stdout)
+    }
+    private var blockedLoggedAt: [String: Double] = [:]
 
     // MARK: 进出
 
@@ -205,6 +214,15 @@ final class Home {
         }
         resolveWidget(w, dt: dt)
         guard let f = frame else { hidePanels(); return }
+        // 门一直被窗口挡着（累计半小时、没人在家），而别的小组件的门看得见：搬过去（装饰跟着走）
+        if doorVisible(w) { coveredFor = 0 } else { coveredFor += dt }
+        if coveredFor > 1800 && occupants.isEmpty && ropes.isEmpty && w.widgets.contains(where: { doorVisible(of: $0.frame, w) }) {
+            if Brain.logging { print("    小组件之家：门被挡了半小时，搬家"); fflush(stdout) }
+            file.widgetSize = nil
+            file.widgetCenter = nil
+            resolveWidget(w, dt: dt)
+            guard frame != nil else { return }
+        }
         // 门：有人要进出就开，否则关（开得快、关得慢一点）
         let target: CGFloat = hatchWanted.isEmpty ? 0 : 1
         hatchOpen += (target - hatchOpen) * CGFloat(min(1, dt * (target > hatchOpen ? 7 : 4)))
@@ -223,7 +241,8 @@ final class Home {
         guard !ws.isEmpty else { frame = nil; return }
         if let size = file.widgetSize, let c = file.widgetCenter {
             let same = ws.filter { abs($0.frame.width - size.width) < 4 && abs($0.frame.height - size.height) < 4 }
-            if let best = same.min(by: { dist($0.frame, c) < dist($1.frame, c) }) {
+            // 离存的中心太远的先不认（窗口列表某一刻不全时会跳到隔壁同尺寸的上）；丢了 10 秒还是它，就认它（真被挪了）
+            if let best = same.min(by: { dist($0.frame, c) < dist($1.frame, c) }), dist(best.frame, c) < 40 || lostFor >= 10 {
                 frame = best.frame
                 lostFor = 0
                 if dist(best.frame, c) > 2 {
@@ -234,17 +253,20 @@ final class Home {
                 return
             }
             lostFor += dt
-            if lostFor < 10 { frame = nil; return }
+            if lostFor < 10 || ws.contains(where: { abs($0.frame.width - size.width) < 4 && abs($0.frame.height - size.height) < 4 }) {
+                frame = nil; return
+            }
         }
-        // 第一次（或搬家）：挑门下那一列现在没被挡住的；都挡着就挑离屏幕中间最近的
-        let mid = w.visibleFrame(near: ws[0].frame.origin).midX
-        let floorY = w.visibleFrame(near: ws[0].frame.origin).minY
-        let clear = ws.filter { win in
-            let r = CGRect(x: win.frame.midX - 40, y: floorY, width: 80, height: win.frame.minY - floorY)
-            return !w.windows.contains { $0.frame.intersects(r) }
-        }
-        let pool = clear.isEmpty ? ws : clear
-        guard let pick = pool.min(by: { abs($0.frame.midX - mid) < abs($1.frame.midX - mid) }) else { return }
+        // 第一次（或搬家）：挑门现在看得见的里离屏幕中间最近的；都被挡着就挑靠屏幕边的（中间最常被窗口盖住）
+        let vf = w.visibleFrame(near: ws[0].frame.origin)
+        let visible = ws.filter { doorVisible(of: $0.frame, w) }
+        let pick: WindowInfo
+        if let v = visible.min(by: { abs($0.frame.midX - vf.midX) < abs($1.frame.midX - vf.midX) }) {
+            pick = v
+        } else if let e = ws.min(by: { min($0.frame.minX - vf.minX, vf.maxX - $0.frame.maxX) < min($1.frame.minX - vf.minX, vf.maxX - $1.frame.maxX) }) {
+            pick = e
+        } else { return }
+        coveredFor = 0
         file.widgetSize = pick.frame.size
         file.widgetCenter = CGPoint(x: pick.frame.midX, y: pick.frame.midY)
         frame = pick.frame

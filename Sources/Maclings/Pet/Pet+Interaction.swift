@@ -117,11 +117,13 @@ extension Pet {
         let hour = Calendar.current.component(.hour, from: Date())
         let late = hour >= 23 || hour < 5
         let ownerActive = w.cursorStillTime < 90
-        memory.tick(dt: dt, awake: !isSleeping, ownerActive: ownerActive, lateNight: late && ownerActive)
+        // 在小组件之家里睡觉也算睡着（那时 isSleeping 是 false：不画、不做睡相，只是在家里睡）
+        let asleep = isSleeping || sleepingAtHome
+        memory.tick(dt: dt, awake: !asleep, ownerActive: ownerActive, lateNight: late && ownerActive)
 
         // 高频统计攒一攒再记
         walkedAccum += Double(abs(walkVelocity)) * dt
-        if isSleeping { sleptAccum += dt }
+        if asleep { sleptAccum += dt }
         if walkedAccum > 200 { memory.record(.walked(points: walkedAccum)); walkedAccum = 0 }
         if sleptAccum > 30 { memory.record(.slept(seconds: sleptAccum)); sleptAccum = 0 }
         // 被摸：一次摸完（不再是被摸的反应）就记一笔

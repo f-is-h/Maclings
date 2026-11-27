@@ -3,6 +3,9 @@ import AppKit
 // 小组件之家里宠物这一侧的状态切换。行为（什么时候回家、待多久）在 GoHomeAction。
 
 extension Pet {
+    /// 在家里睡觉（长期记忆按睡着记账）
+    var sleepingAtHome: Bool { atHome && Home.shared.sleepers.contains(id) }
+
     /// 抓上绳梯（宠物站在梯子左边，梯子在它右手边）
     func startRopeClimb(x: CGFloat, top: CGFloat, _ w: WorldModel) {
         ropeX = x

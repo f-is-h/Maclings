@@ -49,7 +49,7 @@ final class GoHomeAction: PetAction {
             guard pet.isGrounded else { return false }
             if pet.walkArrived {
                 // 到了门下：门又被挡住、梯子那一列被挡住、或者梯子有人在用，就算了
-                let clear = ignoreCover || (home.doorVisible(ctx.world) && home.columnClear(ctx.world, bottom: pet.pos.y, except: pet.standingWindow))
+                let clear = ignoreCover || home.doorVisible(ctx.world)
                 guard abs(pet.pos.x - (x - pet.metrics.bodyWidth / 2)) < 6, clear, !home.ropeBusy else {
                     if Brain.logging { print("    \(pet.name) 到了门下但回不去：\(clear ? "梯子有人在用 / 没走到" : "门或梯子被窗口挡着")"); fflush(stdout) }
                     return false
@@ -80,6 +80,7 @@ final class GoHomeAction: PetAction {
             }
             return t < 60
         case .inside:
+            guard pet.atHome else { return false }   // 被叫回、被放到别处了
             inside += dt
             pet.needs.energy = min(1, pet.needs.energy + dt / (purpose == .sleep ? 45 : 300))
             pet.needs.boredom = max(0, pet.needs.boredom - dt * 0.004)
@@ -104,18 +105,18 @@ final class GoHomeAction: PetAction {
             guard done || needy || inside > 900 else { return true }
             // 门被窗口挡着就再等等（最多多等三分钟）
             if !ignoreCover && !home.doorVisible(ctx.world) && inside < stay + 180 && !needy { return true }
-            if purpose == .sleep { pet.remember(.slept(seconds: inside)) }
             home.setSleeping(pet.id, false)
             home.hatchWanted.insert(pet.id)
             home.ringBell()
             phase = .open
         case .open:
+            guard pet.atHome else { return false }
             guard t > 0.5 else { return true }
             // 一开始站在地上、梯子那一列到地面都空着：有时顺着绳梯爬下来；否则从门里跳下去
             let floorY = ctx.world.visibleFrame(near: CGPoint(x: x, y: door - 1)).minY
             if let d = newDecor { home.showOff(d) }
             let ladderChance = Double(ProcessInfo.processInfo.environment["MACLINGS_HOME_LADDER"] ?? "") ?? 0.35
-            if startedOnFloor && Double.random(in: 0...1) < ladderChance && (ignoreCover || home.columnClear(ctx.world, bottom: floorY)) {
+            if startedOnFloor && Double.random(in: 0...1) < ladderChance {
                 home.lowerRope(for: pet.id, bottom: floorY, spacing: pet.metrics.climbStride, origin: door - pet.metrics.climbStride * 3)
                 phase = .ladderDown
             } else {
@@ -168,12 +169,13 @@ extension Behaviors {
         let home = Home.shared
         guard Home.enabled, let x = home.hatchX, let door = home.doorY, !ctx.quiet, pet.age > 30,
               pet.isGrounded, !pet.isCarried, pet.rider == nil, pet.session == nil, pet.props.held == nil,
-              pet.support != .mount, door - pet.pos.y > 200, !home.ropeBusy,
-              home.doorVisible(ctx.world), home.columnClear(ctx.world, bottom: pet.pos.y, except: pet.standingWindow) else { return [] }
+              pet.support != .mount, door - pet.pos.y > 200, !home.ropeBusy else { return [] }
+        // 绳梯和宠物一样浮在窗口上面，梯子那一列被挡不要紧；门得看得见（钻进被窗口盖住的小组件不合理）
+        guard home.doorVisible(ctx.world) else { home.noteBlocked("门被窗口挡着"); return [] }
         // 门下那个位置走得到（在同一块平台上）
         let standX = x - pet.metrics.bodyWidth / 2
         let r = pet.walkableRange(ctx.world)
-        guard standX > r.lowerBound + 2, standX < r.upperBound - 2 else { return [] }
+        guard standX > r.lowerBound + 2, standX < r.upperBound - 2 else { home.noteBlocked("门下不在 \(pet.name) 脚下这块平台上"); return [] }
         let p = pet.personality
         let w = p.weight("goHome")
         var out: [Candidate] = []
@@ -181,7 +183,7 @@ extension Behaviors {
         if tired > 0.45 {
             out.append(Candidate(key: "goHome", score: tired * tired * 2.5 * w) { GoHomeAction(purpose: .sleep) })
         } else if pet.systemReady("homeVisit") {
-            let score = (0.04 + (home.canDecorateToday ? 0.22 : 0) + pet.needs.boredom * 0.08) * w
+            let score = (0.04 + (home.canDecorateToday ? 0.3 : 0) + pet.needs.boredom * 0.08) * w
             out.append(Candidate(key: "goHome", score: score) { GoHomeAction(purpose: .visit) })
         }
         return out
