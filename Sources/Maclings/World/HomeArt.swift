@@ -83,20 +83,22 @@ enum PixelCanvas {
 enum HomeArt {
     /// 像素格大小（点）
     static let cell: CGFloat = 1
-    /// 活板门半宽
+    /// 门和单件装饰按几倍画（画法按 1 倍写，像素格跟着变粗，和宠物差不多大）
+    static let k: CGFloat = 2
+    /// 活板门半宽（1 倍下）：放大后 68 点宽，宠物钻得进去
     static let hatchHalf: CGFloat = 17
     /// 装饰最多往下挂多深（窗口要留这么多）
-    static let depth: CGFloat = 70
+    static let depth: CGFloat = 96
 
     /// 挂单件装饰的位置：从活板门往两边，右、左、右、左……，超出小组件宽度的不挂
     static func slots(widget w: CGRect, hatchX: CGFloat, count: Int) -> [CGFloat] {
         var out: [CGFloat] = []
-        var k = 0
-        while out.count < count && k < 40 {
-            let ring = CGFloat(k / 2), side: CGFloat = k % 2 == 0 ? 1 : -1
-            let x = hatchX + side * (hatchHalf + 22 + ring * 34)
-            k += 1
-            if x > w.minX + 14 && x < w.maxX - 14 { out.append(x) } else if ring > 20 { break }
+        var n = 0
+        while out.count < count && n < 40 {
+            let ring = CGFloat(n / 2), side: CGFloat = n % 2 == 0 ? 1 : -1
+            let x: CGFloat = hatchX + side * (hatchHalf * HomeArt.k + 34 + ring * 62)
+            n += 1
+            if x > w.minX + 26 && x < w.maxX - 26 { out.append(x) } else if ring > 20 { break }
         }
         return out
     }
@@ -104,21 +106,34 @@ enum HomeArt {
     static func draw(_ s: HomeScene, in ctx: CGContext, bounds: CGRect) {
         PixelCanvas.draw(in: ctx, rect: bounds, cell: cell) { c in
             let y0 = s.widget.minY
-            // 横跨的先画（在后面），按添加顺序垂得越来越深，互不打架
-            var depthK: CGFloat = 0
-            for d in s.decor where d.spans {
-                span(d, c, s, sag: 9 + depthK * 8)
-                depthK += 1
-            }
-            hatch(c, s)
             let singles = s.decor.filter { !$0.spans }
-            for (d, x) in zip(singles, slots(widget: s.widget, hatchX: s.hatchX, count: singles.count)) {
-                c.saveGState()
-                single(d, c, s, x: x, y0: y0)
-                c.restoreGState()
-                if let (sd, st) = s.sparkle, sd == d { sparkle(c, at: CGPoint(x: x, y: y0 - 14), t: st) }
+            let xs = slots(widget: s.widget, hatchX: s.hatchX, count: singles.count)
+            // 横跨的只挂最新的一样（挂两三根绳子太乱），在最后面；绳上的东西避开门和单件装饰
+            if let d = s.decor.last(where: { $0.spans }) {
+                span(d, c, s, sag: 14, avoid: [s.hatchX] + Array(xs.prefix(singles.count)), avoidHalf: d == .clothesline ? 20 : 16)
             }
-            if let (sd, st) = s.sparkle, sd.spans { sparkle(c, at: CGPoint(x: s.widget.midX, y: y0 - 12), t: st) }
+            // 门：在门的位置按 k 倍画
+            var local = s
+            local.hatchX = 0
+            local.widget.origin.y = 0
+            c.saveGState()
+            c.translateBy(x: s.hatchX, y: y0); c.scaleBy(x: k, y: k)
+            hatch(c, local)
+            c.restoreGState()
+            // 单件：挂得下几样挂几样。门牌总挂着，其余挂最近添的（挂不下的算收在屋里）
+            var shown = Array(singles.suffix(xs.count))
+            if singles.contains(.nameplate) && !shown.contains(.nameplate) && !shown.isEmpty {
+                shown.removeFirst(); shown.insert(.nameplate, at: 0)
+            }
+            if let i = shown.firstIndex(of: .nameplate), i != 0 { shown.remove(at: i); shown.insert(.nameplate, at: 0) }
+            for (d, x) in zip(shown, xs) {
+                c.saveGState()
+                c.translateBy(x: x, y: y0); c.scaleBy(x: k, y: k)
+                single(d, c, local, x: 0, y0: 0)
+                c.restoreGState()
+                if let (sd, st) = s.sparkle, sd == d { sparkle(c, at: CGPoint(x: x, y: y0 - 26), t: st) }
+            }
+            if let (sd, st) = s.sparkle, sd.spans { sparkle(c, at: CGPoint(x: s.widget.midX, y: y0 - 18), t: st) }
         }
     }
 
@@ -126,19 +141,19 @@ enum HomeArt {
     static func ladder(in ctx: CGContext, bounds: CGRect, x: CGFloat, top: CGFloat, bottom: CGFloat, spacing: CGFloat, origin: CGFloat) {
         guard top - bottom > 1 else { return }
         PixelCanvas.draw(in: ctx, rect: bounds, cell: cell) { c in
-            let half: CGFloat = 7
+            let half: CGFloat = 10
             // 横档
             var k = ceil((bottom + 2 - origin) / spacing)
             while origin + k * spacing < top - 2 {
                 let y = origin + k * spacing
-                fill(c, CGRect(x: x - half, y: y - 1, width: half * 2, height: 2), Pal.rgb(0x9a6a3c))
-                fill(c, CGRect(x: x - half, y: y - 1.5, width: half * 2, height: 1), Pal.rgb(0x5e3b1e))
+                fill(c, CGRect(x: x - half, y: y - 2, width: half * 2, height: 3), Pal.rgb(0x5e3b1e))
+                fill(c, CGRect(x: x - half, y: y - 1, width: half * 2, height: 2), Pal.rgb(0xb07a44))
                 k += 1
             }
             // 两根绳子
             for sx in [-half, half] {
-                fill(c, CGRect(x: x + sx - 1.5, y: bottom, width: 3, height: top - bottom), Pal.rgb(0x5e3b1e))
-                fill(c, CGRect(x: x + sx - 0.5, y: bottom, width: 1, height: top - bottom), Pal.rgb(0xd6b27a))
+                fill(c, CGRect(x: x + sx - 2, y: bottom, width: 4, height: top - bottom), Pal.rgb(0x5e3b1e))
+                fill(c, CGRect(x: x + sx - 1, y: bottom, width: 2, height: top - bottom), Pal.rgb(0xd6b27a))
             }
             // 末端的结
             for sx in [-half, half] { fill(c, CGRect(x: x + sx - 2, y: bottom - 2, width: 4, height: 3), Pal.rgb(0x8a5a32)) }
@@ -199,7 +214,7 @@ enum HomeArt {
 
     // MARK: 横跨的
 
-    private static func span(_ d: HomeDecor, _ c: CGContext, _ s: HomeScene, sag: CGFloat) {
+    private static func span(_ d: HomeDecor, _ c: CGContext, _ s: HomeScene, sag: CGFloat, avoid: [CGFloat], avoidHalf: CGFloat) {
         let w = s.widget, y0 = w.minY - 1
         let x0 = w.minX + 6, x1 = w.maxX - 6
         func at(_ u: CGFloat) -> CGPoint { CGPoint(x: x0 + (x1 - x0) * u, y: y0 - sag * 4 * u * (1 - u)) }
@@ -212,16 +227,17 @@ enum HomeArt {
             fill(c, CGRect(x: p.x, y: p.y, width: 1, height: 1), ropeColor)
             u += step
         }
-        let n = Int((x1 - x0) / (d == .clothesline ? 30 : (d == .bunting ? 14 : 12)))
+        let n = Int((x1 - x0) / (d == .clothesline ? 46 : (d == .bunting ? 24 : 22)))
         guard n > 1 else { return }
         for i in 1..<n {
             let p = at(CGFloat(i) / CGFloat(n))
+            if avoid.contains(where: { abs($0 - p.x) < avoidHalf + (abs($0 - s.hatchX) < 1 ? hatchHalf * k - 10 : 0) }) { continue }
             switch d {
             case .bunting:
                 let colors: [UInt32] = [0xe8574a, 0xf2c14e, 0x4fb0c6, 0x8bc34a, 0xb57edc]
                 let tri = CGMutablePath()
-                tri.move(to: CGPoint(x: p.x - 4, y: p.y)); tri.addLine(to: CGPoint(x: p.x + 4, y: p.y))
-                tri.addLine(to: CGPoint(x: p.x, y: p.y - 8)); tri.closeSubpath()
+                tri.move(to: CGPoint(x: p.x - 7, y: p.y)); tri.addLine(to: CGPoint(x: p.x + 7, y: p.y))
+                tri.addLine(to: CGPoint(x: p.x, y: p.y - 15)); tri.closeSubpath()
                 c.addPath(tri); c.setFillColor(Pal.rgb(colors[i % colors.count])); c.fillPath()
             case .stringLights:
                 let colors: [UInt32] = [0xff6b6b, 0xffd66b, 0x6bd6ff, 0x9dff6b, 0xff9de0]
@@ -229,12 +245,16 @@ enum HomeArt {
                 let tw = 0.75 + 0.25 * sin(s.time * 2.3 + Double(i) * 1.7)
                 if s.night {
                     c.setFillColor(Pal.rgb(colors[i % colors.count], 0.25 * CGFloat(tw)))
-                    c.fillEllipse(in: CGRect(x: p.x - 4, y: p.y - 8, width: 8, height: 8))
+                    c.fillEllipse(in: CGRect(x: p.x - 7, y: p.y - 14, width: 14, height: 14))
                 }
-                fill(c, CGRect(x: p.x - 0.5, y: p.y - 2, width: 1, height: 2), Pal.rgb(0x2b2b33))
-                fill(c, CGRect(x: p.x - 1.5, y: p.y - 6, width: 3, height: 4), Pal.rgb(colors[i % colors.count], CGFloat(lit * tw)))
+                fill(c, CGRect(x: p.x - 1, y: p.y - 3, width: 2, height: 3), Pal.rgb(0x2b2b33))
+                fill(c, CGRect(x: p.x - 2.5, y: p.y - 10, width: 5, height: 7), Pal.rgb(colors[i % colors.count], CGFloat(lit * tw)))
             default:
-                // 晾衣绳：一只橙袜子、一只蓝袜子、一件小白衣服轮着晾
+                // 晾衣绳：一只橙袜子、一只蓝袜子、一件小白衣服轮着晾（按 2 倍画）
+                c.saveGState()
+                c.translateBy(x: p.x, y: p.y); c.scaleBy(x: HomeArt.k, y: HomeArt.k)
+                defer { c.restoreGState() }
+                let p = CGPoint.zero
                 let k = i % 3
                 fill(c, CGRect(x: p.x - 0.5, y: p.y - 2, width: 1, height: 3), Pal.rgb(0x5e3b1e))   // 夹子
                 if k == 2 {

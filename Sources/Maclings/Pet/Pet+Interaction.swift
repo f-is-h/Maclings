@@ -44,7 +44,7 @@ extension Pet {
 
     /// 往下掉时会不会落到某只同伴头上
     func landingHost(_ pets: [Pet], fromY prevY: CGFloat) -> Pet? {
-        for q in pets where q !== self && q.isAlive && q.rider == nil && !q.hidden {
+        for q in pets where q !== self && q.isAlive && q.rider == nil && !q.hidden && !q.atHome {
             switch q.support {
             case .dragged, .air, .floating, .wall, .ceiling: continue
             default: break

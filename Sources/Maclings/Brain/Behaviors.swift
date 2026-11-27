@@ -129,6 +129,7 @@ enum Behaviors {
         out += doodleCandidates(pet, ctx)
         out += nudgeWindowCandidates(pet, ctx)
         out += kickIconCandidates(pet, ctx)
+        out += goHomeCandidates(pet, ctx)
         out += edgeCandidates(pet, ctx)
 
         // 饿了、渴了、脏了：跟主人抱怨

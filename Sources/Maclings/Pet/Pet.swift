@@ -101,6 +101,13 @@ final class Pet {
     weak var rider: Pet?
     /// 打架时身体藏进烟尘团里
     var hidden = false
+    /// 在小组件之家里（整只不画、不接收鼠标、不和同伴互动）。只能通过 leaveHome() 出来
+    var atHome = false
+    /// 正在爬的是家门下的绳梯：x 是绳梯中心，top 是门的高度
+    var ropeX: CGFloat?
+    var ropeTop: CGFloat?
+    /// 进门、出门时被小组件挡住的那一块（屏幕坐标）：身子在这块里面的部分不画，看起来像钻进门里
+    var homeClip: CGRect?
     /// 鼻涕泡
     var bubble = BubbleState()
     /// 鼻涕泡破了摔下来：落地后要懵一下
@@ -273,6 +280,11 @@ final class Pet {
         hideBehind = nil
         edgeSlack = 0
         parachuting = false
+        if atHome || ropeX != nil { Home.shared.leave(id) }
+        atHome = false
+        ropeX = nil
+        ropeTop = nil
+        homeClip = nil
         if isClimbing { support = .air }
         session?.end()
         rider?.dismount(fall: true)
@@ -309,6 +321,7 @@ final class Pet {
             fflush(stdout)
         }
         brain.update(self, ctx, dt: dt)
+        if (atHome || ropeX != nil) && !(brain.current is GoHomeAction) { leaveHome() }
         updateBubble(dt, w)
         updateMemory(dt, w)
         updateParticles(dt)
@@ -431,6 +444,9 @@ final class Pet {
 
     private func stepPhysics(_ dt: CGFloat, _ w: WorldModel, _ pets: [Pet]) {
         let half = metrics.bodyWidth * 0.5
+        // 不在墙上了就不在绳梯上；从门里出来、整只都到了门下面，就不用再挡
+        if case .wall = support {} else { ropeX = nil; ropeTop = nil }
+        if let clip = homeClip, ropeX == nil, !atHome, pos.y + metrics.height * 1.6 < clip.minY { homeClip = nil }
         switch support {
         case .dragged:
             let target = w.cursor + dragOffset
@@ -758,6 +774,7 @@ final class Pet {
 
     /// 行为结束时清理它留下的临时状态
     func resetActionState() {
+        leaveHome()
         gesture = nil
         stopWalking()
         lookOverride = nil
@@ -1108,6 +1125,7 @@ final class Pet {
         if let id = hideBehind, support == .floor, let f = w.liveFrame(of: id) {
             pose.occluders = [f.offsetBy(dx: -pos.x, dy: -pos.y)]
         }
+        if let clip = homeClip { pose.occluders.append(clip.offsetBy(dx: -pos.x, dy: -pos.y)) }
     }
 
     /// 由物理状态和行为指定推出站姿
@@ -1153,7 +1171,7 @@ final class Pet {
         // 只有鼠标在身上时才接收点击，其余区域点击穿透到下面的窗口
         // 躲在窗口后面的部分不接收点击（让给前面的窗口）
         let hidden = pose.occluders.contains { $0.offsetBy(dx: pos.x, dy: pos.y).contains(cursor) }
-        let hot = !hangingOnCursor && (support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden))
+        let hot = !hangingOnCursor && !atHome && (support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden))
         if panel.ignoresMouseEvents == hot { panel.ignoresMouseEvents = !hot }
         view.needsDisplay = true
     }

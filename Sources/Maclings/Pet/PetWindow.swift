@@ -33,7 +33,7 @@ final class PetView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let pet, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        guard let pet, !pet.atHome, let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
         ctx.translateBy(x: pet.anchor.x, y: pet.anchor.y)
         PetView.clipOccluders(ctx, pet.pose, bounds: bounds.offsetBy(dx: -pet.anchor.x, dy: -pet.anchor.y))

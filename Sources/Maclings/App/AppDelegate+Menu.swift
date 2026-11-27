@@ -212,6 +212,22 @@ extension AppDelegate {
         return item
     }
 
+    // MARK: - 小组件之家
+
+    /// 让宠物把桌面上的一个小组件当家（门和装饰挂在小组件下沿）。默认开
+    func homeMenuItem() -> NSMenuItem {
+        let n = Home.shared.file.decor.count
+        let title = n > 0 ? "小组件之家（已经挂了 \(n) 样）" : "小组件之家"
+        let it = ClosureMenuItem(title: title) { [weak self] in
+            Home.enabled.toggle()
+            // 关掉时在家里的先出来
+            if !Home.enabled { self?.pets.forEach { if $0.atHome || $0.ropeX != nil { $0.brain.cancel($0) } } }
+        }
+        it.state = Home.enabled ? .on : .off
+        it.toolTip = "宠物把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件被窗口挡住时不回家。"
+        return it
+    }
+
     // MARK: - 权限
 
     /// 前台调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
@@ -387,6 +403,36 @@ extension AppDelegate {
                     print("      \(w.owner) x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY)) 缩略图=\(ctx.world.stageThumbnails.contains(w.id))")
                 }
                 fflush(stdout)
+            }
+        }
+        // 0.5.0 小组件之家
+        for (title, purpose) in [("回小组件之家", GoHomeAction.Purpose.visit), ("回家睡觉", .sleep)] {
+            add(title) { [weak self] a, _, ctx in
+                let home = Home.shared
+                guard let x = home.hatchX, let door = home.doorY else {
+                    if Brain.logging { print("    没有小组件之家（关着、没有小组件，或者还没认出来）"); fflush(stdout) }
+                    return
+                }
+                // 先放到门下附近的地上
+                let floor = ctx.world.visibleFrame(near: CGPoint(x: x, y: door - 1)).minY
+                guard a.support == .floor, abs(a.pos.x - x) < 300 else {
+                    a.place(at: CGPoint(x: x - 120, y: floor + 5))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: title, lead: a) }
+                    return
+                }
+                if purpose == .sleep { a.needs.energy = min(a.needs.energy, 0.3) }
+                if Brain.logging && !(home.doorVisible(ctx.world) && home.columnClear(ctx.world, bottom: a.pos.y)) {
+                    print("    门或绳梯那一列被窗口挡着，照样表演（真实情况下不会回家）"); fflush(stdout)
+                }
+                let act = GoHomeAction(purpose: purpose)
+                act.ignoreCover = true
+                a.brain.force(act, a, ctx)
+            }
+        }
+        add("给家添一样装饰") { _, _, _ in
+            if let d = Home.shared.debugAddNext() {
+                Home.shared.showOff(d)
+                if Brain.logging { print("    家里添了\(d.title)"); fflush(stdout) }
             }
         }
         add("降落伞") { a, _, ctx in

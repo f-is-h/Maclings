@@ -45,4 +45,6 @@ enum PetEvent: Codable, Equatable {
     // MARK: 和真实世界
     /// 深夜还陪着主人（秒）
     case lateNight(seconds: Double)
+    /// 给小组件之家添了一样装饰（HomeDecor 的 rawValue）
+    case decoratedHome(item: String)
 }

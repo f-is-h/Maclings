@@ -71,6 +71,7 @@ extension Pet {
 
     /// 墙线的 x：屏幕边缘，或者窗口的侧边（side > 0 墙在右边 = 窗口的左边缘）
     func wallLine(_ side: CGFloat, _ w: WorldModel) -> CGFloat? {
+        if let x = ropeX { return x }
         if let id = wallWindow {
             guard let f = w.liveFrame(of: id) else { return nil }
             return side > 0 ? f.minX : f.maxX
@@ -125,7 +126,9 @@ extension Pet {
         }
 
         pos.x = line - side * metrics.bodyWidth / 2
-        advanceClimbMove(Double(dt), top: b.maxY - metrics.height - 2)
+        // 绳梯爬到脚底进了门为止（身子早就钻进小组件里了）；屏幕边缘停在菜单栏下面
+        let climbTop = ropeTop ?? (b.maxY - metrics.height - 2)
+        advanceClimbMove(Double(dt), top: climbTop)
 
         if let id = wallWindow, let f = w.liveFrame(of: id) {
             // 爬到窗口顶：翻上去
@@ -146,8 +149,8 @@ extension Pet {
             landOnFloorFromWall(side, b)
             return
         }
-        // 屏幕边缘爬到顶：停在菜单栏下面
-        let top = b.maxY - metrics.height - 2
+        // 屏幕边缘爬到顶：停在菜单栏下面（绳梯：停在门口）
+        let top = climbTop
         if pos.y > top || pos.y < b.minY {
             // 碰到头 / 到底了：这一下就此打住
             pos.y = clamp(pos.y, b.minY, top)
@@ -178,15 +181,15 @@ extension Pet {
             m.phase = 0
             m.startY = pos.y
         }
-        // 一下（伸手 + 拉身子）至少半秒，再快就看不清了
-        let dur = max(0.5, Double(stride / max(1, abs(climbVelocity))))
+        // 一下（伸手 + 拉身子）至少半秒，再快就看不清了；绳梯好爬，0.3 秒一下（八百多点的梯子十几秒爬完）
+        let dur = max(ropeX != nil ? 0.3 : 0.5, Double(stride / max(1, abs(climbVelocity))))
         m.phase += dt / dur
         let ph = min(1, m.phase)
         // 前一半伸手、身子不动；后一半把身子拉上去（慢起慢停）
         let q = ph < 0.5 ? 0 : smoothstep((ph - 0.5) / 0.5)
         pos.y = m.startY + m.dir * stride * CGFloat(q)
         vel = CGVector(dx: 0, dy: ph < 0.5 ? 0 : m.dir * stride * 2 / CGFloat(dur))
-        drainStamina(dt / 25)
+        if ropeX == nil { drainStamina(dt / 25) }   // 回家的绳梯不累
         if m.phase >= 1 {
             if Pet.climbTrace {
                 print(String(format: "    %@ 爬了第 %d 下 y=%.0f 体力 %.2f 累 %.2f", name, m.step + 1, pos.y, stamina, props.tired))
@@ -218,7 +221,7 @@ extension Pet {
         pose.climbDir = m.dir
         pose.climbResting = m.phase < 0 && m.rest > 0
         ClimbMove.layout(&pose, metrics: metrics, pulled: (pos.y - m.startY) * m.dir / metrics.climbStride,
-                         holdOffset: m.holdOrigin - pos.y, holds: wallWindow == nil)
+                         holdOffset: m.holdOrigin - pos.y, holds: wallWindow == nil && ropeX == nil)
     }
 
     private func landOnFloorFromWall(_ side: CGFloat, _ b: CGRect) {

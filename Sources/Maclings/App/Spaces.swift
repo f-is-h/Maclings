@@ -320,7 +320,7 @@ final class Spaces {
 
     /// 挑一只来串门：优先刚才那个空间里的，醒着、闲着、最好奇的
     private func pickVisitor() -> Pet? {
-        let others = pets().filter { $0.isAlive && $0.spaceID != current && !$0.isSleeping && !$0.isCarried
+        let others = pets().filter { $0.isAlive && !$0.atHome && $0.spaceID != current && !$0.isSleeping && !$0.isCarried
             && $0.session == nil && $0.mount == nil && $0.rider == nil && $0.support != .dragged && !isCrossing($0) }
         let fromPrev = others.filter { $0.spaceID == previous }
         let pool = fromPrev.isEmpty ? others : fromPrev

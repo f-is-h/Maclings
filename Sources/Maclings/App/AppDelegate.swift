@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
         for pet in active.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
         collisions.resolve(active, dt: dt)
+        Home.shared.tick(dt: dt, world: world)
         // 正在探身子的：画到两边空间的舞台窗口上
         Spaces.shared.syncStages()
         store.tick(dt: dt)
@@ -146,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 启动时恢复上次在桌面上的宠物；第一次运行时领养每个物种各一只
     private func restoreRoster() {
         store.load()
+        Home.shared.attach(root: store.root, readOnly: store.isReadOnly)
         if store.pets.isEmpty {
             for species in SpeciesRegistry.all { store.adopt(speciesID: species.id, name: species.displayName) }
             store.save()
@@ -222,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(soundMenu())
         menu.addItem(mischiefMenu())
         menu.addItem(pixelArtMenu())
+        menu.addItem(homeMenuItem())
         menu.addItem(stageMenuItem())
         menu.addItem(.separator())
 

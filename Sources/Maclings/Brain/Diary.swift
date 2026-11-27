@@ -22,6 +22,7 @@ enum DiaryWriter {
         let slept = (s.sleptSeconds - b.sleptSeconds) / 3600
         let together = s.sleptTogether - b.sleptTogether
         let walked = s.walkedPoints - b.walkedPoints
+        let decorated = s.homeDecorations - b.homeDecorations
 
         if petted > 0 {
             lines.append((Utterance(act: .compliment, topic: .owner, mood: 2, intensity: 1),
@@ -58,6 +59,9 @@ enum DiaryWriter {
         }
         if slept > 1 {
             lines.append((Utterance(act: .sleepTalk, topic: .sleep, mood: 1, intensity: 0), String(format: "睡了 %.1f 个小时。", slept)))
+        }
+        if decorated > 0, let d = HomeDecor(rawValue: s.lastHomeDecor) {
+            lines.append((Utterance(act: .boast, topic: .none, mood: 2, intensity: 1), "给小组件上的家挂了\(d.title)，好看！"))
         }
         if lines.isEmpty {
             lines.append((Utterance(act: .answerMood, topic: .none, mood: 0, intensity: 0),

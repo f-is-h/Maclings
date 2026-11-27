@@ -109,6 +109,9 @@ struct PetStats: Codable, Equatable {
     var collisions: Int = 0
     // 和真实世界
     var lateNightSeconds: Double = 0
+    /// 给小组件之家添过几样装饰、最近一样是什么（HomeDecor 的 rawValue）
+    var homeDecorations: Int = 0
+    var lastHomeDecor: String = ""
     // 最近发生过什么（算心情用）
     var lastPettedAt: Date?
     var lastBulliedAt: Date?
@@ -247,6 +250,7 @@ final class PetMemory {
         case .playedHideAndSeek: stats.hideAndSeekGames += 1
         case .collided: stats.collisions += 1
         case .lateNight(let s): stats.lateNightSeconds += s
+        case .decoratedHome(let item): stats.homeDecorations += 1; stats.lastHomeDecor = item
         }
     }
 
@@ -515,6 +519,9 @@ final class PetMemory {
             nudge(\.temper, 0.00005)
         case .lateNight(let s):
             nudge(\.nightOwl, 0.000003 * min(s, 600))
+        case .decoratedHome:
+            nudge(\.curiosity, 0.0003)
+            nudge(\.affection, 0.0002)
         case .slept, .walked:
             break
         }
@@ -596,6 +603,8 @@ final class PetMemory {
         case .playedHideAndSeek: unlock("firstHideAndSeek")
         case .lateNight:
             if stats.lateNightSeconds >= 60 { unlock("firstLateNight") }
+        case .decoratedHome:
+            unlock("firstHomeDecor")
         case .behavior, .gesture, .slept, .walked, .jumped, .collided:
             break
         }
