@@ -262,6 +262,14 @@ extension Pet {
         // 出来慢一点（约 0.4 秒），收回去快一点（约 0.25 秒）
         let rate: CGFloat = want > props.pant ? 2.5 : 4
         props.pant = want > props.pant ? min(want, props.pant + rate * CGFloat(dt)) : max(want, props.pant - rate * CGFloat(dt))
+        // 喘气、汗珠的进度按当前快慢累加（快慢公式和绘制器里快照用的一样）
+        let k = Double(min(1, max(0, props.tired)))
+        if props.tired > 0.05 {
+            props.sweatClock = ((props.sweatClock ?? 0) + dt * 9 * (0.8 + 0.4 * k)).truncatingRemainder(dividingBy: 1200)
+        } else {
+            props.sweatClock = nil
+        }
+        props.pantClock = props.pant > 0 ? ((props.pantClock ?? 0) + dt * (0.6 + 0.4 * k)).truncatingRemainder(dividingBy: 1000) : nil
         // 白雾跟着的位置：平滑地追头顶（约 0.25 秒跟上），离得太远（换了姿势、被拎走）就直接跳过去
         guard props.pant > 0 else { props.pantAt = nil; props.pantFacing = nil; return }
         let top = species.renderer.anchors(for: pose, metrics: metrics).headTop

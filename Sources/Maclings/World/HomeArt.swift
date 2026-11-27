@@ -1,0 +1,403 @@
+import CoreGraphics
+import Foundation
+
+// 小组件之家的画法：活板门、卷起来的绳梯、放下来的绳梯、挂在小组件下沿的装饰。
+// 只管画，状态由 Home / GoHomeAction 给。所有东西都挂在小组件下沿下面：小组件一个挨一个排着时侧面没有空，
+// 往上又贴着菜单栏，画到侧面或上面会盖住别的小组件。画法和 Codex 的像素感一样：先画到低分辨率小图再最近邻放大。
+
+/// 家里添的装饰。rawValue 存盘用，不要改
+enum HomeDecor: String, Codable, CaseIterable {
+    case nameplate, lantern, bunting, hangingPlant, windChime, birdhouse
+    case stringLights, mailbox, swing, clothesline, bell, starMobile
+
+    var title: String {
+        switch self {
+        case .nameplate: return "门牌"
+        case .lantern: return "灯笼"
+        case .bunting: return "彩旗"
+        case .hangingPlant: return "吊兰"
+        case .windChime: return "风铃"
+        case .birdhouse: return "鸟屋"
+        case .stringLights: return "串灯"
+        case .mailbox: return "信箱"
+        case .swing: return "秋千"
+        case .clothesline: return "晾衣绳"
+        case .bell: return "门铃"
+        case .starMobile: return "星星挂饰"
+        }
+    }
+
+    /// 横跨整条下沿的（一根绳子上挂一串），其余的挂在一个位置上
+    var spans: Bool { self == .bunting || self == .stringLights || self == .clothesline }
+}
+
+/// 画一帧家需要的全部状态（坐标都是画布坐标，y 向上）
+struct HomeScene {
+    /// 小组件在画布里的位置
+    var widget: CGRect
+    /// 活板门中心的 x
+    var hatchX: CGFloat
+    /// 活板门打开的程度 0…1
+    var hatchOpen: CGFloat = 0
+    /// 绳梯卷着挂在门下（放下来时由绳梯窗口画）
+    var rolled = true
+    /// 按添加顺序
+    var decor: [HomeDecor] = []
+    /// 有谁在家（门缝透光）
+    var occupied = false
+    /// 在家里睡觉（门上挂"Zz"牌子）
+    var sleeping = false
+    /// 晚上（灯笼、串灯亮）
+    var night = false
+    var time: Double = 0
+    /// 刚添的那件闪一闪：(哪件, 已经过了几秒)
+    var sparkle: (HomeDecor, Double)?
+    /// 门铃在晃（有人进出）：0…1
+    var bellRing: CGFloat = 0
+}
+
+/// 像素画布：在 rect 里先画到每格 cell 点的小图（不抗锯齿），再最近邻放大。格子对齐画布原点
+enum PixelCanvas {
+    static func draw(in ctx: CGContext, rect: CGRect, cell: CGFloat, _ body: (CGContext) -> Void) {
+        let t = ctx.userSpaceToDeviceSpaceTransform
+        let scale = max(0.5, sqrt(abs(t.a * t.d - t.b * t.c)))
+        let cp = max(1, (cell * scale).rounded()) / scale
+        let x0 = floor(rect.minX / cp) * cp, y0 = floor(rect.minY / cp) * cp
+        let nx = Int(ceil((rect.maxX - x0) / cp)), ny = Int(ceil((rect.maxY - y0) / cp))
+        guard nx > 0, ny > 0, nx * ny < 4_000_000,
+              let off = CGContext(data: nil, width: nx, height: ny, bitsPerComponent: 8, bytesPerRow: nx * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        off.scaleBy(x: 1 / cp, y: 1 / cp)
+        off.translateBy(x: -x0, y: -y0)
+        off.setShouldAntialias(false)
+        body(off)
+        guard let img = off.makeImage() else { return }
+        ctx.saveGState()
+        ctx.interpolationQuality = .none
+        ctx.draw(img, in: CGRect(x: x0, y: y0, width: CGFloat(nx) * cp, height: CGFloat(ny) * cp))
+        ctx.restoreGState()
+    }
+}
+
+enum HomeArt {
+    /// 像素格大小（点）
+    static let cell: CGFloat = 1
+    /// 活板门半宽
+    static let hatchHalf: CGFloat = 17
+    /// 装饰最多往下挂多深（窗口要留这么多）
+    static let depth: CGFloat = 70
+
+    /// 挂单件装饰的位置：从活板门往两边，右、左、右、左……，超出小组件宽度的不挂
+    static func slots(widget w: CGRect, hatchX: CGFloat, count: Int) -> [CGFloat] {
+        var out: [CGFloat] = []
+        var k = 0
+        while out.count < count && k < 40 {
+            let ring = CGFloat(k / 2), side: CGFloat = k % 2 == 0 ? 1 : -1
+            let x = hatchX + side * (hatchHalf + 22 + ring * 34)
+            k += 1
+            if x > w.minX + 14 && x < w.maxX - 14 { out.append(x) } else if ring > 20 { break }
+        }
+        return out
+    }
+
+    static func draw(_ s: HomeScene, in ctx: CGContext, bounds: CGRect) {
+        PixelCanvas.draw(in: ctx, rect: bounds, cell: cell) { c in
+            let y0 = s.widget.minY
+            // 横跨的先画（在后面），按添加顺序垂得越来越深，互不打架
+            var depthK: CGFloat = 0
+            for d in s.decor where d.spans {
+                span(d, c, s, sag: 9 + depthK * 8)
+                depthK += 1
+            }
+            hatch(c, s)
+            let singles = s.decor.filter { !$0.spans }
+            for (d, x) in zip(singles, slots(widget: s.widget, hatchX: s.hatchX, count: singles.count)) {
+                c.saveGState()
+                single(d, c, s, x: x, y0: y0)
+                c.restoreGState()
+                if let (sd, st) = s.sparkle, sd == d { sparkle(c, at: CGPoint(x: x, y: y0 - 14), t: st) }
+            }
+            if let (sd, st) = s.sparkle, sd.spans { sparkle(c, at: CGPoint(x: s.widget.midX, y: y0 - 12), t: st) }
+        }
+    }
+
+    /// 放下来的绳梯：两根绳子、一级级横档。横档按爬的那只的岩点间距排（spacing、origin 是画布坐标），手正好抓在横档上
+    static func ladder(in ctx: CGContext, bounds: CGRect, x: CGFloat, top: CGFloat, bottom: CGFloat, spacing: CGFloat, origin: CGFloat) {
+        guard top - bottom > 1 else { return }
+        PixelCanvas.draw(in: ctx, rect: bounds, cell: cell) { c in
+            let half: CGFloat = 7
+            // 横档
+            var k = ceil((bottom + 2 - origin) / spacing)
+            while origin + k * spacing < top - 2 {
+                let y = origin + k * spacing
+                fill(c, CGRect(x: x - half, y: y - 1, width: half * 2, height: 2), Pal.rgb(0x9a6a3c))
+                fill(c, CGRect(x: x - half, y: y - 1.5, width: half * 2, height: 1), Pal.rgb(0x5e3b1e))
+                k += 1
+            }
+            // 两根绳子
+            for sx in [-half, half] {
+                fill(c, CGRect(x: x + sx - 1.5, y: bottom, width: 3, height: top - bottom), Pal.rgb(0x5e3b1e))
+                fill(c, CGRect(x: x + sx - 0.5, y: bottom, width: 1, height: top - bottom), Pal.rgb(0xd6b27a))
+            }
+            // 末端的结
+            for sx in [-half, half] { fill(c, CGRect(x: x + sx - 2, y: bottom - 2, width: 4, height: 3), Pal.rgb(0x8a5a32)) }
+        }
+    }
+
+    // MARK: 活板门、绳梯卷
+
+    private static func hatch(_ c: CGContext, _ s: HomeScene) {
+        let x = s.hatchX, y0 = s.widget.minY
+        // 门框
+        fill(c, CGRect(x: x - hatchHalf, y: y0 - 5, width: hatchHalf * 2, height: 5), Pal.outline)
+        fill(c, CGRect(x: x - hatchHalf + 1, y: y0 - 4, width: hatchHalf * 2 - 2, height: 4), Pal.rgb(0x6b4423))
+        let o = min(1, max(0, s.hatchOpen))
+        if o < 0.05 {
+            // 关着：一块门板，门缝透光说明有人在家
+            fill(c, CGRect(x: x - hatchHalf + 3, y: y0 - 4, width: hatchHalf * 2 - 6, height: 3), Pal.rgb(0xa8743f))
+            fill(c, CGRect(x: x - 1, y: y0 - 4, width: 2, height: 3), Pal.rgb(0x6b4423))
+            if s.occupied { fill(c, CGRect(x: x - hatchHalf + 3, y: y0 - 5, width: hatchHalf * 2 - 6, height: 1), Pal.rgb(0xffd66b)) }
+        } else {
+            // 开着：门洞是黑的（里面有人就透出暖光），门板绕左边的合页往下翻
+            fill(c, CGRect(x: x - hatchHalf + 3, y: y0 - 4, width: hatchHalf * 2 - 6, height: 3), s.occupied ? Pal.rgb(0xffd66b) : Pal.rgb(0x1b1420))
+            let a = CGFloat.pi / 2 * o
+            let len = hatchHalf * 2 - 6
+            let hx = x - hatchHalf + 3, hy = y0 - 4
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: hx, y: hy))
+            path.addLine(to: CGPoint(x: hx + cos(a) * len, y: hy - sin(a) * len))
+            c.addPath(path)
+            c.setStrokeColor(Pal.outline); c.setLineWidth(4); c.strokePath()
+            c.addPath(path)
+            c.setStrokeColor(Pal.rgb(0xa8743f)); c.setLineWidth(2); c.strokePath()
+        }
+        if s.sleeping {
+            // 门把手上挂"Zz"牌子
+            let sway = CGFloat(sin(s.time * 1.2)) * 1
+            line(c, CGPoint(x: x + 6, y: y0 - 5), CGPoint(x: x + 5 + sway, y: y0 - 9), Pal.rgb(0x5e3b1e), 1)
+            let r = CGRect(x: x - 1 + sway, y: y0 - 17, width: 13, height: 8)
+            fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(0xf3e3c3))
+            // 两个小 Z
+            for (zx, zs) in [(r.minX + 2.5, CGFloat(4)), (r.minX + 7.5, CGFloat(3))] {
+                let zy = r.minY + 2
+                fill(c, CGRect(x: zx, y: zy + zs - 1, width: zs, height: 1), Pal.rgb(0x3a4a8a))
+                fill(c, CGRect(x: zx, y: zy, width: zs, height: 1), Pal.rgb(0x3a4a8a))
+                fill(c, CGRect(x: zx + zs / 2 - 0.5, y: zy + 1, width: 1, height: max(1, zs - 2)), Pal.rgb(0x3a4a8a))
+            }
+        }
+        if s.rolled {
+            // 卷起来的绳梯挂在门下：两根系绳 + 一卷
+            let ry = y0 - 12
+            for sx: CGFloat in [-9, 9] { fill(c, CGRect(x: x + sx - 0.5, y: ry + 5, width: 1, height: 3), Pal.rgb(0x8a5a32)) }
+            let roll = CGRect(x: x - 12, y: ry, width: 24, height: 6)
+            fill(c, roll, Pal.outline)
+            fill(c, roll.insetBy(dx: 1, dy: 1), Pal.rgb(0xd6b27a))
+            for k in 0..<4 { fill(c, CGRect(x: roll.minX + 4 + CGFloat(k) * 5, y: roll.minY + 1, width: 1, height: 4), Pal.rgb(0x9a6a3c)) }
+        }
+    }
+
+    // MARK: 横跨的
+
+    private static func span(_ d: HomeDecor, _ c: CGContext, _ s: HomeScene, sag: CGFloat) {
+        let w = s.widget, y0 = w.minY - 1
+        let x0 = w.minX + 6, x1 = w.maxX - 6
+        func at(_ u: CGFloat) -> CGPoint { CGPoint(x: x0 + (x1 - x0) * u, y: y0 - sag * 4 * u * (1 - u)) }
+        // 绳子
+        var u: CGFloat = 0
+        let step = 1 / max(1, (x1 - x0))
+        let ropeColor = d == .stringLights ? Pal.rgb(0x2b2b33) : Pal.rgb(0x8a6a48)
+        while u <= 1 {
+            let p = at(u)
+            fill(c, CGRect(x: p.x, y: p.y, width: 1, height: 1), ropeColor)
+            u += step
+        }
+        let n = Int((x1 - x0) / (d == .clothesline ? 30 : (d == .bunting ? 14 : 12)))
+        guard n > 1 else { return }
+        for i in 1..<n {
+            let p = at(CGFloat(i) / CGFloat(n))
+            switch d {
+            case .bunting:
+                let colors: [UInt32] = [0xe8574a, 0xf2c14e, 0x4fb0c6, 0x8bc34a, 0xb57edc]
+                let tri = CGMutablePath()
+                tri.move(to: CGPoint(x: p.x - 4, y: p.y)); tri.addLine(to: CGPoint(x: p.x + 4, y: p.y))
+                tri.addLine(to: CGPoint(x: p.x, y: p.y - 8)); tri.closeSubpath()
+                c.addPath(tri); c.setFillColor(Pal.rgb(colors[i % colors.count])); c.fillPath()
+            case .stringLights:
+                let colors: [UInt32] = [0xff6b6b, 0xffd66b, 0x6bd6ff, 0x9dff6b, 0xff9de0]
+                let lit = s.night ? 1 : 0.55
+                let tw = 0.75 + 0.25 * sin(s.time * 2.3 + Double(i) * 1.7)
+                if s.night {
+                    c.setFillColor(Pal.rgb(colors[i % colors.count], 0.25 * CGFloat(tw)))
+                    c.fillEllipse(in: CGRect(x: p.x - 4, y: p.y - 8, width: 8, height: 8))
+                }
+                fill(c, CGRect(x: p.x - 0.5, y: p.y - 2, width: 1, height: 2), Pal.rgb(0x2b2b33))
+                fill(c, CGRect(x: p.x - 1.5, y: p.y - 6, width: 3, height: 4), Pal.rgb(colors[i % colors.count], CGFloat(lit * tw)))
+            default:
+                // 晾衣绳：一只橙袜子、一只蓝袜子、一件小白衣服轮着晾
+                let k = i % 3
+                fill(c, CGRect(x: p.x - 0.5, y: p.y - 2, width: 1, height: 3), Pal.rgb(0x5e3b1e))   // 夹子
+                if k == 2 {
+                    let r = CGRect(x: p.x - 5, y: p.y - 9, width: 10, height: 8)
+                    fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(0xf4f4f4))
+                    fill(c, CGRect(x: r.minX - 2, y: r.maxY - 4, width: 2, height: 3), Pal.rgb(0xf4f4f4))
+                    fill(c, CGRect(x: r.maxX, y: r.maxY - 4, width: 2, height: 3), Pal.rgb(0xf4f4f4))
+                } else {
+                    let col = k == 0 ? Pal.rgb(0xd97757) : Pal.rgb(0x5b7be8)
+                    fill(c, CGRect(x: p.x - 2, y: p.y - 9, width: 4, height: 8), col)
+                    fill(c, CGRect(x: p.x - 2, y: p.y - 11, width: 6, height: 3), col)
+                    fill(c, CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 1), Pal.rgb(0xf4f4f4))
+                }
+            }
+        }
+    }
+
+    // MARK: 挂在一个位置上的
+
+    private static func single(_ d: HomeDecor, _ c: CGContext, _ s: HomeScene, x: CGFloat, y0: CGFloat) {
+        let t = s.time
+        let wood = Pal.rgb(0x9a6a3c), woodDark = Pal.rgb(0x5e3b1e), rope = Pal.rgb(0x8a6a48)
+        // 挂钩
+        fill(c, CGRect(x: x - 1, y: y0 - 2, width: 2, height: 2), Pal.outline)
+        switch d {
+        case .nameplate:
+            line(c, CGPoint(x: x - 1, y: y0 - 1), CGPoint(x: x - 8, y: y0 - 8), rope, 1)
+            line(c, CGPoint(x: x + 1, y: y0 - 1), CGPoint(x: x + 8, y: y0 - 8), rope, 1)
+            let r = CGRect(x: x - 12, y: y0 - 20, width: 24, height: 12)
+            fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(0xc8955a))
+            // 两只的小头像：橙色方块和蓝色云朵
+            fill(c, CGRect(x: x - 9, y: y0 - 17, width: 6, height: 5), Pal.rgb(0xd97757))
+            fill(c, CGRect(x: x - 8, y: y0 - 15, width: 1, height: 1), Pal.outline)
+            fill(c, CGRect(x: x - 5, y: y0 - 15, width: 1, height: 1), Pal.outline)
+            c.setFillColor(Pal.rgb(0x5b7be8))
+            c.fillEllipse(in: CGRect(x: x + 2, y: y0 - 17, width: 7, height: 6))
+            fill(c, CGRect(x: x + 3, y: y0 - 15, width: 5, height: 2), Pal.rgb(0x1d2556))
+        case .lantern:
+            let lit = s.night || s.occupied
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 7), rope, 1)
+            if lit {
+                c.setFillColor(Pal.rgb(0xffb347, 0.25 + 0.05 * CGFloat(sin(t * 3))))
+                c.fillEllipse(in: CGRect(x: x - 11, y: y0 - 27, width: 22, height: 22))
+            }
+            fill(c, CGRect(x: x - 3, y: y0 - 9, width: 6, height: 2), woodDark)
+            let body = CGRect(x: x - 5, y: y0 - 21, width: 10, height: 12)
+            c.setFillColor(Pal.outline); c.fillEllipse(in: body.insetBy(dx: -1, dy: -1))
+            c.setFillColor(lit ? Pal.rgb(0xff6a3d) : Pal.rgb(0xc8402f)); c.fillEllipse(in: body)
+            fill(c, CGRect(x: x - 1, y: body.minY + 1, width: 2, height: body.height - 2), lit ? Pal.rgb(0xffc06b) : Pal.rgb(0xe0604a))
+            fill(c, CGRect(x: x - 3, y: body.minY - 1, width: 6, height: 2), woodDark)
+            fill(c, CGRect(x: x - 0.5, y: body.minY - 5, width: 1, height: 4), Pal.rgb(0xf2c14e))
+        case .hangingPlant:
+            let pot = CGRect(x: x - 7, y: y0 - 21, width: 14, height: 7)
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: pot.minX, y: pot.maxY), rope, 1)
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: pot.maxX - 1, y: pot.maxY), rope, 1)
+            fill(c, pot, Pal.outline); fill(c, pot.insetBy(dx: 1, dy: 1), Pal.rgb(0xc0673a))
+            fill(c, CGRect(x: pot.minX + 1, y: pot.maxY - 2, width: pot.width - 2, height: 1), Pal.rgb(0xe08a5a))
+            // 垂下来的藤，轻轻晃
+            for (i, len) in [(0, CGFloat(14)), (1, 20), (2, 11)].map({ ($0.0, $0.1) }) {
+                let vx = pot.minX + 3 + CGFloat(i) * 4
+                for k in stride(from: CGFloat(0), to: len, by: 1) {
+                    let sx = CGFloat(sin(t * 0.9 + Double(i) + Double(k) * 0.15)) * k * 0.06
+                    fill(c, CGRect(x: vx + sx, y: pot.minY - k, width: 1, height: 1), Pal.rgb(0x3f8a3a))
+                    if Int(k) % 4 == 2 { fill(c, CGRect(x: vx + sx + (i % 2 == 0 ? 1 : -2), y: pot.minY - k, width: 2, height: 2), Pal.rgb(0x6cc04a)) }
+                }
+            }
+        case .windChime:
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 6), rope, 1)
+            fill(c, CGRect(x: x - 8, y: y0 - 8, width: 16, height: 2), wood)
+            for (i, len) in [CGFloat(9), 13, 11, 7].enumerated() {
+                let tx = x - 6 + CGFloat(i) * 4 + CGFloat(sin(t * 1.4 + Double(i) * 0.8)) * 0.8
+                fill(c, CGRect(x: tx - 1, y: y0 - 8 - len, width: 3, height: len), Pal.outline)
+                fill(c, CGRect(x: tx, y: y0 - 8 - len + 1, width: 1, height: len - 2), Pal.rgb(0xd5dde6))
+            }
+            fill(c, CGRect(x: x - 1, y: y0 - 23, width: 2, height: 3), Pal.rgb(0xf2c14e))
+        case .birdhouse:
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 5), rope, 1)
+            let roof = CGMutablePath()
+            roof.move(to: CGPoint(x: x - 9, y: y0 - 11)); roof.addLine(to: CGPoint(x: x + 9, y: y0 - 11))
+            roof.addLine(to: CGPoint(x: x, y: y0 - 4)); roof.closeSubpath()
+            c.addPath(roof); c.setFillColor(Pal.rgb(0xa0402d)); c.fillPath()
+            let r = CGRect(x: x - 6, y: y0 - 23, width: 12, height: 12)
+            fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(0xe0b070))
+            c.setFillColor(Pal.rgb(0x2b1d14)); c.fillEllipse(in: CGRect(x: x - 2, y: y0 - 18, width: 4, height: 4))
+            fill(c, CGRect(x: x - 0.5, y: y0 - 21, width: 1, height: 2), woodDark)
+        case .mailbox:
+            fill(c, CGRect(x: x - 0.5, y: y0 - 6, width: 1, height: 5), woodDark)
+            let r = CGRect(x: x - 8, y: y0 - 15, width: 16, height: 9)
+            fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(0x3f6fb5))
+            fill(c, CGRect(x: r.minX + 2, y: r.midY, width: r.width - 4, height: 1), Pal.rgb(0x2a4c80))
+            // 小红旗：有时竖着（有信）
+            let up = Int(t / 40) % 3 == 0
+            fill(c, CGRect(x: r.maxX, y: r.minY + 2, width: 1, height: up ? 9 : 4), Pal.rgb(0x2b2b33))
+            fill(c, CGRect(x: r.maxX + 1, y: up ? r.minY + 8 : r.minY + 2, width: 4, height: 3), Pal.rgb(0xe8574a))
+        case .swing:
+            let a = CGFloat(sin(t * 1.1)) * 0.14
+            let len: CGFloat = 28
+            for sx: CGFloat in [-9, 9] {
+                let top = CGPoint(x: x + sx, y: y0 - 1)
+                line(c, top, CGPoint(x: top.x + sin(a) * len, y: top.y - cos(a) * len), rope, 1)
+            }
+            let seat = CGPoint(x: x + sin(a) * len, y: y0 - 1 - cos(a) * len)
+            fill(c, CGRect(x: seat.x - 12, y: seat.y - 3, width: 24, height: 4), Pal.outline)
+            fill(c, CGRect(x: seat.x - 11, y: seat.y - 2, width: 22, height: 2), wood)
+        case .bell:
+            let a = CGFloat(sin(t * 9)) * 0.35 * s.bellRing
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 5), rope, 1)
+            c.saveGState()
+            c.translateBy(x: x, y: y0 - 5); c.rotate(by: a)
+            let bell = CGMutablePath()
+            bell.move(to: CGPoint(x: -2, y: 0)); bell.addLine(to: CGPoint(x: 2, y: 0))
+            bell.addLine(to: CGPoint(x: 5, y: -9)); bell.addLine(to: CGPoint(x: -5, y: -9)); bell.closeSubpath()
+            c.addPath(bell); c.setFillColor(Pal.outline); c.fillPath()
+            let inner = CGMutablePath()
+            inner.move(to: CGPoint(x: -1.5, y: -1)); inner.addLine(to: CGPoint(x: 1.5, y: -1))
+            inner.addLine(to: CGPoint(x: 4, y: -8)); inner.addLine(to: CGPoint(x: -4, y: -8)); inner.closeSubpath()
+            c.addPath(inner); c.setFillColor(Pal.rgb(0xe6b422)); c.fillPath()
+            fill(c, CGRect(x: -1, y: -11, width: 2, height: 2), Pal.rgb(0x8a6a20))
+            c.restoreGState()
+        case .starMobile:
+            line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 5), rope, 1)
+            fill(c, CGRect(x: x - 9, y: y0 - 6, width: 18, height: 1), woodDark)
+            for (i, len) in [CGFloat(6), 12, 8].enumerated() {
+                let sx = x - 8 + CGFloat(i) * 8
+                fill(c, CGRect(x: sx, y: y0 - 6 - len, width: 1, height: len), Pal.rgb(0x8a8a9a))
+                star(c, CGPoint(x: sx + 0.5, y: y0 - 9 - len), r: 4, rot: CGFloat(t * 0.6 + Double(i)), Pal.rgb(0xffd23f))
+            }
+        default:
+            break
+        }
+    }
+
+    // MARK: 工具
+
+    private static func sparkle(_ c: CGContext, at p: CGPoint, t: Double) {
+        guard t < 3 else { return }
+        let a = CGFloat(t < 0.4 ? t / 0.4 : max(0, (3 - t) / 2.6))
+        for i in 0..<4 {
+            let ang = Double(i) * .pi / 2 + t * 1.5
+            let d = 12 + 3 * sin(t * 4 + Double(i))
+            let q = CGPoint(x: p.x + CGFloat(cos(ang) * d), y: p.y + CGFloat(sin(ang) * d))
+            star(c, q, r: 3, rot: CGFloat(t * 2), Pal.rgb(0xfff2a8, a))
+        }
+    }
+
+    private static func star(_ c: CGContext, _ p: CGPoint, r: CGFloat, rot: CGFloat, _ color: CGColor) {
+        let path = CGMutablePath()
+        for k in 0..<10 {
+            let rr = k % 2 == 0 ? r : r * 0.45
+            let ang = rot + CGFloat(k) * .pi / 5 + .pi / 2
+            let q = CGPoint(x: p.x + cos(ang) * rr, y: p.y + sin(ang) * rr)
+            if k == 0 { path.move(to: q) } else { path.addLine(to: q) }
+        }
+        path.closeSubpath()
+        c.addPath(path); c.setFillColor(color); c.fillPath()
+    }
+
+    private static func fill(_ c: CGContext, _ r: CGRect, _ color: CGColor) {
+        c.setFillColor(color); c.fill(r)
+    }
+
+    private static func line(_ c: CGContext, _ a: CGPoint, _ b: CGPoint, _ color: CGColor, _ w: CGFloat) {
+        c.move(to: a); c.addLine(to: b)
+        c.setStrokeColor(color); c.setLineWidth(w); c.strokePath()
+    }
+}

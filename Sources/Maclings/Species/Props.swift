@@ -1171,7 +1171,7 @@ private struct Scene {
         for i in 0..<n {
             let fi = CGFloat(i)
             let range: CGFloat = 12
-            let d = (t * 9 * (0.8 + 0.4 * k) + fi * 5.3).truncatingRemainder(dividingBy: range)
+            let d = (CGFloat(pose.props.sweatClock ?? Double(t * 9 * (0.8 + 0.4 * k))) + fi * 5.3).truncatingRemainder(dividingBy: range)
             let s: CGFloat = i % 2 == 0 ? -1 : 1
             let x0 = brow.x + side.dx * headR * 0.9 * s + up.dx * 2 * fi
             let y0 = brow.y + side.dy * headR * 0.9 * s + up.dy * 2 * fi
@@ -1184,7 +1184,7 @@ private struct Scene {
         // 什么时候喘由宠物决定（props.pant，慢慢淡入淡出），这里只乘上它
         let pant = min(1, max(0, pose.props.pant))
         guard pant > 0.01 else { return }
-        let ph = (t * (0.6 + 0.4 * k)).truncatingRemainder(dividingBy: 1)
+        let ph = CGFloat(pose.props.pantClock ?? Double(t * (0.6 + 0.4 * k))).truncatingRemainder(dividingBy: 1)
         // 白雾飘在空中，不跟着脑袋的小动作走：位置和朝向用宠物平滑过的 pantAt / pantFacing（见 PropState）
         let top = pose.props.pantAt ?? a.headTop
         // "上"：站着、走着就是正上方；爬墙、倒挂这类身子转了的（Clawd 倒挂头朝下，Codex 倒挂身子是正的）按身体中心 → 头顶算

@@ -109,6 +109,9 @@ final class Pet {
     weak var session: PairSession?
     /// 体力：爬墙、倒挂时消耗，在地上慢慢恢复。用完就抓不住了
     var stamina: Double = 1
+    /// 呼吸起伏的相位（弧度）：每帧按当前快慢累加。不能写成 age × 速率——速率一变（睡着、醒来），
+    /// 相位就跳 age × Δ速率，跑得越久跳得越远
+    private var breathPhase = 0.0
     /// 爬墙（+ 往上 / - 往下）或倒挂横荡（+ 往右 / - 往左）的速度，由行为设置
     var climbVelocity: CGFloat = 0
     /// 正在打开降落伞往下飘
@@ -1053,7 +1056,8 @@ final class Pet {
         // 呼吸：睡觉时更慢更深
         let breathRate = isSleeping ? 1.4 : 2.2
         let breathAmp: CGFloat = isSleeping ? 0.035 : 0.015
-        let breath = 1 + CGFloat(sin(age * breathRate)) * breathAmp
+        breathPhase = (breathPhase + dt * breathRate).truncatingRemainder(dividingBy: 2 * .pi)
+        let breath = 1 + CGFloat(sin(breathPhase)) * breathAmp
         let sy = clamp(squash.value, 0.5, 1.5) * breath
         let sx = 1 + (1 - squash.value) * 0.8
 

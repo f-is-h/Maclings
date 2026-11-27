@@ -1,7 +1,9 @@
 import AppKit
 
 /// 累了喘气的白雾逐帧自测：MACLINGS_SNAPSHOT_SET=tiredpuff。
-/// Codex 站着、累到底（tired = 1），从 0 秒起每 1/60 秒画一帧，共 60 帧，10 列一行，只截头顶那一块。
+/// Codex 站着、累到底（tired = 1），每 1/60 秒画一帧，共 60 帧，10 列一行。
+/// `MACLINGS_PUFF_T0=900 MACLINGS_PUFF_DK=0.0013889` 模拟跑了一刻钟、在地上恢复体力（累每帧减 1/720）：
+/// 白雾应该照样一口一口平滑地变；加 `MACLINGS_PUFF_OLD=1` 用旧算法（time × 随累变的速率）对照，会一帧大一帧小。
 enum SnapshotTiredPuff {
     static func render(to path: String) {
         let s = SpeciesRegistry.codex
@@ -15,12 +17,22 @@ enum SnapshotTiredPuff {
         ctx.scaleBy(x: scale, y: scale)
         ctx.setFillColor(CGColor(gray: 0.55, alpha: 1))
         ctx.fill(CGRect(origin: .zero, size: size))
-        let t0 = Double(ProcessInfo.processInfo.environment["MACLINGS_PUFF_T0"] ?? "") ?? 10
+        let env = ProcessInfo.processInfo.environment
+        let t0 = Double(env["MACLINGS_PUFF_T0"] ?? "") ?? 10
+        // 模拟真实运行：在地上恢复体力时"累"每帧减一点（1/720），从 0.9 开始
+        let dk = CGFloat(Double(env["MACLINGS_PUFF_DK"] ?? "") ?? 0)
+        // 和宠物一样按当前快慢累加进度（MACLINGS_PUFF_OLD=1 不给，退回按 time 算的旧算法对照）
+        let old = env["MACLINGS_PUFF_OLD"] != nil
+        var pantClock = t0 * 0.96, sweatClock = t0 * 9 * 0.96
         for i in 0..<frames {
             var p = PetPose()
             p.time = t0 + Double(i) / 60
-            p.props.tired = 1
+            p.props.tired = dk > 0 ? 0.9 - dk * CGFloat(i) : 1
             p.props.pant = 1
+            let k = Double(p.props.tired)
+            pantClock += (1.0 / 60) * (0.6 + 0.4 * k)
+            sweatClock += (1.0 / 60) * 9 * (0.8 + 0.4 * k)
+            if !old { p.props.pantClock = pantClock; p.props.sweatClock = sweatClock }
             p.castsShadow = false
             let col = i % cols, row = i / cols
             let x = CGFloat(col) * cw + cw / 2, y = size.height - CGFloat(row + 1) * ch + 8
