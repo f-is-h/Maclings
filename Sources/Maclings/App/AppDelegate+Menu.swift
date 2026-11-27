@@ -216,15 +216,15 @@ extension AppDelegate {
 
     /// 让宠物把桌面上的一个小组件当家（门和装饰挂在小组件下沿）。默认开
     func homeMenuItem() -> NSMenuItem {
-        let n = Home.shared.file.decor.count
+        let n = Homes.shared.totalDecor
         let title = n > 0 ? "小组件之家（已经挂了 \(n) 样）" : "小组件之家"
         let it = ClosureMenuItem(title: title) { [weak self] in
-            Home.enabled.toggle()
+            Homes.enabled.toggle()
             // 关掉时在家里的先出来
-            if !Home.enabled { self?.pets.forEach { if $0.atHome || $0.ropeX != nil { $0.brain.cancel($0) } } }
+            if !Homes.enabled { self?.pets.forEach { if $0.atHome || $0.ropeX != nil { $0.brain.cancel($0) } } }
         }
-        it.state = Home.enabled ? .on : .off
-        it.toolTip = "宠物把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件或下面的装饰被窗口挡住时不回家。"
+        it.state = Homes.enabled ? .on : .off
+        it.toolTip = "每只宠物各把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件或下面的装饰被窗口挡住时不回家。"
         return it
     }
 
@@ -408,9 +408,8 @@ extension AppDelegate {
         // 0.5.0 小组件之家
         for (title, purpose) in [("回小组件之家", GoHomeAction.Purpose.visit), ("回家睡觉", .sleep)] {
             add(title) { [weak self] a, _, ctx in
-                let home = Home.shared
-                guard let x = home.hatchX, let door = home.doorY else {
-                    if Brain.logging { print("    没有小组件之家（关着、没有小组件，或者还没认出来）"); fflush(stdout) }
+                guard let home = a.home, let x = home.hatchX, let door = home.doorY else {
+                    if Brain.logging { print("    \(a.name) 没有小组件之家（关着、小组件不够分，或者还没认出来）"); fflush(stdout) }
                     return
                 }
                 // 先放到门下附近的地上
@@ -432,10 +431,10 @@ extension AppDelegate {
                 a.brain.force(act, a, ctx)
             }
         }
-        add("给家添一样装饰") { _, _, _ in
-            if let d = Home.shared.debugAddNext() {
-                Home.shared.showOff(d)
-                if Brain.logging { print("    家里添了\(d.title)"); fflush(stdout) }
+        add("给家添一样装饰") { a, _, _ in
+            if let h = a.home, let d = h.debugAddNext() {
+                h.showOff(d)
+                if Brain.logging { print("    \(a.name) 家里添了\(d.title)"); fflush(stdout) }
             }
         }
         add("降落伞") { a, _, ctx in

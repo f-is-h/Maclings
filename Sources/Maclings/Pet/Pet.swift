@@ -282,7 +282,7 @@ final class Pet {
         hideBehind = nil
         edgeSlack = 0
         parachuting = false
-        if atHome || ropeX != nil { Home.shared.leave(id) }
+        if atHome || ropeX != nil { home?.leave(id) }
         atHome = false
         ropeX = nil
         ropeTop = nil

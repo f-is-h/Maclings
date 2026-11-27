@@ -34,7 +34,7 @@ final class GoHomeAction: PetAction {
     func start(_ pet: Pet, _ ctx: BrainContext) {
         name = pet.name
         if purpose == .visit { pet.systemCooldown("homeVisit", 900...2400) }
-        guard let x = Home.shared.hatchX else { return }
+        guard let x = pet.home?.hatchX else { return }
         startedOnFloor = pet.support == .floor
         pet.walk(to: x - pet.metrics.bodyWidth / 2, speed: purpose == .sleep ? 0.8 : 1.1)
         if Brain.logging { print("    \(pet.name) 回小组件之家（\(purpose == .sleep ? "睡觉" : "待一会儿")）"); fflush(stdout) }
@@ -42,8 +42,7 @@ final class GoHomeAction: PetAction {
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
-        let home = Home.shared
-        guard let door = home.doorY, let x = home.hatchX else { return false }
+        guard let home = pet.home, let door = home.doorY, let x = home.hatchX else { return false }
         switch phase {
         case .walk:
             guard pet.isGrounded else { return false }
@@ -168,8 +167,8 @@ final class GoHomeAction: PetAction {
     }
 
     func stop(_ pet: Pet) {
-        Home.shared.raiseRope(for: pet.id)
-        Home.shared.hatchWanted.remove(pet.id)
+        pet.home?.raiseRope(for: pet.id)
+        pet.home?.hatchWanted.remove(pet.id)
         pet.resetActionState()   // 还在家里 / 梯子上的话，这里会经 leaveHome() 出来
     }
 }
@@ -185,8 +184,7 @@ extension Pet {
 extension Behaviors {
     /// 回家：困了回家睡（比在地上睡更想），不困偶尔回去待一会儿（每天第一次回去会添装饰，所以更想去）
     static func goHomeCandidates(_ pet: Pet, _ ctx: BrainContext) -> [Candidate] {
-        let home = Home.shared
-        guard Home.enabled, let x = home.hatchX, let door = home.doorY, !ctx.quiet, pet.age > 30,
+        guard Homes.enabled, let home = pet.home, let x = home.hatchX, let door = home.doorY, !ctx.quiet, pet.age > 30,
               pet.isGrounded, !pet.isCarried, pet.rider == nil, pet.session == nil, pet.props.held == nil,
               pet.support != .mount, door - pet.pos.y > 200, !home.ropeBusy else { return [] }
         // 整个家（卡片 + 下面的装饰）都得看得见：挡住一点，就只剩浮在窗口上面的绳梯，很怪。

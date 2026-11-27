@@ -3,8 +3,11 @@ import AppKit
 // 小组件之家里宠物这一侧的状态切换。行为（什么时候回家、待多久）在 GoHomeAction。
 
 extension Pet {
+    /// 自己的家（每只一个；小组件不够分、关了时是 nil，或者有家但这一刻没认出小组件：hatchX 是 nil）
+    var home: Home? { Homes.shared.home(for: id) }
+
     /// 在家里睡觉（长期记忆按睡着记账）
-    var sleepingAtHome: Bool { atHome && Home.shared.sleepers.contains(id) }
+    var sleepingAtHome: Bool { atHome && (home?.sleepers.contains(id) ?? false) }
 
     /// 抓上绳梯（宠物站在梯子左边，梯子在它右手边）
     func startRopeClimb(x: CGFloat, top: CGFloat, _ w: WorldModel) {
@@ -12,7 +15,7 @@ extension Pet {
         ropeTop = top
         startClimbing(side: 1, window: nil, w)
         // 起点按当前脚底定下"岩点"网格，绳梯的横档按它排，手正好抓在横档上
-        homeClip = Home.shared.card
+        homeClip = home?.card
     }
 
     /// 钻进门里：从这一刻起整只不画
@@ -20,7 +23,7 @@ extension Pet {
         atHome = true
         climbVelocity = 0
         vel = .zero
-        Home.shared.enter(id, sleeping: sleeping)
+        home?.enter(id, sleeping: sleeping)
     }
 
     /// 唯一的出口：不管是行为正常结束、被别的行为打断、被叫回、还是每帧自检发现不对，都走这里。
@@ -29,14 +32,15 @@ extension Pet {
         let wasHome = atHome
         guard wasHome || ropeX != nil else { return }
         atHome = false
-        Home.shared.leave(id)
+        home?.leave(id)
         ropeX = nil
         ropeTop = nil
         climbVelocity = 0
         if wasHome {
-            if let x = Home.shared.hatchX, let y = Home.shared.doorY {
+            // 家这一刻认不出来（小组件刚被挪走）就从原地掉下来
+            if let h = home, let x = h.hatchX, let y = h.doorY {
                 pos = CGPoint(x: x, y: y - 1)
-                homeClip = Home.shared.card
+                homeClip = h.card
             }
             wallWindow = nil
             mantleProgress = nil
