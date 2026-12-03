@@ -542,7 +542,7 @@ extension AppDelegate {
                 return
             }
             kickShowRetried = true
-            a.place(at: CGPoint(x: me.frame.midX - a.metrics.bodyWidth / 2, y: me.frame.maxY + 30))
+            a.place(at: CGPoint(x: me.frame.midX, y: me.frame.maxY + 30))
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "踢图标", lead: a) }
         }
         add("涂鸦") { [weak self] a, b, ctx in

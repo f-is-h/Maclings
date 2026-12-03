@@ -18,6 +18,10 @@ final class DesktopIcons {
 
     private(set) var icons: [Icon] = []
     private var lastRead = Date.distantPast
+    /// 最近一次当场挪图标的时间：比它早开始的读取结果作废（读的是挪之前的位置）
+    private var movedAt = Date.distantPast
+    /// 空跑时图标没真的动：这之前不重读，免得读回原位
+    private var holdUntil = Date.distantPast
 
     // MARK: 读
 
@@ -26,8 +30,9 @@ final class DesktopIcons {
 
     /// 最多每 3 秒读一次，在后台读（问 Finder 要辅助功能树是跨进程的，Finder 卡住时不能拖住动画）
     func refreshIfNeeded() {
-        guard !reading, Date().timeIntervalSince(lastRead) > 3 else { return }
+        guard !reading, Date().timeIntervalSince(lastRead) > 3, Date() > holdUntil else { return }
         lastRead = Date()
+        let startedAt = Date()
         guard AXIsProcessTrusted(),
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
             icons = []; return
@@ -38,8 +43,10 @@ final class DesktopIcons {
         queue.async { [weak self] in
             let out = Self.readIcons(pid: pid, primaryH: primaryH)
             DispatchQueue.main.async {
-                self?.icons = out
-                self?.reading = false
+                guard let self else { return }
+                self.reading = false
+                guard startedAt > self.movedAt else { self.lastRead = .distantPast; return }
+                self.icons = out
             }
         }
     }
@@ -99,6 +106,12 @@ final class DesktopIcons {
 
     /// 横着推一段（点，正数往右）。成功就记账，delay 秒后推回去
     func shove(_ name: String, dx: CGFloat, restoreAfter delay: Double, ignoreMischief: Bool = false) -> Bool {
+        // 调试：MACLINGS_KICK_DRYRUN=1 只打日志、不真的挪（自测踢图标的流程时不动真实桌面）
+        if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" {
+            if Brain.logging { print("    （空跑）要把「\(name)」横着挪 \(Int(dx)) 点"); fflush(stdout) }
+            moveCached(name, dx: dx)
+            return true
+        }
         guard ignoreMischief || Mischief.allows(3), canMove, let from = position(of: name) else { return false }
         guard setPosition(of: name, CGPoint(x: from.x + dx, y: from.y)) else { return false }
         // 记实际落到哪（Finder 开着"对齐网格"时会吸附，和算出来的不一样，推回时要按实际位置认）
@@ -106,8 +119,34 @@ final class DesktopIcons {
         guard abs(to.x - from.x) > 1 || abs(to.y - from.y) > 1 else { return false }
         ledger.append(Entry(name: name, from: from, to: to))
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.restore(name) }
-        lastRead = .distantPast
+        moveCached(name, dx: to.x - from.x)
         return true
+    }
+
+    /// 接着上一次 shove 再推一段（分几下推，看得出在滑）；账本里的终点跟着改，推回时回到最初的位置
+    @discardableResult
+    func shoveMore(_ name: String, dx: CGFloat) -> Bool {
+        if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" {
+            if Brain.logging { print("    （空跑）再挪 \(Int(dx)) 点"); fflush(stdout) }
+            moveCached(name, dx: dx)
+            return true
+        }
+        guard canMove, let i = ledger.lastIndex(where: { $0.name == name }), let cur = position(of: name),
+              setPosition(of: name, CGPoint(x: cur.x + dx, y: cur.y)) else { return false }
+        let to = position(of: name) ?? CGPoint(x: cur.x + dx, y: cur.y)
+        var l = ledger
+        l[i] = Entry(name: name, from: l[i].from, to: to)
+        ledger = l
+        moveCached(name, dx: to.x - cur.x)
+        return true
+    }
+
+    /// 刚挪过的图标：先按挪的距离改掉记住的位置（下一次读要等几秒，站在上面的宠物不能因为旧位置掉下去），再尽快重读
+    private func moveCached(_ name: String, dx: CGFloat) {
+        icons = icons.map { $0.name == name ? Icon(id: $0.id, name: $0.name, frame: $0.frame.offsetBy(dx: dx, dy: 0)) : $0 }
+        movedAt = Date()
+        lastRead = .distantPast
+        if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" { holdUntil = Date().addingTimeInterval(8) }
     }
 
     /// 把推开的图标推回去（还在推开的位置上才推）
@@ -115,8 +154,10 @@ final class DesktopIcons {
         // 没有要推回去的、或者权限被收回了（发 Apple 事件会弹授权框）：先不动，账留着下次再推
         guard !ledger.isEmpty, canMove else { return }
         for e in ledger where name == nil || e.name == name {
-            if let cur = position(of: e.name), abs(cur.x - e.to.x) < 2, abs(cur.y - e.to.y) < 2 {
-                setPosition(of: e.name, e.from)
+            if let cur = position(of: e.name), abs(cur.x - e.to.x) < 2, abs(cur.y - e.to.y) < 2,
+               setPosition(of: e.name, e.from) {
+                // 当场改掉记住的位置：还站在上面的宠物跟着平台被带回去，不会因为旧位置掉下来
+                moveCached(e.name, dx: e.from.x - cur.x)
             }
         }
         ledger.removeAll { name == nil || $0.name == name }
@@ -214,10 +255,14 @@ final class KickIconAction: PetAction {
         // 往屏幕里面滑（离哪边屏幕边近就往另一边）；滑过去的地方不能压着别的图标
         let b = w.visibleFrame(near: CGPoint(x: me.frame.midX, y: me.frame.midY))
         let d: CGFloat = me.frame.midX > b.midX ? -1 : 1
-        let dest = me.frame.offsetBy(dx: d * 24, dy: 0)
+        let dest = me.frame.union(me.frame.offsetBy(dx: d * KickIconAction.slide, dy: 0))
         guard !DesktopIcons.shared.icons.contains(where: { $0.id != id && $0.frame.insetBy(dx: -8, dy: -8).intersects(dest) }) else { return nil }
-        return Plan(target: me, dir: d, standX: me.frame.midX - half, riding: true)
+        return Plan(target: me, dir: d, standX: me.frame.midX, riding: true)
     }
+
+    /// 一共推多远、分几下推
+    static let slide: CGFloat = 60
+    static let steps = 3
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         pet.systemCooldown(key, 1200...2400)
@@ -225,36 +270,65 @@ final class KickIconAction: PetAction {
         if Brain.logging { print("    \(pet.name) 要\(plan.riding ? "跺脚把脚下" : "把旁边")的图标「\(target.name)」\(plan.riding ? "滑开" : "踢开")"); fflush(stdout) }
     }
 
+    private var stomps = 0
+    private var pushed = 0
+    private var failed = false
+
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
-        guard pet.isGrounded else { return false }
         t += dt
+        // 跺脚时会小跳离地：跺脚那一段允许在空中，别的时候离地（被拖走、掉下去）就算了
+        guard pet.isGrounded || (phase == 1 && plan.riding && t < 3) else { return false }
         switch phase {
         case 0:
             if abs(pet.pos.x - plan.standX) < 4 || t > 6 {
                 pet.stopWalking()
                 pet.facingOverride = dir
-                if plan.riding {
-                    // 跺脚：会踏步的踏步，不会的原地蹦一下
-                    if !pet.playGesture(.special("march")) { pet.hop(vy: 140, vx: 0) }
-                } else {
+                if !plan.riding {
                     // 会踢的踢一脚，不会的出拳
                     if !pet.playGesture(.special("kick")) { pet.playGesture(.intent(.punch)) }
                 }
                 phase = 1; t = 0
             }
         case 1:
-            if t > (plan.riding ? 0.9 : 0.3) && pet.isGrounded {
-                let dx = dir * 24
-                let ok = DesktopIcons.shared.shove(target.name, dx: dx, restoreAfter: .random(in: 6...10), ignoreMischief: ignoreMischief)
-                if Brain.logging { print("    踢图标「\(target.name)」：\(ok ? (plan.riding ? "连自己一起滑开了" : "踢开了") : "没踢动")"); fflush(stdout) }
-                if ok {
+            if plan.riding {
+                // 跺两下脚：会踏步的踏步，不会的原地小跳两下（落地时"咚"一声）
+                if stomps == 0 {
+                    stomps = 1
+                    if pet.playGesture(.special("march")) { stomps = 2 } else { pet.hop(vy: 150, vx: 0) }
+                    t = 0
+                } else if stomps == 1 && pet.isGrounded && t > 0.45 {
+                    pet.sound(.poke, intensity: 0.5)
+                    pet.hop(vy: 170, vx: 0)
+                    stomps = 2; t = 0
+                } else if stomps == 2 && pet.isGrounded && t > 0.5 {
                     pet.sound(.poke, intensity: 0.6)
-                    // 站在上面的跟着滑过去（图标位置下一次读到之前，平台还在原处，先把脚挪过去）
-                    if plan.riding { pet.pos.x += dx; pet.sound(.jump, intensity: 0.4) }
+                    phase = 2; t = 0
                 }
+            } else if t > 0.3 {
                 phase = 2; t = 0
             }
+        case 2:
+            // 分几下推开：图标一下一下地滑，站在上面的跟着滑
+            let step = dir * KickIconAction.slide / CGFloat(KickIconAction.steps)
+            guard pushed < KickIconAction.steps else { phase = 3; t = 0; return true }
+            guard pushed == 0 || t > 0.14 else { return true }
+            // 图标比身子还窄、走不到正中：推之前先站正，跟着滑才不会滑出图标
+            if pushed == 0 && plan.riding, let f = DesktopIcons.shared.icon(id: target.id)?.frame { pet.pos.x = f.midX }
+            let ok = pushed == 0
+                ? DesktopIcons.shared.shove(target.name, dx: step, restoreAfter: .random(in: 6...10), ignoreMischief: ignoreMischief)
+                : DesktopIcons.shared.shoveMore(target.name, dx: step)
+            if Brain.logging { print("    踢图标「\(target.name)」第 \(pushed + 1) 下：\(ok ? "挪了" : "没挪动")"); fflush(stdout) }
+            guard ok else {
+                failed = pushed == 0
+                phase = 3; t = 0
+                return true
+            }
+            pet.sound(.poke, intensity: 0.5)
+            // 站在上面的不用手动挪：脚下的平台动了，物理会带着它一起走
+            pushed += 1
+            t = 0
         default:
+            if failed { return false }
             if t > 0.4 && t - dt <= 0.4 { pet.playGesture(.intent(.laugh)) }
             return t < 3
         }

@@ -317,9 +317,9 @@ final class WorldModel {
     /// 某个窗口当前的实时位置（每帧最多查一次）。窗口没了或最小化返回 nil。
     func liveFrame(of id: CGWindowID) -> CGRect? {
         if id == WorldModel.dockID { return dock }
-        if let f = liveFrameCache[id] { return f }
-        // 桌面图标不是窗口：用最近读到的位置
+        // 桌面图标不是窗口：用最近读到的位置（不走缓存：被踢开时位置是当场改的）
         if id & 0x8000_0000 != 0 { return DesktopIcons.shared.icon(id: id)?.frame }
+        if let f = liveFrameCache[id] { return f }
         if missingCache.contains(id) { return nil }
         guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]],
               let d = list.first,

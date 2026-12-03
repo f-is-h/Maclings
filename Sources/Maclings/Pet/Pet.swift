@@ -1198,8 +1198,15 @@ final class Pet {
 
     // MARK: - 同步窗口
 
+    static let aboveDockLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+
     private func syncWindow(cursor: CGPoint) {
         panel.setFrameOrigin(NSPoint(x: pos.x - anchor.x, y: pos.y - anchor.y))
+        // Dock 在普通浮动窗口上面（第 20 层）：宠物身子碰到 Dock 那一块时抬到 Dock 上面一层，
+        // 不然坐在 Dock 边上垂下来的腿、贴着 Dock 走的身子会被 Dock 盖住。离开就放回原来的层（不压着菜单、档案窗口这些）
+        let nearDock = lastContext?.world.dock.map { $0.insetBy(dx: -metrics.bodyWidth, dy: 0).intersects(bodyRect.insetBy(dx: 0, dy: -40)) } ?? false
+        let level: NSWindow.Level = nearDock ? Pet.aboveDockLevel : .floating
+        if panel.level != level { panel.level = level }
         // 只有鼠标在身上时才接收点击，其余区域点击穿透到下面的窗口
         // 躲在窗口后面的部分不接收点击（让给前面的窗口）
         let hidden = pose.occluders.contains { $0.offsetBy(dx: pos.x, dy: pos.y).contains(cursor) }
