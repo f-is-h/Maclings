@@ -35,6 +35,30 @@ final class DockWatcher {
         return s.visibleFrame.minY - s.frame.minY > 8
     }
 
+    /// Dock 放在屏幕底下时，它真正占的那块（AppKit 坐标，主屏）：从 Dock 的辅助功能树里读图标列表（AXList）的位置和大小。
+    /// 系统给的可用区域是按 Dock 高度整条横切的，Dock 没占满宽度时两边其实空着；这里拿到的才是 Dock 本身。
+    /// 没有辅助功能权限、Dock 不在底下（左右两边、自动隐藏）时返回 nil。读一次要几毫秒，调用方自己隔一会儿再读
+    static func dockFrame() -> CGRect? {
+        guard AXIsProcessTrusted(), dockAtBottom, let screen = NSScreen.screens.first,
+              let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
+        let root = AXUIElementCreateApplication(dock.processIdentifier)
+        for e in children(root) {
+            var role: CFTypeRef?
+            AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role)
+            guard (role as? String) == kAXListRole as String else { continue }
+            var posRef: CFTypeRef?, sizeRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(e, kAXPositionAttribute as CFString, &posRef)
+            AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &sizeRef)
+            var p = CGPoint.zero, sz = CGSize.zero
+            if let posRef, CFGetTypeID(posRef) == AXValueGetTypeID() { AXValueGetValue(posRef as! AXValue, .cgPoint, &p) }
+            if let sizeRef, CFGetTypeID(sizeRef) == AXValueGetTypeID() { AXValueGetValue(sizeRef as! AXValue, .cgSize, &sz) }
+            guard sz.width > 20, sz.height > 10 else { continue }
+            // 辅助功能坐标原点在主屏左上角、y 向下；换成 AppKit（主屏左下角、y 向上）
+            return CGRect(x: p.x, y: screen.frame.maxY - p.y - sz.height, width: sz.width, height: sz.height)
+        }
+        return nil
+    }
+
     /// 从 Dock 的辅助功能树里找某个 App 图标的中心 x（AppKit 坐标）。没权限、找不到返回 nil
     static func iconX(named name: String) -> CGFloat? {
         guard !name.isEmpty, AXIsProcessTrusted(), dockAtBottom,

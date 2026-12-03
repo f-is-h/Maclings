@@ -514,6 +514,34 @@ extension AppDelegate {
             // 把光标放到它头顶上方一点再扑（光标在 500 点外它追不上）
             a.brain.force(ChaseCursorAction(grab: true), a, ctx)
         }
+        add("踢图标") { [weak self] a, _, ctx in
+            // 要 Finder 自动化权限（活泼等级选「大闹」时申请）；表演不看活泼等级
+            guard DesktopIcons.shared.canMove else {
+                if Brain.logging { print("    踢图标：还没有 Finder 自动化权限（活泼等级选「大闹」时会申请）"); fflush(stdout) }
+                return
+            }
+            if let (icon, dir, x) = KickIconAction.target(for: a) {
+                kickShowRetried = false
+                a.brain.force(KickIconAction(target: icon, dir: dir, standX: x), a, ctx)
+                return
+            }
+            // 放过一次还是没站到合适的图标上（落到别处了）：不再重放
+            guard !kickShowRetried else {
+                kickShowRetried = false
+                if Brain.logging { print("    踢图标：没站到合适的图标上，算了"); fflush(stdout) }
+                return
+            }
+            // 先放到一个旁边 90 点内有同一行图标的图标上，落稳了再踢
+            let icons = DesktopIcons.shared.icons
+            guard let me = icons.first(where: { m in icons.contains { $0.id != m.id && abs($0.frame.midY - m.frame.midY) < 12
+                && (0..<90).contains(abs($0.frame.midX - m.frame.midX) - ($0.frame.width + m.frame.width) / 2) } }) else {
+                if Brain.logging { print("    踢图标：桌面上没有挨得近的两个图标（同一行、相隔 90 点内）"); fflush(stdout) }
+                return
+            }
+            kickShowRetried = true
+            a.place(at: CGPoint(x: me.frame.midX - a.metrics.bodyWidth / 2, y: me.frame.maxY + 30))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "踢图标", lead: a) }
+        }
         add("涂鸦") { [weak self] a, b, ctx in
             guard let (side, x) = DoodleAction.target(for: a, ctx.world, reach: .infinity) else {
                 _ = self?.together(a, b, ctx, retry: "涂鸦")
@@ -585,3 +613,6 @@ extension AppDelegate {
         }
     }
 }
+
+/// 表演「踢图标」已经把宠物放到图标上重试过一次
+private var kickShowRetried = false
