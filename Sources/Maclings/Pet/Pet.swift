@@ -245,6 +245,12 @@ final class Pet {
 
     // MARK: - 常用属性
 
+    /// 站在 Dock 上（Dock 读得到时是一块平台）
+    var onDock: Bool { support == .window(WorldModel.dockID) }
+    /// 站在"地面这一层"：地上，或者 Dock 上（Dock 读不到时整条底边都是地，读得到时 Dock 那一段是 Dock）。
+    /// 需要"在底下、不在窗口上"的行为用它，不要直接比 `.floor`
+    var onGround: Bool { support == .floor || onDock }
+
     var isGrounded: Bool {
         switch support {
         case .floor, .window, .mount: return true
@@ -485,6 +491,14 @@ final class Pet {
                 pos.y = top
                 vel.dy = -abs(vel.dy) * 0.3
             }
+            // Dock 是实心的一块：从两边低处横着过来撞到侧面就弹开（从上面掉下来由下面的落地检测接住）
+            if let d = w.dock(near: pos), pos.y < d.maxY - 1, pos.x > d.minX, pos.x < d.maxX,
+               !(prev.x > d.minX && prev.x < d.maxX) {
+                let left = prev.x <= d.minX
+                pos.x = left ? d.minX : d.maxX
+                vel.dx = (left ? -1 : 1) * abs(vel.dx) * 0.45
+                tilt.velocity += left ? 3 : -3
+            }
             // 落地检测：只在往下掉时检查（单向平台，从下往上可以穿过窗口和同伴）
             if vel.dy <= 0 {
                 if let host = landingHost(pets, fromY: prev.y) {
@@ -493,21 +507,36 @@ final class Pet {
                           // 平台表约 0.1 秒刷新一次：按窗口实时位置再核对，免得刚从边上掉下去又被旧平台接住
                           let lf = w.liveFrame(of: p.windowID), pos.x >= lf.minX - 4, pos.x <= lf.maxX + 4 {
                     land(.window(p.windowID), y: p.y)
-                } else if pos.y <= b.minY {
-                    land(.floor, y: b.minY)
+                } else if pos.y <= w.groundY(atX: pos.x, near: pos) {
+                    // 掉在 Dock 那一段（平台表还没刷新、或者从下面钻进去的）：落在 Dock 上；否则落在地上
+                    if let d = w.dock(near: pos), pos.x >= d.minX, pos.x <= d.maxX {
+                        land(.window(WorldModel.dockID), y: d.maxY)
+                    } else {
+                        land(.floor, y: w.groundY(atX: pos.x, near: pos))
+                    }
                 }
             }
 
         case .floor:
             let b = w.visibleFrame(near: pos)
-            if pos.y > b.minY + 2 {
-                // 走到了地面更低的另一块屏幕
+            // 刚读到 Dock、脚下正好是 Dock 那一段：算站在 Dock 上
+            if let d = w.dock(near: pos), pos.x >= d.minX, pos.x <= d.maxX {
+                land(.window(WorldModel.dockID), y: d.maxY)
+                return
+            }
+            let g = w.groundY(atX: pos.x, near: pos)
+            if pos.y > g + 2 {
+                // 走到了地面更低的另一块屏幕 / 刚读到 Dock，两边的地面其实更低
                 fall()
                 return
             }
-            pos.y = b.minY
+            pos.y = g
             applyWalking(dt, w)
-            pos.x = clamp(pos.x, b.minX + half - edgeSlack, b.maxX - half + edgeSlack)
+            // Dock 把地面隔成左右两段：贴着 Dock 那一侧不留余量（不钻进 Dock 里）
+            let span = w.floorSpan(near: pos)
+            let lo = span.lowerBound + half - (span.lowerBound <= b.minX + 1 ? edgeSlack : 0)
+            let hi = span.upperBound - half + (span.upperBound >= b.maxX - 1 ? edgeSlack : 0)
+            pos.x = lo <= hi ? clamp(pos.x, lo, hi) : (lo + hi) / 2
             timeOnSupport += Double(dt)
 
         case .window(let id):
@@ -661,8 +690,9 @@ final class Pet {
             return pos.x...pos.x
         case .floor:
             let b = w.visibleFrame(near: pos)
-            lo = b.minX + half - edgeSlack
-            hi = b.maxX - half + edgeSlack
+            let span = w.floorSpan(near: pos)
+            lo = span.lowerBound + half - (span.lowerBound <= b.minX + 1 ? edgeSlack : 0)
+            hi = span.upperBound - half + (span.upperBound >= b.maxX - 1 ? edgeSlack : 0)
         }
         return lo <= hi ? lo...hi : pos.x...pos.x
     }
@@ -1124,7 +1154,7 @@ final class Pet {
         if case .window(let id) = support, w.stageThumbnails.contains(id), let f = w.liveFrame(of: id) {
             pose.groundSlope = (w.topInset(of: id, frame: f, x: pos.x - 10) - w.topInset(of: id, frame: f, x: pos.x + 10)) / 20
         }
-        if let id = hideBehind, support == .floor, let f = w.liveFrame(of: id) {
+        if let id = hideBehind, onGround, let f = w.liveFrame(of: id) {
             pose.occluders = [f.offsetBy(dx: -pos.x, dy: -pos.y)]
         }
         if let clip = homeClip { pose.occluders.append(clip.offsetBy(dx: -pos.x, dy: -pos.y)) }

@@ -581,9 +581,14 @@
   - 画 3～4.5 秒，涂鸦一笔一笔按长度出现；欢呼一下，欣赏 4～7 秒，再用手抹掉（1.6 秒变淡）。
   - 涂鸦是道具 `PropState.doodle*`，画在宠物自己的窗口里，跟着身体风格：Clawd 和开着像素感的 Codex 是像素涂鸦。像素风至少 11 格宽（`Doodle.halfSize`），不然只是一团。
   - 图案在 `Doodle.strokes`：爱心、星星、笑脸、太阳、小花、小房子、波浪。蜡笔颜色随机。
+- **Dock 当平台**（`WorldModel.dock` / `groundY` / `floorSpan`，`DockWatcher.dockFrame()`）：系统给的可用区域按 Dock 高度整条横切，Dock 没占满宽度时两边其实空着。有辅助功能权限、Dock 在主屏底下时，每 2 秒从 Dock 的辅助功能树读图标列表（AXList）的左右范围：
+  - Dock 是一块平台（`WorldModel.dockID`，`liveFrame` 返回它，在所有窗口上面、不被挡），和窗口顶一样能站、坐边、探头、从边上跳下去；
+  - Dock 左右两边的地面是屏幕真正的底边，地面被 Dock 隔成两段（`floorSpan`），贴 Dock 那侧不留余量；从两边低处横着撞到 Dock 侧面会弹开；
+  - "地面这一层"统一用 `pet.onGround`（地上或 Dock 上），不要直接比 `.floor`；量高度（开降落伞、梯子放到哪）用 `groundY(atX:near:)`；爬屏幕边时站在 Dock 上先走到那一头跳下去；
+  - 读不到（没权限、Dock 在左右两边或自动隐藏）时照旧：整条底边按 Dock 高度当地面。
 - **Dock 跟着蹦**（`World/DockWatcher.swift` + `Brain/DockReactions.swift`，不分等级）：
   - `NSWorkspace.willLaunchApplicationNotification`（不需要权限）。0.25 秒后有辅助功能权限就去 Dock 的辅助功能树里找同名的图标、拿 x。
-  - 站在 Dock 上（地面、Dock 在屏幕底下）的宠物：图标在身边 110 点内的跟着蹦三下（间隔 0.5 秒，和图标弹跳差不多）；远的、不知道图标在哪的一半概率看一眼小跳一下。开会时不蹦。
+  - 站在 Dock 上（读得到 Dock 时是站在 Dock 平台上；读不到时是地面、Dock 在屏幕底下）的宠物：图标在身边 110 点内的跟着蹦三下（间隔 0.5 秒，和图标弹跳差不多）；远的、不知道图标在哪的一半概率看一眼小跳一下。开会时不蹦。
 - **小组件当平台**（`WorldModel.widgets`）：桌面小组件是通知中心（`com.apple.notificationcenterui`）的窗口，在桌面层（层级约 −2147483601），`.excludeDesktopElements` 会把它们排除掉，所以每秒单独读一次。
   - 平台计算时排在所有普通窗口后面，被窗口盖住的顶边站不了。贴着菜单栏摆的小组件顶上没地方，本来就站不了。
 - **小组件之家**（`World/Home.swift`、`World/HomeArt.swift`、`Brain/GoHome.swift`、`Pet/Pet+Home.swift`）：每只宠物各把一个小组件当家（一只一个，不合住；以后加宠物也一样），像树屋。
@@ -602,12 +607,12 @@
   - 推回去之前看一眼：窗口不在推完的位置上（你挪过）就不动。行为被打断时 `stop` 里也推回去。
 - **桌面图标**（`World/DesktopIcons.swift`）：
   - 读：辅助功能，Finder 应用下面（跳过 `AXWindow`）三层以内的 `AXImage` 就是桌面图标，取名字和位置，最多 3 秒读一次，辅助功能调用超时 0.25 秒（Finder 卡住时不拖住动画）。图标排在小组件后面当平台，编号是合成的（最高位置 1），`liveFrame` 认得。
-  - 踢图标（`KickIconAction`，等级 3 + Finder 自动化，冷却 20～40 分钟）：站在一个图标上、同一排 90 点内还有一个图标时，走到这边的边上，踢一脚（不会踢的出拳），把那个图标横着推 24 点，窃笑。6～10 秒后推回去。
+  - 踢图标（`KickIconAction`，等级 3 + Finder 自动化，冷却 20～40 分钟）：站在一个图标上、同一排 90 点内还有一个图标时，走到这边的边上，踢一脚（不会踢的出拳），把那个图标横着推 24 点，窃笑。6～10 秒后推回去。旁边没有图标（图标竖着排成一列很常见）时，在脚下的图标上跺脚（会踏步的踏步，不会的蹦一下），把脚下的图标连同自己往屏幕里面滑 24 点（滑过去的地方不能压着别的图标）。表演「踢图标」不看活泼等级，会先把宠物放到一个图标上（优先旁边有图标的），只重放一次。
   - 挪用 Finder 的 `set desktop position`（按显示名找 `first item of desktop whose displayed name is …`），只相对挪，不管坐标原点在哪。
   - 权限：`AEDeterminePermissionToAutomateTarget` 带 `askUserIfNeeded = false` 只查不问；菜单里选"大闹"时才带 `true` 申请。`Info.plist` 有 `NSAppleEventsUsageDescription`。
   - **账本**：每次挪动记在 `UserDefaults` 的 `desktopIcons.ledger`（名字、原位置、推到哪）。到时间、`SIGTERM`、正常退出时推回去，下次启动时也会把上次没推回去的推回去。推回之前看图标还在不在推开的位置上（你挪过的不动）。权限被收回时不推（发 Apple 事件会弹框），账留着。
 - **废纸篓**：没做。`~/.Trash` 受隐私保护，没有完全磁盘访问权限读不到（探针实测），不值得为它要这个权限。
-- **探针**（`App/Probe.swift`）：`MACLINGS_PROBE=desktop` 打印屏幕、非普通层的窗口（按 App 分组）、Finder 桌面和 Dock 的辅助功能树、废纸篓能不能读，然后退出，不发 Apple 事件。辅助功能权限按启动它的进程算：从终端或 Claude Code 跑，算的是终端的权限；要看 App 自己的权限，用 `open -n --env MACLINGS_PROBE=desktop --stdout 文件 -a /Applications/Maclings.app`。
+- **探针**（`App/Probe.swift`）：`MACLINGS_PROBE=desktop` 打印屏幕、Dock 实际范围、Finder 自动化权限、非普通层的窗口（按 App 分组）、Finder 桌面和 Dock 的辅助功能树、废纸篓能不能读，然后退出，不发 Apple 事件。辅助功能权限按启动它的进程算：从终端或 Claude Code 跑，算的是终端的权限；要看 App 自己的权限，用 `open -n --env MACLINGS_PROBE=desktop --stdout 文件 -a /Applications/Maclings.app`。
 
 ## 9. 关键参数
 

@@ -297,8 +297,7 @@ extension Pet {
     func letGo() {
         guard isClimbing else { return }
         let side = wallSide ?? 0
-        let b = lastContext?.world.visibleFrame(near: pos)
-        let height = pos.y - (b?.minY ?? pos.y)
+        let height = pos.y - (lastContext?.world.groundY(atX: pos.x, near: pos) ?? pos.y)
         wallWindow = nil
         mantleProgress = nil
         support = .air
@@ -325,7 +324,7 @@ extension Pet {
     /// 从高处往下掉（不管是怎么掉下来的）：掉了一段、离地面还远时掷一次骰子，决定要不要打开减速的东西
     func maybeOpenFallGear(_ w: WorldModel) {
         guard !parachuting, !fallRolled, !airOwnedByAction, vel.dy < -220 else { return }
-        let height = pos.y - w.visibleFrame(near: pos).minY
+        let height = pos.y - w.groundY(atX: pos.x, near: pos)
         guard height > 260 else { return }
         fallRolled = true
         if Double.random(in: 0...1) < 0.3 + 0.2 * personality.adventurousness { openFallGear() }

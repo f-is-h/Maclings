@@ -326,11 +326,11 @@ extension AppDelegate {
 
     /// 需要两只在同一高度的场景：不在一起就先都放到地面上，落地后再表演
     func together(_ a: Pet, _ b: Pet, _ ctx: BrainContext, retry scene: String) -> Bool {
-        if a.support == .floor && b.support == .floor { return true }
+        if a.onGround && b.onGround && abs(a.pos.y - b.pos.y) < 30 { return true }
         if a.isGrounded && b.isGrounded && abs(a.pos.y - b.pos.y) < 30 && a.support != .mount && b.support != .mount { return true }
         let fy = ctx.world.visibleFrame(near: a.pos).minY + 40
-        if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: fy)) }
-        if b.support != .floor { b.place(at: CGPoint(x: b.pos.x, y: fy)) }
+        if !a.onGround { a.place(at: CGPoint(x: a.pos.x, y: fy)) }
+        if !b.onGround { b.place(at: CGPoint(x: b.pos.x, y: fy)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.perform(scene: scene, lead: self?.lastLead) }
         return false
     }
@@ -387,13 +387,13 @@ extension AppDelegate {
         add("洗澡") { [weak self] a, _, _ in self?.care(a, BathAction()) }
         // 0.3.0
         add("爬墙") { a, _, ctx in
-            if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 5)) }
+            if !a.onGround { a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 5)) }
             a.stamina = 1
             a.brain.force(ClimbAction(), a, ctx)
         }
         add("攀岩爬窗口") { [weak self] a, _, ctx in
             // 从地面开始爬：不在地面就先放下来
-            guard a.support == .floor else {
+            guard a.onGround else {
                 a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 40))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "攀岩爬窗口", lead: self?.lastLead) }
                 return
@@ -420,7 +420,7 @@ extension AppDelegate {
                 }
                 // 先放到门下附近的地上
                 let floor = ctx.world.visibleFrame(near: CGPoint(x: x, y: door - 1)).minY
-                guard a.support == .floor, abs(a.pos.x - x) < 300 else {
+                guard a.onGround, abs(a.pos.x - x) < 300 else {
                     a.place(at: CGPoint(x: x - 120, y: floor + 5))
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: title, lead: a) }
                     return
@@ -487,11 +487,11 @@ extension AppDelegate {
         }
         add("捉迷藏") { [weak self] a, b, ctx in
             // 两只都得在地面上：不在就先放下来，落地后再开始
-            guard a.support == .floor && b.support == .floor else {
+            guard a.onGround && b.onGround else {
                 _ = self?.together(a, b, ctx, retry: "捉迷藏")
                 return
             }
-            guard let (win, x) = HideSeekSession.hidingSpot(for: a, ctx.world), b.support == .floor else {
+            guard let (win, x) = HideSeekSession.hidingSpot(for: a, ctx.world), b.onGround else {
                 if Brain.logging {
                     print("    捉迷藏没开始：\(a.name) \(a.support) y=\(Int(a.pos.y))，\(b.name) \(b.support)；窗口：",
                           ctx.world.windows.map { "\($0.owner) y\(Int($0.frame.minY))-\(Int($0.frame.maxY))" })
@@ -520,9 +520,11 @@ extension AppDelegate {
                 if Brain.logging { print("    踢图标：还没有 Finder 自动化权限（活泼等级选「大闹」时会申请）"); fflush(stdout) }
                 return
             }
-            if let (icon, dir, x) = KickIconAction.target(for: a) {
+            if let plan = KickIconAction.target(for: a, ctx.world) {
                 kickShowRetried = false
-                a.brain.force(KickIconAction(target: icon, dir: dir, standX: x), a, ctx)
+                let act = KickIconAction(plan)
+                act.ignoreMischief = true
+                a.brain.force(act, a, ctx)
                 return
             }
             // 放过一次还是没站到合适的图标上（落到别处了）：不再重放
@@ -531,11 +533,12 @@ extension AppDelegate {
                 if Brain.logging { print("    踢图标：没站到合适的图标上，算了"); fflush(stdout) }
                 return
             }
-            // 先放到一个旁边 90 点内有同一行图标的图标上，落稳了再踢
+            // 先放到一个图标上（优先旁边同一排有图标的），落稳了再踢
             let icons = DesktopIcons.shared.icons
-            guard let me = icons.first(where: { m in icons.contains { $0.id != m.id && abs($0.frame.midY - m.frame.midY) < 12
-                && (0..<90).contains(abs($0.frame.midX - m.frame.midX) - ($0.frame.width + m.frame.width) / 2) } }) else {
-                if Brain.logging { print("    踢图标：桌面上没有挨得近的两个图标（同一行、相隔 90 点内）"); fflush(stdout) }
+            let paired = icons.first { m in icons.contains { $0.id != m.id && abs($0.frame.midY - m.frame.midY) < 12
+                && (0..<90).contains(abs($0.frame.midX - m.frame.midX) - ($0.frame.width + m.frame.width) / 2) } }
+            guard let me = paired ?? icons.first else {
+                if Brain.logging { print("    踢图标：桌面上没有图标"); fflush(stdout) }
                 return
             }
             kickShowRetried = true

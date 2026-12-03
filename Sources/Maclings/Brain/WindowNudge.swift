@@ -69,7 +69,7 @@ final class NudgeWindowAction: PetAction {
 
     /// 挑一个能推的窗口：地上、窗口侧边离得不远、窗口挡在身子高度上、外面还有地方挪
     static func target(for pet: Pet, _ w: WorldModel) -> (WindowInfo, CGFloat, CGFloat)? {
-        guard pet.support == .floor, !w.isFullscreen(near: pet.pos) else { return nil }
+        guard pet.onGround, !w.isFullscreen(near: pet.pos) else { return nil }
         let half = pet.metrics.bodyWidth * 0.5, mid = pet.pos.y + pet.metrics.height * 0.5
         let screen = w.visibleFrame(near: pet.pos)
         var best: (WindowInfo, CGFloat, CGFloat)?

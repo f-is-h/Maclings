@@ -51,6 +51,9 @@ enum Probe {
             print("  没有辅助功能权限或 Finder 没在跑")
         }
 
+        // 宠物用的 Dock 平台范围（读不到时整条底边按 Dock 高度当地面）、踢图标能不能用
+        print("== Dock 实际范围：\(DockWatcher.dockFrame().map { "\($0.integral)" } ?? "读不到（没有辅助功能权限，或 Dock 不在底下）")")
+        print("== Finder 自动化权限：\(DesktopIcons.shared.canMove)")
         print("== Dock 图标（辅助功能）")
         if AXIsProcessTrusted(), let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first {
             for list in children(AXUIElementCreateApplication(dock.processIdentifier)) {

@@ -33,6 +33,24 @@ final class ClimbAction: PetAction {
         case .toEdge:
             // 还在往下掉：等落地；落在窗口上就算了
             if pet.support == .air { return t < 5 }
+            // 站在 Dock 上：先走到 Dock 靠屏幕边的那一头，跳到地上，再去屏幕边
+            if pet.onDock, let d = w.dock(near: pet.pos) {
+                let b2 = w.visibleFrame(near: pet.pos)
+                side = (pet.pos.x - b2.minX) < (b2.maxX - pet.pos.x) ? -1 : 1
+                let r = pet.walkableRange(w)
+                if !walkingToEdge {
+                    pet.walk(to: side < 0 ? r.lowerBound : r.upperBound, speed: 1.1)
+                    walkingToEdge = true
+                } else if pet.walkArrived {
+                    if Brain.logging { print("    \(pet.name) 爬墙：从 Dock 这头跳下去 x=\(Int(pet.pos.x))"); fflush(stdout) }
+                    pet.hop(vy: 170, vx: side * 150)
+                    walkingToEdge = false
+                    // 走 Dock 用掉的时间不算：下面"在空中等落地""走到屏幕边"都按跳下去之后重新计时
+                    t = 0
+                }
+                _ = d
+                return t < 20
+            }
             guard pet.support == .floor else { return false }
             if !walkingToEdge {
                 // 落地后再决定往哪边的屏幕边缘走
@@ -40,6 +58,7 @@ final class ClimbAction: PetAction {
                 side = (pet.pos.x - b2.minX) < (b2.maxX - pet.pos.x) ? -1 : 1
                 let r = pet.walkableRange(ctx.world)
                 pet.walk(to: side < 0 ? r.lowerBound : r.upperBound, speed: 1.1)
+                if Brain.logging { print("    \(pet.name) 爬墙：在地上走向\(side < 0 ? "左" : "右")边 x=\(Int(pet.pos.x)) 可走 \(Int(r.lowerBound))…\(Int(r.upperBound))"); fflush(stdout) }
                 walkingToEdge = true
                 return true
             }

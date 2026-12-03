@@ -98,8 +98,8 @@ final class DesktopIcons {
     }
 
     /// 横着推一段（点，正数往右）。成功就记账，delay 秒后推回去
-    func shove(_ name: String, dx: CGFloat, restoreAfter delay: Double) -> Bool {
-        guard Mischief.allows(3), canMove, let from = position(of: name) else { return false }
+    func shove(_ name: String, dx: CGFloat, restoreAfter delay: Double, ignoreMischief: Bool = false) -> Bool {
+        guard ignoreMischief || Mischief.allows(3), canMove, let from = position(of: name) else { return false }
         guard setPosition(of: name, CGPoint(x: from.x + dx, y: from.y)) else { return false }
         // 记实际落到哪（Finder 开着"对齐网格"时会吸附，和算出来的不一样，推回时要按实际位置认）
         let to = position(of: name) ?? CGPoint(x: from.x + dx, y: from.y)
@@ -176,25 +176,30 @@ final class DesktopIcons {
     }
 }
 
-/// 站在一个桌面图标上，把旁边同一排的图标踢开一段（活泼等级「大闹」+ Finder 自动化权限），窃笑；
-/// 几秒后图标被推回原位（账本负责，行为被打断也会推回去）
+/// 站在一个桌面图标上使坏（活泼等级「大闹」+ Finder 自动化权限），窃笑；几秒后图标被推回原位（账本负责，行为被打断也会推回去）：
+/// - 同一排旁边不远处还有图标：把旁边那个踢开一段；
+/// - 旁边没有（图标竖着排成一列很常见）：在脚下的图标上跺脚，把它连同自己往屏幕里面滑一段（`riding`）
 final class KickIconAction: PetAction {
     let key = "kickIcon"
     let boredomRelief = 0.15
-    private let target: DesktopIcons.Icon
-    private let dir: CGFloat
-    private let standX: CGFloat
+    struct Plan {
+        let target: DesktopIcons.Icon
+        let dir: CGFloat
+        let standX: CGFloat
+        /// 踢的是脚下那个（自己跟着滑）
+        let riding: Bool
+    }
+    private let plan: Plan
+    /// 表演：不看活泼等级
+    var ignoreMischief = false
     private var t = 0.0
     private var phase = 0
+    private var target: DesktopIcons.Icon { plan.target }
+    private var dir: CGFloat { plan.dir }
 
-    init(target: DesktopIcons.Icon, dir: CGFloat, standX: CGFloat) {
-        self.target = target
-        self.dir = dir
-        self.standX = standX
-    }
+    init(_ plan: Plan) { self.plan = plan }
 
-    /// 脚下是图标、同一排旁边不远处还有一个图标
-    static func target(for pet: Pet) -> (DesktopIcons.Icon, CGFloat, CGFloat)? {
+    static func target(for pet: Pet, _ w: WorldModel) -> Plan? {
         guard case .window(let id) = pet.support, id & 0x8000_0000 != 0,
               let me = DesktopIcons.shared.icon(id: id) else { return nil }
         let half = pet.metrics.bodyWidth * 0.5
@@ -204,15 +209,20 @@ final class KickIconAction: PetAction {
             let d: CGFloat = other.frame.midX > me.frame.midX ? 1 : -1
             // 站到这个图标靠那边的边上
             let x = d > 0 ? me.frame.maxX - half * 0.6 : me.frame.minX + half * 0.6
-            return (other, d, x)
+            return Plan(target: other, dir: d, standX: x, riding: false)
         }
-        return nil
+        // 往屏幕里面滑（离哪边屏幕边近就往另一边）；滑过去的地方不能压着别的图标
+        let b = w.visibleFrame(near: CGPoint(x: me.frame.midX, y: me.frame.midY))
+        let d: CGFloat = me.frame.midX > b.midX ? -1 : 1
+        let dest = me.frame.offsetBy(dx: d * 24, dy: 0)
+        guard !DesktopIcons.shared.icons.contains(where: { $0.id != id && $0.frame.insetBy(dx: -8, dy: -8).intersects(dest) }) else { return nil }
+        return Plan(target: me, dir: d, standX: me.frame.midX - half, riding: true)
     }
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         pet.systemCooldown(key, 1200...2400)
-        pet.walk(to: standX, speed: 0.6)
-        if Brain.logging { print("    \(pet.name) 要把旁边的图标「\(target.name)」踢开"); fflush(stdout) }
+        pet.walk(to: plan.standX, speed: 0.6)
+        if Brain.logging { print("    \(pet.name) 要\(plan.riding ? "跺脚把脚下" : "把旁边")的图标「\(target.name)」\(plan.riding ? "滑开" : "踢开")"); fflush(stdout) }
     }
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
@@ -220,18 +230,28 @@ final class KickIconAction: PetAction {
         t += dt
         switch phase {
         case 0:
-            if abs(pet.pos.x - standX) < 4 || t > 6 {
+            if abs(pet.pos.x - plan.standX) < 4 || t > 6 {
                 pet.stopWalking()
                 pet.facingOverride = dir
-                // 会踢的踢一脚，不会的出拳
-                if !pet.playGesture(.special("kick")) { pet.playGesture(.intent(.punch)) }
+                if plan.riding {
+                    // 跺脚：会踏步的踏步，不会的原地蹦一下
+                    if !pet.playGesture(.special("march")) { pet.hop(vy: 140, vx: 0) }
+                } else {
+                    // 会踢的踢一脚，不会的出拳
+                    if !pet.playGesture(.special("kick")) { pet.playGesture(.intent(.punch)) }
+                }
                 phase = 1; t = 0
             }
         case 1:
-            if t > 0.3 {
-                let ok = DesktopIcons.shared.shove(target.name, dx: dir * 24, restoreAfter: .random(in: 6...10))
-                if Brain.logging { print("    踢图标「\(target.name)」：\(ok ? "踢开了" : "没踢动")"); fflush(stdout) }
-                if ok { pet.sound(.poke, intensity: 0.6) }
+            if t > (plan.riding ? 0.9 : 0.3) && pet.isGrounded {
+                let dx = dir * 24
+                let ok = DesktopIcons.shared.shove(target.name, dx: dx, restoreAfter: .random(in: 6...10), ignoreMischief: ignoreMischief)
+                if Brain.logging { print("    踢图标「\(target.name)」：\(ok ? (plan.riding ? "连自己一起滑开了" : "踢开了") : "没踢动")"); fflush(stdout) }
+                if ok {
+                    pet.sound(.poke, intensity: 0.6)
+                    // 站在上面的跟着滑过去（图标位置下一次读到之前，平台还在原处，先把脚挪过去）
+                    if plan.riding { pet.pos.x += dx; pet.sound(.jump, intensity: 0.4) }
+                }
                 phase = 2; t = 0
             }
         default:
@@ -245,8 +265,8 @@ final class KickIconAction: PetAction {
 extension Behaviors {
     static func kickIconCandidates(_ pet: Pet, _ ctx: BrainContext) -> [Candidate] {
         guard Mischief.allows(3), !ctx.quiet, pet.systemReady("kickIcon"), pet.props.held == nil,
-              let (icon, dir, x) = KickIconAction.target(for: pet), DesktopIcons.shared.canMove else { return [] }
+              let plan = KickIconAction.target(for: pet, ctx.world), DesktopIcons.shared.canMove else { return [] }
         let score = (0.1 + pet.needs.boredom * 0.3) * pet.personality.playfulness
-        return [Candidate(key: "kickIcon", score: score) { KickIconAction(target: icon, dir: dir, standX: x) }]
+        return [Candidate(key: "kickIcon", score: score) { KickIconAction(plan) }]
     }
 }

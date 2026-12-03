@@ -74,7 +74,7 @@ final class DoodleAction: PetAction {
 
     /// 能不能画：在地上（屏幕底边或 Dock 上面）、离屏幕边不太远、手里空着
     static func target(for pet: Pet, _ w: WorldModel, reach: CGFloat = 700) -> (side: CGFloat, x: CGFloat)? {
-        guard pet.support == .floor, pet.props.held == nil else { return nil }
+        guard pet.onGround, pet.props.held == nil else { return nil }
         let b = w.visibleFrame(near: pet.pos)
         let toLeft = pet.pos.x - b.minX, toRight = b.maxX - pet.pos.x
         let side: CGFloat = toLeft < toRight ? -1 : 1

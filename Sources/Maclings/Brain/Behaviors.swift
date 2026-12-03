@@ -16,11 +16,11 @@ enum Behaviors {
 
         // 0.3.0：屏幕就是地形
         let fullscreen = w.isFullscreen(near: pet.pos)
-        if fullscreen && pet.support == .floor {
+        if fullscreen && pet.onGround {
             // 有全屏应用：自觉躲到角落
             out.append(Candidate(key: "hideCorner", score: 2.5) { HideInCornerAction() })
         }
-        if !ctx.quiet && !fullscreen && pet.support == .floor && pet.stamina > 0.8 {
+        if !ctx.quiet && !fullscreen && pet.onGround && pet.stamina > 0.8 {
             let b = w.visibleFrame(near: pet.pos)
             if min(pet.pos.x - b.minX, b.maxX - pet.pos.x) < 600 {
                 out.append(Candidate(key: "climb", score: (0.04 + n.boredom * 0.3) * p.adventurousness) { ClimbAction() })
@@ -97,7 +97,7 @@ enum Behaviors {
                 out.append(Candidate(key: "invite", score: (0.06 + n.boredom * 0.35) * p.playfulness * max(0.2, 1 + r.affinity)) {
                     StartSessionAction(key: "chat") { ChatSession(pet, other, context: .invite(topic)) }
                 })
-                if let (win, x) = HideSeekSession.hidingSpot(for: pet, w), other.support == .floor {
+                if let (win, x) = HideSeekSession.hidingSpot(for: pet, w), other.onGround {
                     out.append(Candidate(key: "hideSeek", score: (0.05 + n.boredom * 0.3) * p.playfulness) {
                         StartSessionAction(key: "hideSeek") { HideSeekSession(hider: pet, seeker: other, window: win, spotX: x) }
                     })

@@ -5,10 +5,14 @@ import Foundation
 enum DockReactions {
     static func appLaunched(iconX: CGFloat?, pets: [Pet], context: () -> BrainContext?) {
         guard DockWatcher.dockAtBottom, let ctx = context(), !ctx.quiet else { return }
-        for pet in pets where pet.isAlive && pet.support == .floor && !pet.isSleeping && !pet.busyForReaction && !pet.doingSomething {
-            // Dock 上面那一段才算（底边不在 Dock 的屏幕不算）
-            let b = ctx.world.visibleFrame(near: pet.pos)
-            guard abs(pet.pos.y - b.minY) < 4 else { continue }
+        for pet in pets where pet.isAlive && pet.onGround && !pet.isSleeping && !pet.busyForReaction && !pet.doingSomething {
+            // 站在 Dock 上才算：读得到 Dock 时看是不是站在 Dock 平台上；读不到时整条底边都按 Dock 算（底边不在 Dock 的屏幕不算）
+            if ctx.world.dock != nil {
+                guard pet.onDock else { continue }
+            } else {
+                let b = ctx.world.visibleFrame(near: pet.pos)
+                guard abs(pet.pos.y - b.minY) < 4 else { continue }
+            }
             let near = iconX.map { abs($0 - pet.pos.x) < 110 } ?? false
             // 离得远的、不知道图标在哪的：只有一半的概率注意到
             guard near || Bool.random() else { continue }

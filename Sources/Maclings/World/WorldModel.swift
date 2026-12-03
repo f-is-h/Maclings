@@ -51,6 +51,14 @@ final class WorldModel {
     private var firstRefresh = true
 
     /// 桌面小组件（0.5.0）：属于通知中心、在桌面层（比所有普通窗口都低）。上面有地方时可以站
+    // Dock：有辅助功能权限、放在主屏底下时读到它真正占的那块（只有图标那一条，不是整条底边）。
+    // 读得到时 Dock 是一块平台（id = dockID，和窗口顶一样能站、能从边上跳下去），它两边的地面是屏幕真正的底边；
+    // 读不到时照旧：整条底边按 Dock 高度当地面
+    static let dockID: CGWindowID = 0x7FFF_D0C0
+    /// Dock 那一块（x 是 Dock 的左右，y 从屏幕底边到 Dock 顶 = 可用区域底边）
+    private(set) var dock: CGRect?
+    private var dockReadIn = 0
+
     private(set) var widgets: [WindowInfo] = []
     private var widgetIDs: Set<CGWindowID> = []
     private var widgetRefreshIn = 0
@@ -174,7 +182,52 @@ final class WorldModel {
             refreshWidgets()
         }
         DesktopIcons.shared.refreshIfNeeded()
+        // Dock 很少变：每 2 秒读一次（读辅助功能树要几毫秒）
+        dockReadIn -= 1
+        if dockReadIn <= 0 {
+            dockReadIn = 20
+            refreshDock()
+        }
         rebuildPlatforms()
+    }
+
+    private func refreshDock() {
+        guard let f = DockWatcher.dockFrame(), let main = screenFrames.first, let vf = visibleFrames.first,
+              vf.minY - main.minY > 8, f.width > 40, f.minX >= main.minX - 1, f.maxX <= main.maxX + 1 else {
+            dock = nil; return
+        }
+        dock = CGRect(x: f.minX, y: main.minY, width: f.width, height: vf.minY - main.minY)
+    }
+
+    /// 这块屏幕上 Dock 那一块（Dock 不在这块屏幕、读不到时 nil）
+    func dock(near p: CGPoint) -> CGRect? {
+        guard let d = dock, let main = screenFrames.first, screenFrame(near: p) == main else { return nil }
+        return d
+    }
+
+    /// 某点所在屏幕的整块范围（不在任何屏幕内就找最近的）
+    func screenFrame(near p: CGPoint) -> CGRect {
+        if let f = screenFrames.first(where: { $0.contains(p) }) { return f }
+        return screenFrames.min(by: { dist2($0, p) < dist2($1, p) }) ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+    }
+
+    private func dist2(_ f: CGRect, _ p: CGPoint) -> CGFloat {
+        let dx = max(f.minX - p.x, 0, p.x - f.maxX), dy = max(f.minY - p.y, 0, p.y - f.maxY)
+        return dx * dx + dy * dy
+    }
+
+    /// 地面高度：Dock 读得到时，Dock 左右两边是屏幕真正的底边、Dock 那一段是 Dock 顶；否则是可用区域底边
+    func groundY(atX x: CGFloat, near p: CGPoint) -> CGFloat {
+        let b = visibleFrame(near: p)
+        guard let d = dock(near: p) else { return b.minY }
+        return x >= d.minX && x <= d.maxX ? d.maxY : d.minY
+    }
+
+    /// 站在地上（不是 Dock 上）时能走的那一段：Dock 读得到时被 Dock 隔成左右两段
+    func floorSpan(near p: CGPoint) -> ClosedRange<CGFloat> {
+        let b = visibleFrame(near: p)
+        guard let d = dock(near: p) else { return b.minX...b.maxX }
+        return p.x < d.midX ? b.minX...max(b.minX, d.minX) : min(b.maxX, d.maxX)...b.maxX
     }
 
     func isWidget(_ id: CGWindowID) -> Bool { widgetIDs.contains(id) }
@@ -238,6 +291,8 @@ final class WorldModel {
                 out.append(Platform(windowID: w.id, y: y, minX: s.0, maxX: s.1, windowMinX: w.frame.minX))
             }
         }
+        // Dock 在所有窗口上面，不会被挡
+        if let d = dock { out.append(Platform(windowID: WorldModel.dockID, y: d.maxY, minX: d.minX, maxX: d.maxX, windowMinX: d.minX)) }
         platforms = out
     }
 
@@ -261,6 +316,7 @@ final class WorldModel {
 
     /// 某个窗口当前的实时位置（每帧最多查一次）。窗口没了或最小化返回 nil。
     func liveFrame(of id: CGWindowID) -> CGRect? {
+        if id == WorldModel.dockID { return dock }
         if let f = liveFrameCache[id] { return f }
         // 桌面图标不是窗口：用最近读到的位置
         if id & 0x8000_0000 != 0 { return DesktopIcons.shared.icon(id: id)?.frame }

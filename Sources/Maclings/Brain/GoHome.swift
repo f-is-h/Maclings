@@ -35,7 +35,7 @@ final class GoHomeAction: PetAction {
         name = pet.name
         if purpose == .visit { pet.systemCooldown("homeVisit", 900...2400) }
         guard let x = pet.home?.hatchX else { return }
-        startedOnFloor = pet.support == .floor
+        startedOnFloor = pet.onGround
         pet.walk(to: x - pet.metrics.bodyWidth / 2, speed: purpose == .sleep ? 0.8 : 1.1)
         if Brain.logging { print("    \(pet.name) 回小组件之家（\(purpose == .sleep ? "睡觉" : "待一会儿")）"); fflush(stdout) }
     }
@@ -120,7 +120,7 @@ final class GoHomeAction: PetAction {
             guard pet.atHome else { return false }
             guard t > 0.5 else { return true }
             // 一开始站在地上、梯子那一列到地面都空着：有时顺着绳梯爬下来；否则从门里跳下去
-            let floorY = ctx.world.visibleFrame(near: CGPoint(x: x, y: door - 1)).minY
+            let floorY = ctx.world.groundY(atX: x, near: CGPoint(x: x, y: door - 1))
             if let d = newDecor { home.showOff(d) }
             let ladderChance = Double(ProcessInfo.processInfo.environment["MACLINGS_HOME_LADDER"] ?? "") ?? 0.35
             if startedOnFloor && Double.random(in: 0...1) < ladderChance {

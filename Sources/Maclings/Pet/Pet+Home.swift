@@ -49,7 +49,7 @@ extension Pet {
             fallRolled = true
             vel = CGVector(dx: 0, dy: -40)
             // 家在屏幕顶上，掉下去很高：家里常备降落伞（雨伞、草裙……随物种），出门总会打开
-            if pos.y - (lastContext?.world.visibleFrame(near: pos).minY ?? pos.y) > 200 { openFallGear() }
+            if pos.y - (lastContext?.world.groundY(atX: pos.x, near: pos) ?? pos.y) > 200 { openFallGear() }
         } else if isClimbing {
             letGo()
         }
