@@ -79,6 +79,8 @@ extension Pet {
         host.squash.value = min(host.squash.value, 1 - min(0.25, 0.08 + impact / 4000))
         host.notice(self)
         pos = host.mountPoint(sitting: sitting)
+        // 和落在地上一样收尾：撑着降落伞落到同伴头上，伞要收起来（以前漏了，伞会一直撑着）
+        finishFall()
         // 上面那只的窗口要在下面那只之上，点击也先给上面那只
         panel.order(.above, relativeTo: host.panel.windowNumber)
         if sitting {

@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
         for pet in active.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
         collisions.resolve(active, dt: dt)
-        Homes.shared.tick(dt: dt, world: world, residents: pets.map { ($0.id, $0.name, $0.memory != nil) })
+        Homes.shared.tick(dt: dt, world: world, residents: pets.map { ($0.id, $0.name, $0.memory != nil, $0.species.home) })
         // 正在探身子的：画到两边空间的舞台窗口上
         Spaces.shared.syncStages()
         store.tick(dt: dt)

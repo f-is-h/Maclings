@@ -31,8 +31,26 @@ enum HomeDecor: String, Codable, CaseIterable {
     var spans: Bool { self == .bunting || self == .stringLights || self == .clothesline }
 }
 
+/// 每只宠物的家长什么样（写在物种定义里，`PetSpecies.home`）
+struct HomeStyle {
+    /// 活板门门板的颜色、门框的颜色
+    var door: UInt32 = 0xa8743f
+    var doorDark: UInt32 = 0x6b4423
+    /// 门牌底色
+    var plate: UInt32 = 0xc8955a
+    /// 门牌上主人的小头像
+    var face: Face = .block(0xd97757)
+    /// 门左边固定挂着的标志物（不算装饰，一直在）
+    var charm: Charm = .none
+
+    enum Face { case block(UInt32), cloud(UInt32) }
+    enum Charm { case none, flowerPot, antenna }
+}
+
 /// 画一帧家需要的全部状态（坐标都是画布坐标，y 向上）
 struct HomeScene {
+    /// 主人家的样子
+    var style = HomeStyle()
     /// 小组件在画布里的位置
     var widget: CGRect
     /// 活板门中心的 x
@@ -96,7 +114,7 @@ enum HomeArt {
         var n = 0
         while out.count < count && n < 40 {
             let ring = CGFloat(n / 2), side: CGFloat = n % 2 == 0 ? 1 : -1
-            let x: CGFloat = hatchX + side * (hatchHalf * HomeArt.k + 34 + ring * 62)
+            let x: CGFloat = hatchX + side * (hatchHalf * HomeArt.k + 50 + ring * 62)   // 门左边留给标志物
             n += 1
             if x > w.minX + 26 && x < w.maxX - 26 { out.append(x) } else if ring > 20 { break }
         }
@@ -166,12 +184,12 @@ enum HomeArt {
         let x = s.hatchX, y0 = s.widget.minY
         // 门框
         fill(c, CGRect(x: x - hatchHalf, y: y0 - 5, width: hatchHalf * 2, height: 5), Pal.outline)
-        fill(c, CGRect(x: x - hatchHalf + 1, y: y0 - 4, width: hatchHalf * 2 - 2, height: 4), Pal.rgb(0x6b4423))
+        fill(c, CGRect(x: x - hatchHalf + 1, y: y0 - 4, width: hatchHalf * 2 - 2, height: 4), Pal.rgb(s.style.doorDark))
         let o = min(1, max(0, s.hatchOpen))
         if o < 0.05 {
             // 关着：一块门板，门缝透光说明有人在家
-            fill(c, CGRect(x: x - hatchHalf + 3, y: y0 - 4, width: hatchHalf * 2 - 6, height: 3), Pal.rgb(0xa8743f))
-            fill(c, CGRect(x: x - 1, y: y0 - 4, width: 2, height: 3), Pal.rgb(0x6b4423))
+            fill(c, CGRect(x: x - hatchHalf + 3, y: y0 - 4, width: hatchHalf * 2 - 6, height: 3), Pal.rgb(s.style.door))
+            fill(c, CGRect(x: x - 1, y: y0 - 4, width: 2, height: 3), Pal.rgb(s.style.doorDark))
             if s.occupied { fill(c, CGRect(x: x - hatchHalf + 3, y: y0 - 5, width: hatchHalf * 2 - 6, height: 1), Pal.rgb(0xffd66b)) }
         } else {
             // 开着：门洞是黑的（里面有人就透出暖光），门板绕左边的合页往下翻
@@ -185,8 +203,9 @@ enum HomeArt {
             c.addPath(path)
             c.setStrokeColor(Pal.outline); c.setLineWidth(4); c.strokePath()
             c.addPath(path)
-            c.setStrokeColor(Pal.rgb(0xa8743f)); c.setLineWidth(2); c.strokePath()
+            c.setStrokeColor(Pal.rgb(s.style.door)); c.setLineWidth(2); c.strokePath()
         }
+        charm(c, s, x: x - hatchHalf - 9, y0: y0 - 5)
         if s.sleeping {
             // 门把手上挂"Zz"牌子
             let sway = CGFloat(sin(s.time * 1.2)) * 1
@@ -209,6 +228,52 @@ enum HomeArt {
             fill(c, roll, Pal.outline)
             fill(c, roll.insetBy(dx: 1, dy: 1), Pal.rgb(0xd6b27a))
             for k in 0..<4 { fill(c, CGRect(x: roll.minX + 4 + CGFloat(k) * 5, y: roll.minY + 1, width: 1, height: 4), Pal.rgb(0x9a6a3c)) }
+        }
+    }
+
+    // MARK: 门边的标志物
+
+    /// 门左边一直挂着的东西（x 是挂点，y0 是门框下沿）
+    private static func charm(_ c: CGContext, _ s: HomeScene, x: CGFloat, y0: CGFloat) {
+        let rope = Pal.rgb(0x8a6a48)
+        let sway = CGFloat(sin(s.time * 1.1)) * 0.8
+        switch s.style.charm {
+        case .none:
+            break
+        case .flowerPot:
+            // 吊着的小花盆：陶土盆、几片叶子、两朵橙花
+            line(c, CGPoint(x: x, y: y0 + 4), CGPoint(x: x + sway, y: y0 - 4), rope, 1)
+            let px = (x + sway).rounded()
+            fill(c, CGRect(x: px - 6, y: y0 - 13, width: 12, height: 9), Pal.outline)
+            fill(c, CGRect(x: px - 5, y: y0 - 12, width: 10, height: 6), Pal.rgb(0xb5542f))
+            fill(c, CGRect(x: px - 6, y: y0 - 6, width: 12, height: 2), Pal.rgb(0x8a3a1f))
+            fill(c, CGRect(x: px - 4, y: y0 - 10, width: 8, height: 1), Pal.rgb(0xd46a3f))
+            // 叶子和花从盆口往上长（盆挂在下面，花朝上冒出盆口）
+            fill(c, CGRect(x: px - 1, y: y0 - 4, width: 1, height: 4), Pal.rgb(0x4a8a3a))
+            fill(c, CGRect(x: px - 4, y: y0 - 3, width: 3, height: 2), Pal.rgb(0x5aa04a))
+            fill(c, CGRect(x: px + 1, y: y0 - 2, width: 3, height: 2), Pal.rgb(0x5aa04a))
+            for (fx, fy) in [(px - 4, y0), (px + 2, y0 + 1)] {
+                fill(c, CGRect(x: fx, y: fy, width: 3, height: 3), Pal.rgb(0xf08a4b))
+                fill(c, CGRect(x: fx + 1, y: fy + 1, width: 1, height: 1), Pal.rgb(0xffe08a))
+            }
+        case .antenna:
+            // 倒挂的小天线：一根杆、一个碟子，碟子底下的灯一闪一闪
+            let px = (x + sway).rounded()
+            fill(c, CGRect(x: px - 1, y: y0 - 9, width: 2, height: 10), Pal.rgb(0x5a6680))
+            let dish = CGMutablePath()
+            dish.addArc(center: CGPoint(x: px, y: y0 - 9), radius: 7, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
+            dish.closeSubpath()
+            c.addPath(dish); c.setFillColor(Pal.outline); c.fillPath()
+            let inner = CGMutablePath()
+            inner.addArc(center: CGPoint(x: px, y: y0 - 9), radius: 6, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
+            inner.closeSubpath()
+            c.addPath(inner); c.setFillColor(Pal.rgb(0xb8c4d8)); c.fillPath()
+            fill(c, CGRect(x: px - 6, y: y0 - 10, width: 12, height: 1), Pal.rgb(0xdfe6f2))
+            fill(c, CGRect(x: px - 0.5, y: y0 - 19, width: 1, height: 4), Pal.rgb(0x5a6680))
+            let blink = 0.35 + 0.65 * max(0, sin(s.time * 3))
+            c.setFillColor(Pal.rgb(0x7ff6ff, 0.35 * CGFloat(blink)))
+            c.fillEllipse(in: CGRect(x: px - 4, y: y0 - 24, width: 8, height: 8))
+            fill(c, CGRect(x: px - 1.5, y: y0 - 21.5, width: 3, height: 3), Pal.rgb(0x7ff6ff, max(0.4, CGFloat(blink))))
         }
     }
 
@@ -284,14 +349,22 @@ enum HomeArt {
             line(c, CGPoint(x: x - 1, y: y0 - 1), CGPoint(x: x - 8, y: y0 - 8), rope, 1)
             line(c, CGPoint(x: x + 1, y: y0 - 1), CGPoint(x: x + 8, y: y0 - 8), rope, 1)
             let r = CGRect(x: x - 12, y: y0 - 20, width: 24, height: 12)
-            fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(0xc8955a))
-            // 两只的小头像：橙色方块和蓝色云朵
-            fill(c, CGRect(x: x - 9, y: y0 - 17, width: 6, height: 5), Pal.rgb(0xd97757))
-            fill(c, CGRect(x: x - 8, y: y0 - 15, width: 1, height: 1), Pal.outline)
-            fill(c, CGRect(x: x - 5, y: y0 - 15, width: 1, height: 1), Pal.outline)
-            c.setFillColor(Pal.rgb(0x5b7be8))
-            c.fillEllipse(in: CGRect(x: x + 2, y: y0 - 17, width: 7, height: 6))
-            fill(c, CGRect(x: x + 3, y: y0 - 15, width: 5, height: 2), Pal.rgb(0x1d2556))
+            fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(s.style.plate))
+            // 主人的小头像（一家一只）
+            switch s.style.face {
+            case .block(let col):
+                fill(c, CGRect(x: x - 4, y: y0 - 17, width: 8, height: 6), Pal.rgb(col))
+                fill(c, CGRect(x: x - 6, y: y0 - 15, width: 2, height: 2), Pal.rgb(col))
+                fill(c, CGRect(x: x + 4, y: y0 - 15, width: 2, height: 2), Pal.rgb(col))
+                fill(c, CGRect(x: x - 2, y: y0 - 14, width: 1, height: 2), Pal.outline)
+                fill(c, CGRect(x: x + 1, y: y0 - 14, width: 1, height: 2), Pal.outline)
+            case .cloud(let col):
+                c.setFillColor(Pal.rgb(col))
+                c.fillEllipse(in: CGRect(x: x - 5, y: y0 - 18, width: 10, height: 8))
+                fill(c, CGRect(x: x - 3, y: y0 - 15, width: 6, height: 3), Pal.rgb(0x1d2556))
+                fill(c, CGRect(x: x - 2, y: y0 - 14, width: 1, height: 1), Pal.rgb(0x9ff0ff))
+                fill(c, CGRect(x: x + 1, y: y0 - 14, width: 1, height: 1), Pal.rgb(0x9ff0ff))
+            }
         case .lantern:
             let lit = s.night || s.occupied
             line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 7), rope, 1)

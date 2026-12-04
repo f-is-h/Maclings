@@ -455,6 +455,11 @@ final class Pet {
         // 不在墙上了就不在绳梯上；从门里出来、整只都到了门下面，就不用再挡
         if case .wall = support {} else { ropeX = nil; ropeTop = nil }
         if let clip = homeClip, ropeX == nil, !atHome, pos.y + metrics.height * 1.6 < clip.minY { homeClip = nil }
+        // 保险：不在空中就不该撑着降落伞（雨伞、草裙……）。正常落地都会收，漏了的路径在这里兜底
+        if support != .air && support != .dragged && (parachuting || props.parachute > 0) {
+            parachuting = false
+            props.parachute = max(0, props.parachute - dt * 4)
+        }
         switch support {
         case .dragged:
             let target = w.cursor + dragOffset
@@ -719,8 +724,16 @@ final class Pet {
         } else if impact > 300 {
             sound(.land, intensity: Double(min(1, impact / 1600)))
         }
+        finishFall()
+        if case .window(let id) = s, let app = lastContext?.world.windows.first(where: { $0.id == id })?.owner {
+            remember(.visitedApp(app))
+        }
+    }
+
+    /// 落下来以后的收尾（落在地上、窗口上、同伴头上都走这里）：收起降落伞类的道具、清掉下落中的状态
+    func finishFall() {
         fallRolled = false
-        if parachuting {
+        if parachuting || props.parachute > 0 {
             parachuting = false
             props.parachute = 0
             sound(.land, intensity: 0.2)
@@ -730,9 +743,6 @@ final class Pet {
             // 鼻涕泡破了摔下来：懵
             dazedOnLanding = false
             react(.dizzy, 1.6)
-        }
-        if case .window(let id) = s, let app = lastContext?.world.windows.first(where: { $0.id == id })?.owner {
-            remember(.visitedApp(app))
         }
     }
 

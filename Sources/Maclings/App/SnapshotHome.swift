@@ -23,6 +23,8 @@ enum SnapshotHome {
             ("小组件" as NSString).draw(at: CGPoint(x: widget.minX + 18, y: widget.maxY - 34),
                                      withAttributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold), .foregroundColor: NSColor.gray])
             var s = HomeScene(widget: widget, hatchX: widget.midX)
+            // 第一格 Claude 家、第二格 Codex 家、第三格 Claude 家
+            s.style = i == 1 ? SpeciesRegistry.codex.home : SpeciesRegistry.claude.home
             s.decor = HomeDecor.allCases
             s.time = 2.3
             switch i {

@@ -106,7 +106,7 @@ final class Homes {
     // MARK: 每帧
 
     /// residents：现在在的宠物（顺序决定先给谁挑小组件）；persistent = 有长期记忆（id 跨启动不变，才存盘）
-    func tick(dt: Double, world w: WorldModel, residents: [(id: UUID, name: String, persistent: Bool)]) {
+    func tick(dt: Double, world w: WorldModel, residents: [(id: UUID, name: String, persistent: Bool, style: HomeStyle)]) {
         guard Homes.enabled else {
             homes.values.forEach { $0.clear() }
             return
@@ -115,7 +115,7 @@ final class Homes {
         var changed = false
         for r in residents where homes[r.id] == nil {
             if !r.persistent { transient.insert(r.id) }
-            let h = Home(id: r.id, name: r.name, record: records[r.id.uuidString] ?? HomeFile.Record(), owner: self)
+            let h = Home(id: r.id, name: r.name, style: r.style, record: records[r.id.uuidString] ?? HomeFile.Record(), owner: self)
             homes[r.id] = h
         }
         if let old = legacy {
@@ -205,6 +205,8 @@ final class Homes {
 final class Home {
     let id: UUID
     let name: String
+    /// 主人家的样子（物种定义里的）
+    let style: HomeStyle
     var record: HomeFile.Record
     private unowned let owner: Homes
 
@@ -231,9 +233,10 @@ final class Home {
     private var ladderPanel: OverlayPanel?
     private var redrawIn = 0.0
 
-    fileprivate init(id: UUID, name: String, record: HomeFile.Record, owner: Homes) {
+    fileprivate init(id: UUID, name: String, style: HomeStyle, record: HomeFile.Record, owner: Homes) {
         self.id = id
         self.name = name
+        self.style = style
         self.record = record
         self.owner = owner
     }
@@ -411,6 +414,7 @@ final class Home {
         guard let f = card else { return nil }
         let hour = Calendar.current.component(.hour, from: Date())
         var s = HomeScene(widget: f.offsetBy(dx: -origin.x, dy: -origin.y), hatchX: f.midX - origin.x)
+        s.style = style
         s.hatchOpen = hatchOpen
         s.rolled = ropeShown < 2
         s.decor = record.decor.map(\.kind)
