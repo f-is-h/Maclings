@@ -123,6 +123,8 @@ final class Pet {
     var climbVelocity: CGFloat = 0
     /// 正在打开降落伞往下飘
     var parachuting = false
+    /// 少画几帧用的计数（睡着、在家时不用每帧都画）
+    private var framesSinceDraw = 0
     /// 这一趟往下掉已经决定过要不要打开减速道具了（落地、被拿起时清掉）
     var fallRolled = false
     /// 爬的是哪个窗口的侧边（nil 表示屏幕边缘）
@@ -1222,7 +1224,13 @@ final class Pet {
         let hidden = pose.occluders.contains { $0.offsetBy(dx: pos.x, dy: pos.y).contains(cursor) }
         let hot = !hangingOnCursor && !atHome && (support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden))
         if panel.ignoresMouseEvents == hot { panel.ignoresMouseEvents = !hot }
-        view.needsDisplay = true
+        // 睡着时每秒画 15 次就够（呼吸、Zz 都是慢动作）；在家里整只不画，偶尔刷一下就行。被拎着、在动的照常每帧画
+        framesSinceDraw += 1
+        let every = atHome ? 30 : (isSleeping && support != .dragged && vel == .zero ? 4 : 1)
+        if framesSinceDraw >= every {
+            framesSinceDraw = 0
+            view.needsDisplay = true
+        }
     }
 }
 

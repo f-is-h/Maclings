@@ -13,7 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 长期记忆：所有宠物的身份、统计、成长、关系
     let store = MemoryStore(root: MemoryStore.defaultRoot())
     private var saveCountdown = 30.0
-    private var termSource: DispatchSourceSignal?
     private let collisions = PetCollisions()
     /// 日记：今天开始时每只宠物的统计（今天的经历 = 现在 - 这个）
     var diaryDay = DiaryWriter.dayKey()
@@ -24,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastContext: BrainContext { BrainContext(world: world, pets: pets, quiet: quietMode || SystemEvents.shared.inMeeting, store: store) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        RunLog.start()
         world.refresh()
         SystemMonitor.shared.start()
         SystemEvents.shared.start()
@@ -66,10 +66,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastTick = now
         guard dt > 0 else { return }
 
+        // 都睡着 / 都在家里（屏幕上没有醒着的宠物）：少干活。读窗口列表每 0.5 秒一次、家的装饰少画几次（宠物自己睡着时也少画）
+        Pacing.calm = !pets.isEmpty && pets.allSatisfy { ($0.isSleeping || $0.atHome) && $0.support != .dragged }
         worldRefreshCountdown -= dt
         if worldRefreshCountdown <= 0 {
             world.refresh()
-            worldRefreshCountdown = 0.1
+            worldRefreshCountdown = Pacing.calm ? 0.5 : 0.1
         }
         world.beginFrame(dt: dt)
 
@@ -96,6 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
+        RunLog.tick(dt: dt, pets: pets.count)
+
         // 定期存盘（事件日志是实时追加的，这里存快照）
         saveCountdown -= dt
         if saveCountdown <= 0 {
@@ -108,17 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// 正常退出、被 kill（SIGTERM）、系统睡眠前都存一次
     private func handleTermination() {
-        signal(SIGTERM, SIG_IGN)
-        let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        src.setEventHandler { [weak self] in
+        // SIGTERM / SIGINT / SIGHUP：运行日志记下谁发的，再存盘退出
+        RunLog.onSignal = { [weak self] why in
             DesktopIcons.shared.restore()
             self?.store.saveAndClose()
-            print("收到 SIGTERM：已存盘，退出")
+            RunLog.finish(why)
+            print("\(why)：已存盘，退出")
             fflush(stdout)
             exit(0)
         }
-        src.resume()
-        termSource = src
         // 锁屏、屏幕睡眠时不出声
         let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { _ in SoundEngine.shared.suppressed = true }
@@ -137,9 +139,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// 退出原因：菜单里点"退出"时先记下；别的（注销、关机、活动监视器、osascript）看 Apple 事件是谁发的
+    private var quitReason: String?
+
+    @objc func quitFromMenu(_ sender: Any?) {
+        quitReason = "菜单里点了「退出 Maclings」"
+        NSApp.terminate(sender)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitReason == nil { quitReason = RunLog.quitRequester() }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         DesktopIcons.shared.restore()
         store.saveAndClose()
+        RunLog.finish(quitReason ?? "系统要求退出")
     }
 
     // MARK: - 宠物管理
@@ -270,7 +286,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(perm)
 
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "退出 Maclings", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "退出 Maclings", action: #selector(quitFromMenu(_:)), keyEquivalent: "q")
+        quit.target = self
         menu.addItem(quit)
     }
 
