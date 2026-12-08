@@ -16,6 +16,8 @@ final class PetPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         isReleasedWhenClosed = false
         ignoresMouseEvents = true
+        // 和离屏小画布（像素感、道具）同一个颜色空间：不然系统按广色域 / 16 位浮点存窗口内容，每贴一张图都要逐像素转一遍颜色（很费 CPU）
+        colorSpace = .sRGB
     }
 
     override var canBecomeKey: Bool { false }
@@ -28,6 +30,13 @@ final class PetPanel: NSPanel {
 /// 绘制宠物并把鼠标事件转给 Pet
 final class PetView: NSView {
     weak var pet: Pet?
+
+    /// 窗口内容按 8 位 sRGB 存（见 PetPanel 里的说明）
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        wantsLayer = true
+        layer?.contentsFormat = .RGBA8Uint
+    }
 
     override var isOpaque: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

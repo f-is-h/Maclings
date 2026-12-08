@@ -482,9 +482,13 @@ final class OverlayPanel: NSPanel {
         hasShadow = false
         ignoresMouseEvents = true
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        // 和像素画的离屏小画布同一个颜色空间、8 位存：不然每次重画都要把整张图逐像素转一遍颜色
+        colorSpace = .sRGB
         let v = OverlayView(frame: .zero)
         v.panel = self
         contentView = v
+        v.wantsLayer = true
+        v.layer?.contentsFormat = .RGBA8Uint
     }
 
     override var canBecomeKey: Bool { false }

@@ -10,8 +10,9 @@ import AVFoundation
 final class AudioOutput {
     /// 同时发声上限
     static let maxVoices = 6
-    /// 最后一个声音结束后多久停引擎
-    private static let idleStop: TimeInterval = 3
+    /// 最后一个声音结束后多久停引擎。重新启动要在主线程上等音频硬件（约 0.3 秒，动画会顿一下），
+    /// 醒着玩的时候声音一个接一个，太短会反复重启；真正安静下来（睡着）以后照样会停
+    private static let idleStop: TimeInterval = 20
     /// 启动失败后多久才重试
     private static let retryAfter: TimeInterval = 10
 

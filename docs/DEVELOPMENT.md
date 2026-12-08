@@ -656,6 +656,7 @@
 
 | 工具 | 用法 | 用途 |
 |---|---|---|
+| 运行日志 | `~/Library/Logs/Maclings/maclings.log`（设了 `MACLINGS_DATA_DIR` 就在那个目录里）；调试时 `MACLINGS_HEARTBEAT=60` 每分钟一次心跳 | 启动、退出方式（菜单 / Apple 事件发送方 / 信号发送方）、上次被直接杀掉、睡眠唤醒、心跳（内存、CPU、安静占比）（0.5.0） |
 | 姿态快照 | `MACLINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
 | Codex 转头快照 | 再加 `MACLINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
 | Clawd 动画总览 | `MACLINGS_CLIPS=out.png MACLINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
@@ -728,6 +729,9 @@
 - **推下窗口：窗口贴着菜单栏时会落回原窗口**：一推的速度带一点往上（dy = 90），窗口顶离菜单栏很近时一弹就被天花板（菜单栏）挡回，还没飞出窗口边就往下落，又落回原来的窗口上，看起来像没推动。所以被推的记下 `noLandOn`，离开这个窗口的范围之前不落回它上面。
 - **临时外观不要靠收尾路径清理**：生气原来只在"好好聊完 / 和好 / 跺完脚"时清零，洗澡泡沫只在洗完时清零。点喂食会直接结束正在进行的生闷气、顶掉洗澡，吵架收尾、睡着、被拎走也不走那几条路径，结果生气和泡沫一直挂着（睡着了还冒 💢）。现在由 `Pet.settleTransientProps` 统一处理：打架会话、吵起来的对话（`ChatSession.quarrel`）和 `pushedAngry` 期间保持生气，其余时间每秒 −0.18；不在洗澡时泡沫每秒 −1.2、湿身每秒 −0.35。新加这类临时外观也照这个做，不要指望每条打断路径都记得清。
 - **推下窗口：等摔懵结束再生气**：掉得高时落地会摔懵（`react(.dizzy)`），反应会 `brain.cancel` 打断当前行为。如果一推就给被推的开始 `PushedAngryAction`，落地一摔懵就被冲掉了，不会生气。所以推完先不给它行为，每 0.2 秒看一次（最多 10 秒），等它站在地上、反应结束了再 `brain.force(PushedAngryAction)`；中途被拎走就算了。
+- **文字的字形缓存会无限涨（0.5.0 查出来的内存泄漏）**：系统按"字体 + 画到屏幕上的实际大小"缓存字形位图，不释放。睡觉飘起来的 z 原来是字号每帧变大地画，每帧一份新缓存，两只睡一晚上能涨到几百 MB（实测 5 分钟涨 14 MB）。只换成"固定字号 + 缩放画布"没用（缓存看的是实际大小）。现在 z 画成缓存好的矢量路径（`EffectsRenderer.zPath`）；对话气泡弹出缩放那几帧不画字。以后画文字：要么固定大小不缩放，要么转成路径。
+- **离屏小图贴回窗口要同一个颜色空间**：窗口默认按广色域 / 16 位浮点存内容，像素感、家的像素画这些 sRGB 小图每贴一次都要逐像素转颜色，主线程一半时间花在这上面。宠物窗口和家的窗口都设成 `colorSpace = .sRGB`、图层 `contentsFormat = .RGBA8Uint`。
+- **怎么查内存和 CPU**：`open -n --env MACLINGS_DATA_DIR=临时目录 --env MACLINGS_HEARTBEAT=60 --env MallocStackLogging=1 build/Maclings.app`（用 `open` 启动，权限才算 App 自己的），隔几分钟各跑一次 `heap <pid> -sortBySize` 按类型对比涨了什么，`malloc_history <pid> <地址>` 看分配栈；CPU 用 `sample <pid> 8` 看主线程。开着 MallocStackLogging 时 CPU 数不准。调试版和发布版 CPU 差不多（主要花在系统绘图和窗口合成上）。
 - **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Maclings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 
 ---

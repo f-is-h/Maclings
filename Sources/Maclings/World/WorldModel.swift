@@ -67,12 +67,18 @@ final class WorldModel {
 
     private var liveFrameCache: [CGWindowID: CGRect] = [:]
     private var missingCache: Set<CGWindowID> = []
+    private var liveCacheAge = 0.0
 
     // MARK: - 每帧
 
     func beginFrame(dt: Double) {
-        liveFrameCache.removeAll(keepingCapacity: true)
-        missingCache.removeAll(keepingCapacity: true)
+        // 窗口实时位置每帧问一次系统（站在被拖动的窗口上要跟得紧）；都睡着时 0.25 秒问一次就够（每次问都要跨进程）
+        liveCacheAge += dt
+        if !Pacing.calm || liveCacheAge >= 0.25 {
+            liveCacheAge = 0
+            liveFrameCache.removeAll(keepingCapacity: true)
+            missingCache.removeAll(keepingCapacity: true)
+        }
 
         let p = NSEvent.mouseLocation
         let raw = (p - cursor) * CGFloat(1 / dt)
