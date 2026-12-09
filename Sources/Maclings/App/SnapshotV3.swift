@@ -25,6 +25,17 @@ enum SnapshotV3 {
                 add(String(format: "下 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph, dir: -1) } }
             return out
         }
+        if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] == "umbrella" {
+            // 调试：举着伞走 / 跑一圈拆成帧，伞应该稳稳地在同一只手上，只跟着身体上下起伏
+            // （Clawd 走路按 moveTime 选帧、Codex 按 gaitPhase，两个一起推）
+            for (facing, speed, n) in [(CGFloat(1), CGFloat(60), 8), (-1, 60, 4), (1, 108, 8)] {
+                for i in 0..<n { let ph = CGFloat(i) / CGFloat(n)
+                    add(String(format: "伞 %@ %.0f %.2f", facing > 0 ? "右" : "左", speed, ph), .track) {
+                        $0.facing = facing; $0.moveSpeed = speed; $0.moveTime = 1 + Double(ph) * (speed > 75 ? 0.45 : 0.31)
+                        $0.walkAmount = 1; $0.gaitPhase = ph; $0.props.umbrellaUp = true; $0.props.umbrellaOn = 1 } }
+            }
+            return out
+        }
         if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] != nil {
             // 调试：走路一圈拆成帧，地上的刻度跟着世界走（身体往前走了多远，刻度就往后挪多远），
             // 着地的脚应该一直压在同一个刻度上

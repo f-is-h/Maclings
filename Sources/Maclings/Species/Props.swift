@@ -904,8 +904,9 @@ private struct Scene {
     /// 举在手上的雨伞：伞柄从手往上，伞面在头顶上方。0…0.3 是收着的一根，之后"啪"地撑开
     func umbrella(_ v: CGFloat) {
         let open = min(1, max(0, v))
-        // 举伞的是高的那只手
-        let h = a.hand.y >= a.otherHand.y ? a.hand : a.otherHand
+        // 站着、走着举伞固定用朝前的那只手（不挑"高的那只"：走路时两只手轮流在上，伞会每一步在前后手之间跳）。
+        // 走路时手要稳，由绘制器在 umbrellaUp 时给出不跟着摆的手。拿伞当降落伞往下飘时还是用举高的那只
+        let h = pose.grounded || a.hand.y >= a.otherHand.y ? a.hand : a.otherHand
         let ceiling = m.height + 150 - 4
         let line = p.px ? p.s : 1.2
         // 伞柄竖直举在手的正上方，伞面高过头顶一截

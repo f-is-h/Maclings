@@ -128,7 +128,16 @@ struct ClaudeRenderer: PetRenderer {
         var hand = pose.facing >= 0 ? (l.x > r.x ? l : r) : (l.x < r.x ? l : r)
         // 攀岩时两只手都贴着墙、x 差不多，按 x 选会在帧之间来回跳：固定取伸高的那只
         if pose.stance == .climb, !(pose.dragged) { hand = l.y >= r.y ? l : r }
-        let other = hand == l ? r : l
+        var other = hand == l ? r : l
+        // 举着伞走 / 跑：原版走路帧里手的端点每帧上下、前后跳（手臂摆动、和腿连在一起），伞跟着会一步一晃。
+        // 改用站着时那只手的位置，只跟着身体上下起伏
+        if pose.props.umbrellaUp, pose.grounded, pose.stance == .stand, pose.moveSpeed > 5 {
+            var still = pose
+            still.moveSpeed = 0
+            let s = anchors(for: still, metrics: m)
+            hand = CGPoint(x: s.hand.x, y: s.hand.y + (body.maxY - s.body.maxY))
+            other = CGPoint(x: s.otherHand.x, y: s.otherHand.y + (body.maxY - s.body.maxY))
+        }
         let head = pt(a.headTop)
         return PetAnchors(headTop: head, face: pt(a.face), mouth: pt(a.mouth), hand: hand, otherHand: other, back: head, body: body)
     }

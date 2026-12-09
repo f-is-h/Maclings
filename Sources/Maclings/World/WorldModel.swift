@@ -68,13 +68,21 @@ final class WorldModel {
     private var liveFrameCache: [CGWindowID: CGRect] = [:]
     private var missingCache: Set<CGWindowID> = []
     private var liveCacheAge = 0.0
+    /// 上一次查到的位置、最近一次发现窗口在动的时间：用来判断要不要每帧都问
+    private var liveLast: [CGWindowID: CGRect] = [:]
+    private var lastLiveMove = -10.0
 
     // MARK: - 每帧
 
     func beginFrame(dt: Double) {
-        // 窗口实时位置每帧问一次系统（站在被拖动的窗口上要跟得紧）；都睡着时 0.25 秒问一次就够（每次问都要跨进程）
+        // 窗口实时位置：每次问都要跨进程等窗口服务器回话（醒着时主线程七成的时间耗在这上面），所以不每帧都问。
+        // - 按着鼠标（可能在拖窗口）、窗口刚动过的半秒内：每帧问，站在被拖动的窗口上要跟得紧
+        // - 平时每 0.1 秒问一次（程序挪窗口、分屏快捷键这种最多慢 0.1 秒，之后进入"在动"每帧跟）
+        // - 都睡着时 0.25 秒一次
         liveCacheAge += dt
-        if !Pacing.calm || liveCacheAge >= 0.25 {
+        let hot = NSEvent.pressedMouseButtons != 0 || clock - lastLiveMove < 0.5
+        let every = Pacing.calm ? 0.25 : hot ? 0 : 0.1
+        if liveCacheAge >= every {
             liveCacheAge = 0
             liveFrameCache.removeAll(keepingCapacity: true)
             missingCache.removeAll(keepingCapacity: true)
@@ -337,6 +345,9 @@ final class WorldModel {
         }
         let f = toCocoa(r)
         liveFrameCache[id] = f
+        if let old = liveLast[id], old != f { lastLiveMove = clock }
+        liveLast[id] = f
+        if liveLast.count > 64 { liveLast = [id: f] }
         return f
     }
 

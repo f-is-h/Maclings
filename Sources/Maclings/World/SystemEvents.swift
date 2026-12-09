@@ -14,7 +14,7 @@ final class SystemEvents {
     static let shared = SystemEvents()
 
     enum Event: Equatable {
-        /// 你走开了：锁屏或屏幕睡了
+        /// 你走开了：锁屏、屏幕睡了，或者很久没碰鼠标键盘（见 `idleAwayAfter`）
         case userAway
         /// 你回来了：屏幕唤醒且没锁，或者刚解锁
         case userBack
@@ -42,6 +42,20 @@ final class SystemEvents {
     var userIdle: Double {
         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
     }
+
+    /// 屏幕睡了或锁着：谁也看不见宠物，画了也白画（省电，见 `Pacing.unseen`）
+    var unseen: Bool { screensAsleep || locked }
+    private(set) var screensAsleep = false
+    private(set) var locked = SystemEvents.screenLocked
+    /// 多久没碰鼠标键盘就当你走开了（秒）：宠物就地睡下，等你一动再醒。
+    /// 不然屏幕一直亮着、没锁的时候（比如整夜开着），它们困了小睡几十秒就醒，整晚在空桌面上跑来跑去。
+    /// 调试：MACLINGS_IDLE_AWAY=秒 改短
+    static let idleAwayAfter: Double = {
+        if DebugMode.enabled, let v = ProcessInfo.processInfo.environment["MACLINGS_IDLE_AWAY"].flatMap(Double.init), v > 0 { return v }
+        return 15 * 60
+    }()
+    /// 这次"走开"是不是按空闲时间算的（这种情况你一碰鼠标键盘就算回来）
+    private var awayByIdle = false
 
     /// 调试菜单的覆盖值
     var fakeLowBattery: Bool?, fakeLateNight: Bool?
@@ -81,15 +95,23 @@ final class SystemEvents {
         guard timer == nil else { return }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.screensAsleep = false
+            RunLog.write("🖥 屏幕亮了")
             if !Self.screenLocked { self?.userBack() }
         }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.locked = false
+            RunLog.write("🔓 解锁")
             self?.userBack()
         }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.locked = true
+            RunLog.write("🔒 锁屏")
             self?.userAway()
         }
         ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.screensAsleep = true
+            RunLog.write("🖥 屏幕睡了")
             self?.userAway()
         }
         lastDark = Self.isDark
@@ -112,11 +134,13 @@ final class SystemEvents {
         onEvent?(e)
     }
 
-    private var away = false
+    /// 你走开了还没回来（锁屏、屏幕睡了、很久没碰电脑）
+    private(set) var away = false
 
-    private func userAway() {
+    private func userAway(idle: Bool = false) {
         guard !away else { return }
         away = true
+        awayByIdle = idle
         fire(.userAway)
     }
 
@@ -124,12 +148,23 @@ final class SystemEvents {
         // 唤醒和解锁常常前后脚到，30 秒内只算一次
         guard away || Date().timeIntervalSince(lastBackAt) > 30 else { return }
         away = false
+        awayByIdle = false
         lastBackAt = Date()
         fire(.userBack)
     }
 
     private func poll() {
         tick += 1
+        // 很久没碰鼠标键盘：当你走开了；按这个算的走开，一碰就算回来（锁屏、屏幕睡了的那种等解锁 / 唤醒）
+        let idle = userIdle
+        // 刚启动的前 10 秒不算（宠物还没放出来，事件会丢）
+        if tick > 10 && !away && !unseen && idle >= Self.idleAwayAfter {
+            RunLog.write("🚶 \(Int(idle / 60)) 分钟没碰电脑，当你走开了")
+            userAway(idle: true)
+        } else if away && awayByIdle && idle < 3 {
+            RunLog.write("👋 你回来了")
+            userBack()
+        }
         // 音量：每秒看一次，调到最大（且没静音）的那一下才算
         if let v = Self.outputVolume() {
             if v >= 0.94, let last = lastVolume, last < 0.94 { fire(.loud) }

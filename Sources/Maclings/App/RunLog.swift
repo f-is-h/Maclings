@@ -69,11 +69,13 @@ enum RunLog {
     // MARK: 每帧
 
     private static var calmTime = 0.0
+    private static var unseenTime = 0.0
     private static var beatTime = 0.0
 
     static func tick(dt: Double, pets: Int) {
         beatTime += dt
         if Pacing.calm { calmTime += dt }
+        if Pacing.unseen { unseenTime += dt }
         stateIn -= dt
         if stateIn <= 0 {
             stateIn = 60
@@ -86,8 +88,9 @@ enum RunLog {
             let used = cpu - lastCPU
             lastCPU = cpu
             let calm = beatTime > 0 ? Int(calmTime / beatTime * 100) : 0
-            calmTime = 0; beatTime = 0
-            write("♥︎ 心跳：内存 \(footprintMB()) MB，这段时间 CPU \(String(format: "%.0f", used)) 秒（安静 \(calm)%），宠物 \(pets) 只，已运行 \(duration(Date().timeIntervalSince(started)))")
+            let unseen = beatTime > 0 ? Int(unseenTime / beatTime * 100) : 0
+            calmTime = 0; unseenTime = 0; beatTime = 0
+            write("♥︎ 心跳：内存 \(footprintMB()) MB，这段时间 CPU \(String(format: "%.0f", used)) 秒（安静 \(calm)%，看不见 \(unseen)%），宠物 \(pets) 只，已运行 \(duration(Date().timeIntervalSince(started)))")
         }
     }
 

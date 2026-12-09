@@ -125,6 +125,7 @@ final class Pet {
     var parachuting = false
     /// 少画几帧用的计数（睡着、在家时不用每帧都画）
     private var framesSinceDraw = 0
+    private var lastDrawOrigin = CGPoint(x: -1e9, y: -1e9)
     /// 这一趟往下掉已经决定过要不要打开减速道具了（落地、被拿起时清掉）
     var fallRolled = false
     /// 爬的是哪个窗口的侧边（nil 表示屏幕边缘）
@@ -1225,10 +1226,16 @@ final class Pet {
         let hot = !hangingOnCursor && !atHome && (support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden))
         if panel.ignoresMouseEvents == hot { panel.ignoresMouseEvents = !hot }
         // 睡着时每秒画 15 次就够（呼吸、Zz 都是慢动作）；在家里整只不画，偶尔刷一下就行。被拎着、在动的照常每帧画
+        // 醒着原地不动（窗口位置没变）：每秒画 30 次就够，原版动画本身最多每秒十几帧。
+        // 窗口一挪就每帧画：像素感的格子按屏幕对齐，位置变了这一帧必须重画，不然身子会和窗口错开半格抖
         framesSinceDraw += 1
-        let every = atHome ? 30 : (isSleeping && support != .dragged && vel == .zero ? 4 : 1)
-        if framesSinceDraw >= every {
+        let origin = panel.frame.origin
+        let moved = origin != lastDrawOrigin
+        let every = atHome ? 30 : moved || support == .dragged ? 1 : isSleeping && vel == .zero ? 4 : 2
+        // 屏幕睡了 / 锁着：不画（攒着的帧数让屏幕一亮就马上补画一次）
+        if framesSinceDraw >= every && !Pacing.unseen {
             framesSinceDraw = 0
+            lastDrawOrigin = origin
             view.needsDisplay = true
         }
     }

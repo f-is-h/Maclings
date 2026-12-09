@@ -369,7 +369,7 @@
 
 - 只按 `PetAnchors` 定位，不判断物种。`.pixel(s)` 时先画到"1 格 = 1 像素"的小位图再最近邻放大，和 Clawd 的格子对齐；`.smooth` 时平滑、细深色描边。
 - 食物 4 种（`Props.foodNames`：小鱼干、饭团、草莓、曲奇）、一杯水、泡沫、水珠、污渍和苍蝇、创可贴、💢、睡帽、鼻涕泡、打架烟尘。
-- 0.4.0 新增：扇子、天线（`HeldItem.fan` / `.antenna(found:)`）；剪刀手的手指（`.peace` 时画，颜色取 `props.handColor`，由 Pet 按物种的 `limbColor` 填）；雨伞（`umbrellaUp`，只在站着 / 走着、手空着、没在做整段动作时举）、墨镜、围巾、身边飘的雪花、雪人（`snowman` 0→1 从下往上堆起来，位置 `snowmanDX`）；打架烟尘里伸出来的双方手脚（`fightLimbs`，取各自绘制器的 `limbColor`）和往外飞的零食、袜子、螺母、骨头（`flyingJunk`）。
+- 0.4.0 新增：扇子、天线（`HeldItem.fan` / `.antenna(found:)`）；剪刀手的手指（`.peace` 时画，颜色取 `props.handColor`，由 Pet 按物种的 `limbColor` 填）；雨伞（`umbrellaUp`，只在站着 / 走着、手空着、没在做整段动作时举；0.5.0 起固定拿在朝前的手上，走路时手不跟着摆：Codex 举伞那只手臂抬到胸口不动，Clawd 原版走路帧里手的端点每帧跳，改用站着时的手位、只跟着身体上下起伏。逐帧快照 `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=umbrella`）、墨镜、围巾、身边飘的雪花、雪人（`snowman` 0→1 从下往上堆起来，位置 `snowmanDX`）；打架烟尘里伸出来的双方手脚（`fightLimbs`，取各自绘制器的 `limbColor`）和往外飞的零食、袜子、螺母、骨头（`flyingJunk`）。
 - **草裙兜风**（0.4.0，`skirtCanopy`）：Clawd 的降落工具 `FallGear.skirt` 改成把草裙脱下来举过头顶：腰带在头顶拱成一道弧连着两只手，草叶被风兜得往上翻、鼓成一团。
 - **戴上 / 收起的过程**（0.4.0，`Pet.animateWear` + `Scene.putOn` / `Scene.pop`）：睡帽、墨镜、围巾、伞的开关（`nightcap`、`sunglasses`、`scarf`、`umbrellaUp`）一变，东西不是一下子出现的。
   - 进度 `nightcapOn` / `sunglassesOn` / `scarfOn` / `umbrellaOn`（0 没戴 … 1 戴好）由 `Pet.animateWear` 每帧按开关推：戴上约 1 秒，收起约 0.6 秒。
@@ -457,8 +457,8 @@
 
 | 事件 / 状态 | 怎么检测 | 宠物的反应 |
 |---|---|---|
-| 你走开了 `userAway` | 锁屏（`com.apple.screenIsLocked`）或屏幕睡了 | 就地睡下（`sleepHold`，睡饱了也不醒，一直睡到你回来） |
-| 你回来了 `userBack` | 屏幕唤醒且没锁，或刚解锁；30 秒内只算一次 | 醒着的：打哈欠、伸懒腰。还睡着的：先让你看 1.8～3 秒睡相，再打哈欠、伸懒腰、东张西望 |
+| 你走开了 `userAway` | 锁屏（`com.apple.screenIsLocked`）、屏幕睡了，或 15 分钟没碰鼠标键盘（`SystemEvents.idleAwayAfter`，启动 10 秒后才开始算；调试 `MACLINGS_IDLE_AWAY=秒`）（0.5.0） | 就地睡下（`sleepHold`，睡饱了也不醒，一直睡到你回来）。期间被吵醒的（鼻涕泡破了、被同伴碰醒，醒了 `sleepHold` 就没了），每 30 秒检查一次，迷迷糊糊再睡下（`SystemEventReactions.keepAsleep`） |
+| 你回来了 `userBack` | 屏幕唤醒且没锁，或刚解锁；按空闲时间算的走开，一碰鼠标键盘就算回来；30 秒内只算一次 | 醒着的：打哈欠、伸懒腰。还睡着的：先让你看 1.8～3 秒睡相，再打哈欠、伸懒腰、东张西望 |
 | 深色 / 浅色 `darkMode` | 观察 `NSApp.effectiveAppearance` | 深色：东张西望、打哈欠，戴睡帽 40～80 秒；浅色：捂脸、伸懒腰，摘睡帽 |
 | 插上电源 `pluggedIn` | 每 5 秒读 `IOPSCopyPowerSourcesInfo`，从电池变成接电 | 精力 +0.3，欢呼 |
 | 音量开到最大 `loud` | 每秒读默认输出设备音量，从不到 0.94 变成 ≥ 0.94（静音算 0） | 捂耳朵（睡着的也被吵醒） |
@@ -656,7 +656,7 @@
 
 | 工具 | 用法 | 用途 |
 |---|---|---|
-| 运行日志 | `~/Library/Logs/Maclings/maclings.log`（设了 `MACLINGS_DATA_DIR` 就在那个目录里）；调试时 `MACLINGS_HEARTBEAT=60` 每分钟一次心跳 | 启动、退出方式（菜单 / Apple 事件发送方 / 信号发送方）、上次被直接杀掉、睡眠唤醒、心跳（内存、CPU、安静占比）（0.5.0） |
+| 运行日志 | `~/Library/Logs/Maclings/maclings.log`（设了 `MACLINGS_DATA_DIR` 就在那个目录里）；调试时 `MACLINGS_HEARTBEAT=60` 每分钟一次心跳 | 启动、退出方式（菜单 / Apple 事件发送方 / 信号发送方）、上次被直接杀掉、睡眠唤醒、心跳（内存、CPU、安静占比、看不见占比）、屏幕睡了 / 亮了、锁屏 / 解锁、按空闲时间算的走开 / 回来（0.5.0） |
 | 姿态快照 | `MACLINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
 | Codex 转头快照 | 再加 `MACLINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
 | Clawd 动画总览 | `MACLINGS_CLIPS=out.png MACLINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
@@ -731,6 +731,9 @@
 - **推下窗口：等摔懵结束再生气**：掉得高时落地会摔懵（`react(.dizzy)`），反应会 `brain.cancel` 打断当前行为。如果一推就给被推的开始 `PushedAngryAction`，落地一摔懵就被冲掉了，不会生气。所以推完先不给它行为，每 0.2 秒看一次（最多 10 秒），等它站在地上、反应结束了再 `brain.force(PushedAngryAction)`；中途被拎走就算了。
 - **文字的字形缓存会无限涨（0.5.0 查出来的内存泄漏）**：系统按"字体 + 画到屏幕上的实际大小"缓存字形位图，不释放。睡觉飘起来的 z 原来是字号每帧变大地画，每帧一份新缓存，两只睡一晚上能涨到几百 MB（实测 5 分钟涨 14 MB）。只换成"固定字号 + 缩放画布"没用（缓存看的是实际大小）。现在 z 画成缓存好的矢量路径（`EffectsRenderer.zPath`）；对话气泡弹出缩放那几帧不画字。以后画文字：要么固定大小不缩放，要么转成路径。
 - **离屏小图贴回窗口要同一个颜色空间**：窗口默认按广色域 / 16 位浮点存内容，像素感、家的像素画这些 sRGB 小图每贴一次都要逐像素转颜色，主线程一半时间花在这上面。宠物窗口和家的窗口都设成 `colorSpace = .sRGB`、图层 `contentsFormat = .RGBA8Uint`。
+- **屏幕亮着、没锁时宠物整夜在跑（0.5.0 从运行日志查出来）**：原来只有锁屏、屏幕睡了才算你走开。屏幕整夜亮着时，两只困了只小睡几十秒（睡 35 秒精力就回满）就醒，接着在空桌面上玩一整夜，CPU 一直 20%～30%，心跳里"安静"几乎是 0%。现在 15 分钟没碰鼠标键盘也算走开，就地睡到你回来。屏幕睡了 / 锁着（`Pacing.unseen`）时宠物和家的装饰都不画，主循环每 3 帧才跑一次。
+- **站在窗口上每帧问一次窗口位置很贵**：`CGWindowListCopyWindowInfo` 要跨进程等窗口服务器回话，醒着时主线程七成的时间耗在这里（算在 WindowServer 头上）。现在 `liveFrame` 平时 0.1 秒问一次；按着鼠标（可能在拖窗口）或窗口刚动过的半秒内每帧问，拖窗口时照样跟得紧。程序挪窗口、分屏快捷键这种第一下最多慢 0.1 秒。
+- **原地不动时每秒画 30 次**：宠物窗口位置没变时隔一帧画一次（原版动画本身最多每秒十几帧）；窗口一挪就每帧画，因为像素感的格子按屏幕对齐，不重画身子会和窗口错开半格抖。
 - **怎么查内存和 CPU**：`open -n --env MACLINGS_DATA_DIR=临时目录 --env MACLINGS_HEARTBEAT=60 --env MallocStackLogging=1 build/Maclings.app`（用 `open` 启动，权限才算 App 自己的），隔几分钟各跑一次 `heap <pid> -sortBySize` 按类型对比涨了什么，`malloc_history <pid> <地址>` 看分配栈；CPU 用 `sample <pid> 8` 看主线程。开着 MallocStackLogging 时 CPU 数不准。调试版和发布版 CPU 差不多（主要花在系统绘图和窗口合成上）。
 - **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Maclings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 

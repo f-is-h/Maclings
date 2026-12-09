@@ -482,6 +482,11 @@ struct CodexRenderer: PetRenderer {
         case .antenna?: r.armR = .rel(16, 40)
         default: break
         }
+        // 举着伞：朝前的手抬到胸口握住伞柄，走路时这只手不跟着摆（不然伞一步一晃）。和 anchors 里选"朝前的手"同一个规则
+        if pose.props.umbrellaUp {
+            let side = (pose.facing >= 0 ? 1 : -1) * (mirror ? -1 : 1) as CGFloat
+            if side > 0 { r.armR = .rel(12, 12) } else { r.armL = .rel(12, 12) }
+        }
         return (r, mirror)
     }
 

@@ -5,6 +5,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var pets: [Pet] = []
     private var statusItem: NSStatusItem!
     private var timer: Timer?
+    private var unseenSkip = 0
+    private var keepAsleepCheck = 30.0
     private var lastTick = CACurrentMediaTime()
     private var worldRefreshCountdown = 0.0
     var quietMode = false
@@ -61,6 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - 主循环
 
     private func tick() {
+        // 屏幕睡了 / 锁着：每 3 帧才跑一次（每秒 20 次，步长仍在 1/20 秒以内，物理和计时不受影响）
+        Pacing.unseen = SystemEvents.shared.unseen
+        unseenSkip = Pacing.unseen ? (unseenSkip + 1) % 3 : 0
+        if unseenSkip != 0 { return }
         let now = CACurrentMediaTime()
         let dt = min(now - lastTick, 1.0 / 20.0)
         lastTick = now
@@ -71,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         worldRefreshCountdown -= dt
         if worldRefreshCountdown <= 0 {
             world.refresh()
-            worldRefreshCountdown = Pacing.calm ? 0.5 : 0.1
+            worldRefreshCountdown = Pacing.unseen ? 1 : Pacing.calm ? 0.5 : 0.1
         }
         world.beginFrame(dt: dt)
 
@@ -99,6 +105,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         RunLog.tick(dt: dt, pets: pets.count)
+
+        // 你走开了还没回来：被吵醒的宠物过一会儿再睡下
+        keepAsleepCheck -= dt
+        if keepAsleepCheck <= 0 {
+            keepAsleepCheck = 30
+            SystemEventReactions.keepAsleep(pets: active, ctx: ctx)
+        }
 
         // 定期存盘（事件日志是实时追加的，这里存快照）
         saveCountdown -= dt

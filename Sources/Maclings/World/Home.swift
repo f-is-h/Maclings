@@ -456,7 +456,7 @@ final class Home {
         }
         // 装饰在轻轻晃：每秒重画 10 次就够；都睡着时每秒 4 次（灯笼、串灯慢慢闪还看得出来）
         redrawIn -= 1.0 / 60
-        if redrawIn <= 0 {
+        if redrawIn <= 0 && !Pacing.unseen {
             redrawIn = Pacing.calm ? 0.25 : 0.1
             decorPanel?.redraw()
         }
