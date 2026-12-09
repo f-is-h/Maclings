@@ -457,7 +457,7 @@
 
 | 事件 / 状态 | 怎么检测 | 宠物的反应 |
 |---|---|---|
-| 你走开了 `userAway` | 锁屏（`com.apple.screenIsLocked`）、屏幕睡了，或 15 分钟没碰鼠标键盘（`SystemEvents.idleAwayAfter`，启动 10 秒后才开始算；调试 `MACLINGS_IDLE_AWAY=秒`）（0.5.0） | 就地睡下（`sleepHold`，睡饱了也不醒，一直睡到你回来）。期间被吵醒的（鼻涕泡破了、被同伴碰醒，醒了 `sleepHold` 就没了），每 30 秒检查一次，迷迷糊糊再睡下（`SystemEventReactions.keepAsleep`） |
+| 你走开了 `userAway` | 锁屏（`com.apple.screenIsLocked`）、屏幕睡了，或 15 分钟没碰鼠标键盘（`SystemEvents.idleAwayAfter`，启动 10 秒后才开始算；调试 `MACLINGS_IDLE_AWAY=秒`）（0.5.0） | 就地睡下（`sleepHold`，睡饱了也不醒，一直睡到你回来）。期间鼻涕泡不飘起来、在地上破了也不醒（原来每 20～40 秒就被吵醒一次，走开的时间里只睡了一半）；别的原因被吵醒的（被同伴碰醒等，醒了 `sleepHold` 就没了），每 30 秒检查一次，迷迷糊糊再睡下（`SystemEventReactions.keepAsleep`） |
 | 你回来了 `userBack` | 屏幕唤醒且没锁，或刚解锁；按空闲时间算的走开，一碰鼠标键盘就算回来；30 秒内只算一次 | 醒着的：打哈欠、伸懒腰。还睡着的：先让你看 1.8～3 秒睡相，再打哈欠、伸懒腰、东张西望 |
 | 深色 / 浅色 `darkMode` | 观察 `NSApp.effectiveAppearance` | 深色：东张西望、打哈欠，戴睡帽 40～80 秒；浅色：捂脸、伸懒腰，摘睡帽 |
 | 插上电源 `pluggedIn` | 每 5 秒读 `IOPSCopyPowerSourcesInfo`，从电池变成接电 | 精力 +0.3，欢呼 |

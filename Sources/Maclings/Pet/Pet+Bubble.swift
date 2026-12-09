@@ -83,7 +83,8 @@ extension Pet {
             if bubble.cooldown <= 0 {
                 bubble.cooldown = .random(in: 14...40)
                 // 爱冒险的更容易吹出能飘起来的大泡泡
-                bubble.willFloat = bubble.forceFloat || Double.random(in: 0...1) < 0.35 * personality.adventurousness
+                // 你走开了（sleepHold）就不飘起来：没人看，飘起来破了掉下去还会把它摔醒
+                bubble.willFloat = bubble.forceFloat || (!sleepHold && Double.random(in: 0...1) < 0.35 * personality.adventurousness)
                 bubble.forceFloat = false
                 bubble.target = bubble.willFloat ? .random(in: 24...30) : .random(in: 11...19)
             }
@@ -137,8 +138,8 @@ extension Pet {
             leaveGround(owned: false)
             vel = CGVector(dx: vel.dx, dy: 60)
             brain.cancel(self)
-        } else if isSleeping {
-            // 在地上破了：吓醒，一脸懵
+        } else if isSleeping && !sleepHold {
+            // 在地上破了：吓醒，一脸懵（你走开了的时候不醒，咂咂嘴接着睡，等你回来再醒）
             brain.cancel(self)
             react(.surprised, 0.6)
             playGesture(.intent(.confused))
