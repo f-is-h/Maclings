@@ -659,6 +659,7 @@
 | 运行日志 | `~/Library/Logs/Maclings/maclings.log`（设了 `MACLINGS_DATA_DIR` 就在那个目录里）；调试时 `MACLINGS_HEARTBEAT=60` 每分钟一次心跳 | 启动、退出方式（菜单 / Apple 事件发送方 / 信号发送方）、上次被直接杀掉、睡眠唤醒、心跳（内存、CPU、安静占比、看不见占比）、屏幕睡了 / 亮了、锁屏 / 解锁、按空闲时间算的走开 / 回来（0.5.0） |
 | 姿态快照 | `MACLINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
 | Codex 转头快照 | 再加 `MACLINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
+| 动作片（视频） | `MACLINGS_REEL=out.mp4 <可执行文件>`（要在沙盒外跑，沙盒里找不到视频编码器）；`MACLINGS_REEL_ONLY=挥手,攀岩` 只出名字或章节含这些字的片段 | 两只并排逐帧播放：基本动作、所有整段动作（按绘制器的 `gestures` 自动列出，不会的写"不会"）、被动状态和地形、降落、道具和天气。旁边写同名 `.txt` 章节表。只模拟姿态，不跑行为和物理（0.5.0） |
 | Clawd 动画总览 | `MACLINGS_CLIPS=out.png MACLINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
 | 0.2.0 姿态 | `MACLINGS_SNAPSHOT_SET=v2 MACLINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
 | 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |

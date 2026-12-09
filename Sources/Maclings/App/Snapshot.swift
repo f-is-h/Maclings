@@ -8,6 +8,10 @@ enum Snapshot {
             renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["MACLINGS_CLIPS_STEP"] ?? "") ?? 3)
             return true
         }
+        if let path = ProcessInfo.processInfo.environment["MACLINGS_REEL"] {
+            SnapshotReel.render(to: path)
+            return true
+        }
         guard let path = ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT"] else { return false }
         if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "v3" {
             SnapshotV3.render(to: path)

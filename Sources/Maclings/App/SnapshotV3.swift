@@ -147,38 +147,7 @@ enum SnapshotV3 {
                 (name as NSString).draw(at: CGPoint(x: ox + 4, y: oy + 4),
                                         withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.darkGray])
                 ctx.translateBy(x: ox + cell / 2, y: oy + 70)
-                // 参考线
-                let m = s.metrics
-                ctx.setStrokeColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.9, alpha: 0.8))
-                ctx.setFillColor(CGColor(srgbRed: 0.75, green: 0.82, blue: 0.95, alpha: 1))
-                ctx.setLineWidth(1.5)
-                let f: CGFloat = pose.facing >= 0 ? 1 : -1
-                switch guide {
-                case .wall:
-                    let x = f * m.bodyWidth / 2
-                    ctx.fill(CGRect(x: f > 0 ? x : x - 12, y: -60, width: 12, height: 170))
-                case .ceiling:
-                    ctx.fill(CGRect(x: -90, y: m.height, width: 180, height: 10))
-                case .edge:
-                    ctx.fill(CGRect(x: -90, y: -60, width: 180, height: 60))
-                    ctx.setFillColor(CGColor(srgbRed: 0.55, green: 0.65, blue: 0.85, alpha: 1))
-                    ctx.fill(CGRect(x: -90, y: -3, width: 180, height: 3))
-                case .windowBelow:
-                    // 趴在窗口顶边中间：窗口在身体正下方
-                    ctx.fill(CGRect(x: -80, y: -60, width: 160, height: 60))
-                case .corner:
-                    // 窗口在 facing 那一侧，顶角在原点
-                    ctx.fill(CGRect(x: f > 0 ? 0 : -150, y: -60, width: 150, height: 60))
-                case .track:
-                    // 世界坐标里每 6 点一道刻度；身体相对世界走了 gaitPhase 圈 × 2 步
-                    let dist = pose.gaitPhase * 2 * m.gaitStepLength(at: pose.moveSpeed) * f
-                    ctx.fill(CGRect(x: -90, y: -6, width: 180, height: 6))
-                    ctx.setFillColor(CGColor(srgbRed: 0.85, green: 0.2, blue: 0.2, alpha: 1))
-                    var x = -90 - dist.truncatingRemainder(dividingBy: 6)
-                    while x < 90 { ctx.fill(CGRect(x: x - 0.4, y: -6, width: 0.8, height: 6)); x += 6 }
-                case .none:
-                    break
-                }
+                drawGuide(guide, in: ctx, pose: pose, metrics: s.metrics)
                 PetView.clipOccluders(ctx, pose, bounds: CGRect(x: -cell / 2, y: -70, width: cell, height: cell))
                 PetView.drawPet(in: ctx, species: s, pose: pose, particles: [])
                 ctx.restoreGState()
@@ -186,6 +155,41 @@ enum SnapshotV3 {
         }
         if let img = ctx.makeImage() {
             try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    /// 参考线（墙、天花板、窗口边、走路刻度），动作片也用
+    static func drawGuide(_ guide: Guide, in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
+        ctx.saveGState(); defer { ctx.restoreGState() }
+        ctx.setStrokeColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.9, alpha: 0.8))
+        ctx.setFillColor(CGColor(srgbRed: 0.75, green: 0.82, blue: 0.95, alpha: 1))
+        ctx.setLineWidth(1.5)
+        let f: CGFloat = pose.facing >= 0 ? 1 : -1
+        switch guide {
+        case .wall:
+            let x = f * m.bodyWidth / 2
+            ctx.fill(CGRect(x: f > 0 ? x : x - 12, y: -60, width: 12, height: 170))
+        case .ceiling:
+            ctx.fill(CGRect(x: -90, y: m.height, width: 180, height: 10))
+        case .edge:
+            ctx.fill(CGRect(x: -90, y: -60, width: 180, height: 60))
+            ctx.setFillColor(CGColor(srgbRed: 0.55, green: 0.65, blue: 0.85, alpha: 1))
+            ctx.fill(CGRect(x: -90, y: -3, width: 180, height: 3))
+        case .windowBelow:
+            // 趴在窗口顶边中间：窗口在身体正下方
+            ctx.fill(CGRect(x: -80, y: -60, width: 160, height: 60))
+        case .corner:
+            // 窗口在 facing 那一侧，顶角在原点
+            ctx.fill(CGRect(x: f > 0 ? 0 : -150, y: -60, width: 150, height: 60))
+        case .track:
+            // 世界坐标里每 6 点一道刻度；身体相对世界走了 gaitPhase 圈 × 2 步
+            let dist = pose.gaitPhase * 2 * m.gaitStepLength(at: pose.moveSpeed) * f
+            ctx.fill(CGRect(x: -90, y: -6, width: 180, height: 6))
+            ctx.setFillColor(CGColor(srgbRed: 0.85, green: 0.2, blue: 0.2, alpha: 1))
+            var x = -90 - dist.truncatingRemainder(dividingBy: 6)
+            while x < 90 { ctx.fill(CGRect(x: x - 0.4, y: -6, width: 0.8, height: 6)); x += 6 }
+        case .none:
+            break
         }
     }
 }
