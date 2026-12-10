@@ -196,14 +196,60 @@ enum SnapshotReel {
         }
         add(c5, "热：扇扇子", 3) { p, _, _ in p.props.held = .fan; p.props.sunglasses = true }
         add(c5, "断网：举天线 → 找到信号", 4) { p, t, _ in p.props.held = .antenna(found: t > 2.5) }
-        add(c5, "下雪 堆雪人", 5) { p, t, _ in
-            p.props.scarf = true; p.props.snowfall = 1; p.props.snowman = CGFloat(min(1, t / 4)); p.props.snowmanDX = 70
+        // 和 SnowmanAction 同一套节奏：滚 4.5 秒 → 团脑袋 1.2 → 举起 1.0 → 放上 0.7 → 拍 1.6 → 欢呼
+        add(c5, "下雪 堆雪人", 11.5, .track) { p, t, s in
+            let m = s.metrics
+            p.props.scarf = true; p.props.snowfall = 1
+            func ease(_ x: Double) -> CGFloat { let u = CGFloat(min(1, max(0, x))); return u * u * (3 - 2 * u) }
+            let roll = 4.5, speed = s.personality.walkSpeed * 0.4
+            let baseDX = { (v: CGFloat) in m.bodyWidth * 0.5 + SnowmanShape.radii(v, m).body }
+            if t < roll {
+                walk(&p, t: t, speed: speed, facing: 1, m: m)
+                let v = CGFloat(t / roll) * 0.45
+                let r1 = SnowmanShape.radii(v, m).body
+                p.props.snowman = max(0.02, v); p.props.snowmanDX = baseDX(v)
+                p.props.snowmanSpin = CGFloat(Double(speed) * t) / max(3, r1)
+                return
+            }
+            p.props.snowmanDX = baseDX(0.45)
+            var k = t - roll
+            let a = s.renderer.anchors(for: p, metrics: m)
+            let feet = CGPoint(x: m.bodyWidth * 0.2, y: 0)
+            if k < 1.2 { p.crouch = 0.6; p.props.snowman = 0.45 + 0.25 * ease(k / 1.2); p.props.snowmanHeadAt = feet; return }
+            k -= 1.2
+            if k < 1.7 {
+                p.stance = .carrying
+                let back = s.renderer.anchors(for: p, metrics: m).back
+                if k < 1 {
+                    p.props.snowman = 0.7 + 0.1 * ease(k)
+                    let u = ease(k / 0.4)
+                    p.props.snowmanHeadAt = CGPoint(x: feet.x + (back.x - feet.x) * u, y: back.y * u)
+                } else {
+                    p.props.snowman = 0.8
+                    let r = SnowmanShape.radii(0.8, m)
+                    let top = CGPoint(x: p.props.snowmanDX, y: r.body * 2 - r.head * 0.15)
+                    let u = ease((k - 1) / 0.7)
+                    p.props.snowmanHeadAt = CGPoint(x: back.x + (top.x - back.x) * u, y: back.y + (top.y - back.y) * u)
+                }
+                _ = a
+                return
+            }
+            k -= 1.7
+            if k < 1.6 { p.props.snowman = 0.8 + 0.2 * ease(k / 1.6); p.crouch = Int(k * 5) % 2 == 0 ? 0.8 : 1; return }
+            k -= 1.6
+            p.props.snowman = 1
+            p.gesture = .intent(.cheer); p.gestureTime = k; p.gestureDuration = 2.5
         }
-        add(c5, "涂鸦 画 → 擦掉", 6) { p, t, _ in
-            p.props.doodleDX = 58; p.props.doodleKind = 1
-            p.props.doodleColor = Doodle.crayons[1 % Doodle.crayons.count]
-            p.props.doodle = CGFloat(min(1, t / 3)); p.props.doodleFade = CGFloat(t < 4 ? 1 : max(0, 1 - (t - 4) / 1.5))
-            if t < 3 { p.armRaise = 0.5 }
+        // 所有图案轮一遍：每个 2 秒画完、停一下，最后一个擦掉
+        let nd = Doodle.kinds.count
+        add(c5, "涂鸦 \(nd) 种图案 → 擦掉", Double(nd) * 2 + 1.5) { p, t, _ in
+            let i = min(nd - 1, Int(t / 2))
+            p.props.doodleDX = 58; p.props.doodleKind = i
+            p.props.doodleColor = Doodle.crayons[i % Doodle.crayons.count]
+            let k = t - Double(i) * 2
+            p.props.doodle = CGFloat(min(1, k / 1.4))
+            p.props.doodleFade = t < Double(nd) * 2 ? 1 : CGFloat(max(0, 1 - (t - Double(nd) * 2) / 1.2))
+            if k < 1.4 && t < Double(nd) * 2 { p.armRaise = 0.5 }
         }
         add(c5, "累了 冒汗喘气", 3) { p, t, _ in
             p.props.tired = 1; p.props.pant = 1; p.props.pantClock = t * 0.8; p.props.sweatClock = t * 0.6

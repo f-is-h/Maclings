@@ -16,7 +16,7 @@ enum PropsRenderer {
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
             if !pose.climbHolds.isEmpty && pose.stance == .climb { s.climbHolds() }
-            if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX) }
+            if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX, headAt: props.snowmanHeadAt, spin: props.snowmanSpin) }
             if props.doodle > 0.01 && props.doodleFade > 0.01 {
                 s.doodle(props.doodle, fade: props.doodleFade, dx: props.doodleDX, kind: props.doodleKind, color: Pal.rgb(props.doodleColor))
             }
@@ -667,15 +667,25 @@ private struct Scene {
         }
     }
 
-    /// 雪人：先滚出下面的大球，再放上脑袋，最后安上眼睛和胡萝卜鼻子
-    func snowman(_ v: CGFloat, dx: CGFloat) {
-        let k = max(14, m.bodyWidth * 0.32)
-        let b1 = min(1, v / 0.45), b2 = min(1, max(0, (v - 0.45) / 0.35)), face = v > 0.85
-        let r1 = k * 0.62 * b1, r2 = k * 0.42 * b2
+    /// 雪人：先滚出下面的大球，再放上脑袋，最后安上眼睛和胡萝卜鼻子。
+    /// headAt 不为空时脑袋还在手里 / 头顶上（脑袋底部的位置），这时还没有脸
+    func snowman(_ v: CGFloat, dx: CGFloat, headAt: CGPoint?, spin: CGFloat) {
+        let (r1, r2) = SnowmanShape.radii(v, m)
+        let face = v > 0.85 && headAt == nil
         let c1 = CGPoint(x: dx, y: r1)
-        if r1 > 0.5 { p.circle(c1, r1, fill: Pal.white, stroke: Pal.snowLine) }
+        if r1 > 0.5 {
+            p.circle(c1, r1, fill: Pal.white, stroke: Pal.snowLine)
+            // 滚着的时候球上的几粒雪渣跟着转，看得出在滚
+            if !face && r1 > 4 {
+                let e = p.px ? p.s * 0.5 : max(0.8, r1 * 0.08)
+                for k in 0..<3 {
+                    let ang = -spin + CGFloat(k) * 2.1
+                    p.circle(CGPoint(x: c1.x + cos(ang) * r1 * 0.55, y: c1.y + sin(ang) * r1 * 0.55), e, fill: Pal.snowLine)
+                }
+            }
+        }
         guard r2 > 0.5 else { return }
-        let c2 = CGPoint(x: dx, y: r1 * 2 + r2 * 0.85)
+        let c2 = headAt.map { CGPoint(x: $0.x, y: $0.y + r2) } ?? CGPoint(x: dx, y: r1 * 2 + r2 * 0.85)
         p.circle(c2, r2, fill: Pal.white, stroke: Pal.snowLine)
         guard face else { return }
         let e = p.px ? p.s * 0.5 : max(1.1, r2 * 0.1)
@@ -1396,4 +1406,14 @@ enum Pal {
     static let holdPurple = rgb(0x9b7fd6)
     static let holdYellow = rgb(0xf2cf4a)
     static let holdPink = rgb(0xee7fa6)
+}
+
+/// 雪人的尺寸：行为层（滚球时球贴着手、脑袋放到哪）和道具层共用
+enum SnowmanShape {
+    /// 进度 v 时身子和脑袋的半径：0…0.45 滚身子，0.45…0.8 团脑袋
+    static func radii(_ v: CGFloat, _ m: PetMetrics) -> (body: CGFloat, head: CGFloat) {
+        let k = max(14, m.bodyWidth * 0.32)
+        let b1 = min(1, v / 0.45), b2 = min(1, max(0, (v - 0.45) / 0.35))
+        return (k * 0.62 * b1, k * 0.42 * b2)
+    }
 }

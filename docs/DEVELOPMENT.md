@@ -482,7 +482,7 @@
 - 用免费、不要 Key 的 Open-Meteo（`/v1/forecast?current=temperature_2m,weather_code,is_day`），每 30 分钟取一次；取不到保持上一次，一直取不到就当作没有天气。WMO 天气代码归成晴、多云、雾、雨、雪、雷雨六类。
 - 不申请定位权限：菜单栏的天气菜单里选城市（东京、大阪、札幌、福冈、那霸、上海、北京、台北、首尔，默认东京），"其他城市…"用 Open-Meteo 的地名搜索换成经纬度。只发经纬度。城市和开关存在 `UserDefaults`（`weather.enabled` / `weather.city` / `weather.lat` / `weather.lon`）。
 - 换装规则（每帧由 `Pet.applyWeather` 写进 `props`，不判断物种）：下雨 / 雷雨举伞；晴天白天 ≥ 28°C 戴墨镜（睡着不戴）；≤ 8°C 或下雪围围巾；下雪身边飘雪花。
-- 需要整段动作的放在 `WeatherReactions`：下雪时候选 `snowman`，雪人 5～7 秒堆好，欢呼一下看 4～6 秒，冷却 5～10 分钟。
+- 需要整段动作的放在 `WeatherReactions`：下雪时候选 `snowman`，冷却 5～10 分钟。0.5.0 起是真的"堆"：推着雪球往地方大的那边慢慢滚 4～5.5 秒（球贴在手前面、越滚越大，球上几粒雪渣跟着转 `snowmanSpin`）→ 蹲下在脚边团脑袋 → 用背同伴的 `carrying` 姿势举过头顶（脑袋放在 `back` 挂载点）→ 放到身子上 → 一蹲一蹲地拍出眼睛、鼻子、纽扣 → 欢呼、看 4～6 秒。脑袋在手里时的位置由行为按挂载点算好写进 `snowmanHeadAt`，身子和脑袋的半径两边共用 `SnowmanShape.radii`，不判断物种。
 
 #### 键盘感知（`World/InputWatcher.swift` + `Brain/InputReactions.swift`，需要输入监控权限）
 
@@ -580,7 +580,7 @@
 - **涂鸦**（`Brain/Doodle.swift`，等级 ≥ 1，冷却 10～20 分钟）：在地上、离屏幕左右边 700 点内时，走到靠边的地方，面朝屏幕边。
   - 画 3～4.5 秒，涂鸦一笔一笔按长度出现；欢呼一下，欣赏 4～7 秒，再用手抹掉（1.6 秒变淡）。
   - 涂鸦是道具 `PropState.doodle*`，画在宠物自己的窗口里，跟着身体风格：Clawd 和开着像素感的 Codex 是像素涂鸦。像素风至少 11 格宽（`Doodle.halfSize`），不然只是一团。
-  - 图案在 `Doodle.strokes`：爱心、星星、笑脸、太阳、小花、小房子、波浪。蜡笔颜色随机。
+  - 图案在 `Doodle.strokes`，每次随机挑一种：爱心、星星、笑脸、太阳、小花、小房子、波浪、月亮、小鱼、猫脸、云、彩虹、螺旋、音符、提示符 `>_`。蜡笔颜色随机。新图案用 -1…1 的坐标写几笔，像素风下太挤的笔画会糊成一团（三道彩虹就是），写完在动作片里看一眼。
 - **Dock 当平台**（`WorldModel.dock` / `groundY` / `floorSpan`，`DockWatcher.dockFrame()`）：系统给的可用区域按 Dock 高度整条横切，Dock 没占满宽度时两边其实空着。有辅助功能权限、Dock 在主屏底下时，每 2 秒从 Dock 的辅助功能树读图标列表（AXList）的左右范围：
   - Dock 是一块平台（`WorldModel.dockID`，`liveFrame` 返回它，在所有窗口上面、不被挡），和窗口顶一样能站、坐边、探头、从边上跳下去；
   - Dock 左右两边的地面是屏幕真正的底边，地面被 Dock 隔成两段（`floorSpan`），贴 Dock 那侧不留余量；从两边低处横着撞到 Dock 侧面会弹开；

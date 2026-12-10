@@ -188,6 +188,10 @@ struct PropState {
     /// 堆雪人：0 没有 … 1 堆好了；snowmanDX 是雪人相对脚底的水平位置
     var snowman: CGFloat = 0
     var snowmanDX: CGFloat = 0
+    /// 雪人的脑袋不在身子上、还拿在手里 / 举在头上时，脑袋底部在哪（本地坐标，由行为按挂载点算好）；nil 就放在身子上
+    var snowmanHeadAt: CGPoint?
+    /// 滚雪球时大球转了多少（弧度），画球上的几粒雪渣跟着转
+    var snowmanSpin: CGFloat = 0
     /// 涂鸦（0.5.0）：画到哪了 0 没有 … 1 画完；doodleFade 1 清楚 … 0 擦掉了；
     /// doodleDX 是涂鸦中心相对脚底的水平位置，doodleKind 画什么（`Doodle`），doodleColor 蜡笔颜色
     var doodle: CGFloat = 0

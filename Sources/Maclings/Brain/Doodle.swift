@@ -5,7 +5,8 @@ import Foundation
 /// 涂鸦是道具（`PropState.doodle`），画在宠物自己的窗口里，不碰你的屏幕内容。
 enum Doodle {
     /// 画什么：每种是几笔，每笔是一串点（-1…1，y 向上）
-    static let kinds = ["爱心", "星星", "笑脸", "太阳", "小花", "小房子", "波浪"]
+    static let kinds = ["爱心", "星星", "笑脸", "太阳", "小花", "小房子", "波浪",
+                         "月亮", "小鱼", "猫脸", "云", "彩虹", "螺旋", "音符", "提示符"]
     /// 蜡笔颜色
     static let crayons: [UInt32] = [0xe5484d, 0x3e7bfa, 0x2fa84f, 0xf08c1a, 0x9b5de5, 0xe85d9e]
 
@@ -47,8 +48,34 @@ enum Doodle {
         case 5:  // 小房子：墙、屋顶、门
             return [[P(-0.7, -0.95), P(-0.7, 0.1), P(0.7, 0.1), P(0.7, -0.95), P(-0.7, -0.95)],
                     [P(-0.9, 0.05), P(0, 0.85), P(0.9, 0.05)], [P(-0.15, -0.95), P(-0.15, -0.45), P(0.2, -0.45), P(0.2, -0.95)]]
-        default:  // 两道波浪
+        case 6:  // 两道波浪
             return [0.3, -0.3].map { y in (0...16).map { i in let x = CGFloat(i) / 16 * 2 - 1; return P(x * 0.95, y + sin(x * 2 * .pi) * 0.2) } }
+        case 7:  // 月亮：外弧一笔，里弧绕回来
+            let outer = (0...14).map { i -> CGPoint in let a = (0.35 + 1.3 * CGFloat(i) / 14) * .pi; return P(cos(a) * 0.9, sin(a) * 0.9) }
+            let inner = (0...14).map { i -> CGPoint in let a = (1.6 - 1.2 * CGFloat(i) / 14) * .pi; return P(0.3 + cos(a) * 0.62, sin(a) * 0.75) }
+            return [outer + inner + [outer[0]]]
+        case 8:  // 小鱼：身子、尾巴、眼睛
+            let body = (0...16).map { i -> CGPoint in let a = CGFloat(i) / 16 * 2 * .pi; return P(0.25 + cos(a) * 0.7, sin(a) * 0.55) }
+            return [body, [P(-0.45, 0), P(-0.95, 0.5), P(-0.95, -0.5), P(-0.45, 0)], circle(0.55, 0.15, 0.08, 6)]
+        case 9:  // 猫脸：脸、两只耳朵、眼睛、胡子
+            return [circle(0, -0.1, 0.75), [P(-0.6, 0.3), P(-0.55, 0.95), P(-0.15, 0.62)], [P(0.6, 0.3), P(0.55, 0.95), P(0.15, 0.62)],
+                    [P(-0.3, 0.05), P(-0.3, 0.2)], [P(0.3, 0.05), P(0.3, 0.2)], [P(-0.1, -0.2), P(0, -0.3), P(0.1, -0.2)],
+                    [P(-0.35, -0.3), P(-0.95, -0.2)], [P(-0.35, -0.4), P(-0.95, -0.5)], [P(0.35, -0.3), P(0.95, -0.2)], [P(0.35, -0.4), P(0.95, -0.5)]]
+        case 10:  // 云：平底、上面三个鼓包
+            var pts = [P(-0.95, -0.55)]
+            for (cx, cy, r) in [(-0.55, -0.2, 0.4), (0, 0.05, 0.55), (0.55, -0.2, 0.4)] as [(CGFloat, CGFloat, CGFloat)] {
+                pts += (0...8).map { i in let a = CGFloat.pi * (1 - CGFloat(i) / 8); return P(cx + cos(a) * r, cy + sin(a) * r) }
+            }
+            return [pts + [P(0.95, -0.55), P(-0.95, -0.55)]]
+        case 11:  // 彩虹：三道弧
+            return [0.95, 0.45].map { r in (0...14).map { i in let a = CGFloat.pi * CGFloat(i) / 14; return P(cos(a) * r, -0.6 + sin(a) * r * 1.4) } }
+        case 12:  // 螺旋
+            return [(0...40).map { i in let u = CGFloat(i) / 40; let a = u * 5 * .pi; return P(cos(a) * u * 0.95, sin(a) * u * 0.95) }]
+        case 13:  // 音符：两个符头、两根杆、一道横梁
+            return [circle(-0.5, -0.65, 0.25, 10), circle(0.45, -0.45, 0.25, 10), [P(-0.27, -0.6), P(-0.27, 0.75)], [P(0.68, -0.4), P(0.68, 0.95)],
+                    [P(-0.27, 0.75), P(0.68, 0.95)]]
+        default:  // 命令行提示符 >_
+            return [[P(-0.85, 0.55), P(-0.25, 0), P(-0.85, -0.55)], [P(0, -0.6), P(0.85, -0.6)]]
         }
     }
 }

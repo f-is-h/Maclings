@@ -242,7 +242,8 @@ enum HomeArt {
             break
         case .flowerPot:
             // 吊着的小花盆：陶土盆、几片叶子、两朵橙花
-            line(c, CGPoint(x: x, y: y0 + 4), CGPoint(x: x + sway, y: y0 - 4), rope, 1)
+            // 绳子从小组件下沿垂下来（y0 比下沿低 5 点，是门框的高度）
+            line(c, CGPoint(x: x, y: y0 + 5), CGPoint(x: x + sway, y: y0 - 4), rope, 1)
             let px = (x + sway).rounded()
             fill(c, CGRect(x: px - 6, y: y0 - 13, width: 12, height: 9), Pal.outline)
             fill(c, CGRect(x: px - 5, y: y0 - 12, width: 10, height: 6), Pal.rgb(0xb5542f))
@@ -259,7 +260,9 @@ enum HomeArt {
         case .antenna:
             // 倒挂的小天线：一根杆、一个碟子，碟子底下的灯一闪一闪
             let px = (x + sway).rounded()
-            fill(c, CGRect(x: px - 1, y: y0 - 9, width: 2, height: 10), Pal.rgb(0x5a6680))
+            // 杆子顶到小组件下沿（y0 + 5），不然和小组件之间空着一截，像飘在半空
+            fill(c, CGRect(x: px - 1, y: y0 - 9, width: 2, height: 14), Pal.rgb(0x5a6680))
+            fill(c, CGRect(x: x - 3, y: y0 + 3, width: 6, height: 2), Pal.rgb(0x3d465a))
             let dish = CGMutablePath()
             dish.addArc(center: CGPoint(x: px, y: y0 - 9), radius: 7, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
             dish.closeSubpath()
