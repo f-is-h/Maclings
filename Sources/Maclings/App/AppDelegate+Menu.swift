@@ -517,7 +517,7 @@ extension AppDelegate {
         add("踢图标") { [weak self] a, _, ctx in
             // 要 Finder 自动化权限（活泼等级选「大闹」时申请）；表演不看活泼等级
             guard DesktopIcons.shared.canMove else {
-                if Brain.logging { print("    踢图标：还没有 Finder 自动化权限（活泼等级选「大闹」时会申请）"); fflush(stdout) }
+                RunLog.write("🎭 踢图标：还没有 Finder 自动化权限（活泼等级选「大闹」时会申请）")
                 return
             }
             if let plan = KickIconAction.target(for: a, ctx.world) {
@@ -530,7 +530,7 @@ extension AppDelegate {
             // 放过一次还是没站到合适的图标上（落到别处了）：不再重放
             guard !kickShowRetried else {
                 kickShowRetried = false
-                if Brain.logging { print("    踢图标：没站到合适的图标上，算了"); fflush(stdout) }
+                RunLog.write("🎭 踢图标：没站到合适的图标上，算了")
                 return
             }
             // 先放到一个图标上（优先旁边同一排有图标的），落稳了再踢
@@ -538,7 +538,7 @@ extension AppDelegate {
             let paired = icons.first { m in icons.contains { $0.id != m.id && abs($0.frame.midY - m.frame.midY) < 12
                 && (0..<90).contains(abs($0.frame.midX - m.frame.midX) - ($0.frame.width + m.frame.width) / 2) } }
             guard let me = paired ?? icons.first else {
-                if Brain.logging { print("    踢图标：桌面上没有图标"); fflush(stdout) }
+                RunLog.write("🎭 踢图标：桌面上没有图标")
                 return
             }
             kickShowRetried = true
@@ -548,7 +548,7 @@ extension AppDelegate {
         add("推窗口") { [weak self] a, _, ctx in
             // 要辅助功能权限；表演不看活泼等级和冷却
             guard AXIsProcessTrusted() else {
-                if Brain.logging { print("    推窗口：还没有辅助功能权限"); fflush(stdout) }
+                RunLog.write("🎭 推窗口：还没有辅助功能权限")
                 return
             }
             if let (win, side, x) = NudgeWindowAction.target(for: a, ctx.world) {
@@ -558,7 +558,7 @@ extension AppDelegate {
             }
             guard !nudgeShowRetried else {
                 nudgeShowRetried = false
-                if Brain.logging { print("    推窗口：没找到够得着的窗口，算了"); fflush(stdout) }
+                RunLog.write("🎭 推窗口：没找到够得着的窗口，算了")
                 return
             }
             // 先放到地上一个窗口的侧边旁边（窗口要一直垂到宠物身子的高度，贴着屏幕底下的那种），落稳了再推
@@ -568,7 +568,7 @@ extension AppDelegate {
             let wins = w.windows.filter { !w.stageThumbnails.contains($0.id) && $0.frame.width >= 300
                 && $0.frame.minY < floorY + a.metrics.height * 0.5 }
             guard let win = wins.first else {
-                if Brain.logging { print("    推窗口：没有垂到地面的窗口（把一个窗口拖到屏幕最下面再试）"); fflush(stdout) }
+                RunLog.write("🎭 推窗口：没有垂到地面的窗口（把一个窗口拖到屏幕最下面再试）")
                 return
             }
             nudgeShowRetried = true

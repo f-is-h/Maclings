@@ -41,6 +41,7 @@ enum RunLog {
         }
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         write("▶︎ 启动：版本 \(v)，进程 \(getpid())，\(Bundle.main.bundlePath)")
+        write("   权限：辅助功能 \(AXIsProcessTrusted() ? "有" : "没有")")
         lastCPU = cpuSeconds()
         saveState()
         installSignalHandlers()
