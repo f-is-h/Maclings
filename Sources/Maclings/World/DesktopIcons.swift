@@ -104,46 +104,49 @@ final class DesktopIcons {
         run("tell application \"Finder\" to set desktop position of (first item of desktop whose displayed name is \(quote(name))) to {\(Int(p.x)), \(Int(p.y))}") != nil
     }
 
-    /// 横着推一段（点，正数往右）。成功就记账，delay 秒后推回去
-    func shove(_ name: String, dx: CGFloat, restoreAfter delay: Double, ignoreMischief: Bool = false) -> Bool {
-        // 调试：MACLINGS_KICK_DRYRUN=1 只打日志、不真的挪（自测踢图标的流程时不动真实桌面）
-        if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" {
-            if Brain.logging { print("    （空跑）要把「\(name)」横着挪 \(Int(dx)) 点"); fflush(stdout) }
-            moveCached(name, dx: dx)
-            return true
+    /// 一脚踢飞：按 path（相对起点的累计位移，Finder 坐标、y 向下）每隔 interval 秒挪一下，在后台线程跑，
+    /// 不拖住主线程的动画（Finder 脚本一次几十毫秒，在主线程上连跑几次宠物就定住了，踢的那一下就没了力道）。
+    /// 每一步都在主线程改掉记住的位置（站在上面的宠物跟着走）。done(成功) 在主线程回调；成功的记账，delay 秒后推回去
+    func kick(_ name: String, path: [CGPoint], interval: Double, restoreAfter delay: Double,
+              ignoreMischief: Bool = false, done: @escaping (Bool) -> Void) {
+        let dry = DebugMode.enabled && ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1"
+        guard dry || ((ignoreMischief || Mischief.allows(3)) && canMove) else { done(false); return }
+        queue.async { [weak self] in
+            guard let self else { return }
+            let from = dry ? CGPoint.zero : self.position(of: name)
+            guard let from else { DispatchQueue.main.async { done(false) }; return }
+            var last = CGPoint.zero
+            for (i, off) in path.enumerated() {
+                if i > 0 { Thread.sleep(forTimeInterval: interval) }
+                if !dry, !self.setPosition(of: name, CGPoint(x: from.x + off.x, y: from.y + off.y)) {
+                    if i == 0 { DispatchQueue.main.async { done(false) }; return }
+                    break
+                }
+                let d = CGPoint(x: off.x - last.x, y: off.y - last.y)
+                last = off
+                DispatchQueue.main.async { self.moveCached(name, dx: d.x, finderDY: d.y) }
+            }
+            if dry {
+                DispatchQueue.main.async {
+                    if Brain.logging { print("    （空跑）把「\(name)」踢飞 \(Int(last.x)) 点"); fflush(stdout) }
+                    done(true)
+                }
+                return
+            }
+            // 记实际落到哪（开着"对齐网格"会吸附），推回时按实际位置认
+            let to = self.position(of: name) ?? CGPoint(x: from.x + last.x, y: from.y + last.y)
+            DispatchQueue.main.async {
+                guard abs(to.x - from.x) > 1 || abs(to.y - from.y) > 1 else { done(false); return }
+                self.ledger.append(Entry(name: name, from: from, to: to))
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.restore(name) }
+                done(true)
+            }
         }
-        guard ignoreMischief || Mischief.allows(3), canMove, let from = position(of: name) else { return false }
-        guard setPosition(of: name, CGPoint(x: from.x + dx, y: from.y)) else { return false }
-        // 记实际落到哪（Finder 开着"对齐网格"时会吸附，和算出来的不一样，推回时要按实际位置认）
-        let to = position(of: name) ?? CGPoint(x: from.x + dx, y: from.y)
-        guard abs(to.x - from.x) > 1 || abs(to.y - from.y) > 1 else { return false }
-        ledger.append(Entry(name: name, from: from, to: to))
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.restore(name) }
-        moveCached(name, dx: to.x - from.x)
-        return true
-    }
-
-    /// 接着上一次 shove 再推一段（分几下推，看得出在滑）；账本里的终点跟着改，推回时回到最初的位置
-    @discardableResult
-    func shoveMore(_ name: String, dx: CGFloat) -> Bool {
-        if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" {
-            if Brain.logging { print("    （空跑）再挪 \(Int(dx)) 点"); fflush(stdout) }
-            moveCached(name, dx: dx)
-            return true
-        }
-        guard canMove, let i = ledger.lastIndex(where: { $0.name == name }), let cur = position(of: name),
-              setPosition(of: name, CGPoint(x: cur.x + dx, y: cur.y)) else { return false }
-        let to = position(of: name) ?? CGPoint(x: cur.x + dx, y: cur.y)
-        var l = ledger
-        l[i] = Entry(name: name, from: l[i].from, to: to)
-        ledger = l
-        moveCached(name, dx: to.x - cur.x)
-        return true
     }
 
     /// 刚挪过的图标：先按挪的距离改掉记住的位置（下一次读要等几秒，站在上面的宠物不能因为旧位置掉下去），再尽快重读
-    private func moveCached(_ name: String, dx: CGFloat) {
-        icons = icons.map { $0.name == name ? Icon(id: $0.id, name: $0.name, frame: $0.frame.offsetBy(dx: dx, dy: 0)) : $0 }
+    private func moveCached(_ name: String, dx: CGFloat, finderDY: CGFloat = 0) {
+        icons = icons.map { $0.name == name ? Icon(id: $0.id, name: $0.name, frame: $0.frame.offsetBy(dx: dx, dy: -finderDY)) : $0 }
         movedAt = Date()
         lastRead = .distantPast
         if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" { holdUntil = Date().addingTimeInterval(8) }
@@ -260,9 +263,19 @@ final class KickIconAction: PetAction {
         return Plan(target: me, dir: d, standX: me.frame.midX, riding: true)
     }
 
-    /// 一共推多远、分几下推
+    /// 一共推多远
     static let slide: CGFloat = 60
-    static let steps = 3
+
+    /// 图标飞出去的轨迹（相对起点的累计位移，Finder 坐标 y 向下）：先快后慢地滑出去；
+    /// 踢的那种再往上蹦一下落回原来那一排，踩着滑的贴着地
+    static func flight(dir: CGFloat, distance: CGFloat, hop: CGFloat, steps: Int = 8) -> [CGPoint] {
+        (1...steps).map { i in
+            let u = CGFloat(i) / CGFloat(steps)
+            let x = dir * distance * (1 - (1 - u) * (1 - u))   // 越来越慢，像在桌面上擦着停下
+            let y = -hop * 4 * u * (1 - u)                      // 一个小弧，最后一步回到 0
+            return CGPoint(x: x.rounded(), y: y.rounded())
+        }
+    }
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         pet.systemCooldown(key, 1200...2400)
@@ -271,8 +284,28 @@ final class KickIconAction: PetAction {
     }
 
     private var stomps = 0
-    private var pushed = 0
-    private var failed = false
+    /// 0 还没发出去、1 在飞、2 飞完了、-1 没踢动
+    private var flying = 0
+
+    /// 踢中那一下：脚尖那里扬起一小团尘土往前喷，身子一震，"咚"一声，图标开始飞
+    private func launch(_ pet: Pet, hop: CGFloat, distance: CGFloat) {
+        let tipX = dir * pet.metrics.bodyWidth * 0.55
+        for _ in 0..<6 {
+            pet.particles.append(Particle(kind: .dust, pos: CGPoint(x: tipX, y: .random(in: 2...8)),
+                                          vel: CGVector(dx: dir * .random(in: 60...160), dy: .random(in: 10...70)),
+                                          life: 0.45, size: .random(in: 4...7)))
+        }
+        pet.squash.value = 0.88
+        pet.sound(.poke, intensity: 0.9)
+        flying = 1
+        let path = KickIconAction.flight(dir: dir, distance: distance, hop: hop)
+        if Brain.logging { print("    踢中「\(target.name)」，飞 \(Int(distance)) 点"); fflush(stdout) }
+        DesktopIcons.shared.kick(target.name, path: path, interval: 0.04, restoreAfter: .random(in: 6...10),
+                                 ignoreMischief: ignoreMischief) { [weak self] ok in
+            self?.flying = ok ? 2 : -1
+            if Brain.logging && !ok { print("    「\(self?.target.name ?? "")」没踢动"); fflush(stdout) }
+        }
+    }
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
@@ -283,15 +316,11 @@ final class KickIconAction: PetAction {
             if abs(pet.pos.x - plan.standX) < 4 || t > 6 {
                 pet.stopWalking()
                 pet.facingOverride = dir
-                if !plan.riding {
-                    // 会踢的踢一脚，不会的出拳
-                    if !pet.playGesture(.special("kick")) { pet.playGesture(.intent(.punch)) }
-                }
                 phase = 1; t = 0
             }
         case 1:
             if plan.riding {
-                // 跺两下脚：会踏步的踏步，不会的原地小跳两下（落地时"咚"一声）
+                // 跺两下脚：会踏步的踏步，不会的原地小跳两下（落地时"咚"一声），第二下落地时脚下的图标滑出去
                 if stomps == 0 {
                     stomps = 1
                     if pet.playGesture(.special("march")) { stomps = 2 } else { pet.hop(vy: 150, vx: 0) }
@@ -301,35 +330,29 @@ final class KickIconAction: PetAction {
                     pet.hop(vy: 170, vx: 0)
                     stomps = 2; t = 0
                 } else if stomps == 2 && pet.isGrounded && t > 0.5 {
-                    pet.sound(.poke, intensity: 0.6)
+                    // 图标比身子还窄、走不到正中：先站正，跟着滑才不会滑出图标
+                    if let f = DesktopIcons.shared.icon(id: target.id)?.frame { pet.pos.x = f.midX }
+                    launch(pet, hop: 0, distance: KickIconAction.slide)
                     phase = 2; t = 0
                 }
-            } else if t > 0.3 {
-                phase = 2; t = 0
+            } else {
+                // 蓄力：往后缩一下，再踢出去
+                pet.crouchTarget = 0.75
+                if t > 0.35 {
+                    pet.crouchTarget = 1
+                    if !pet.playGesture(.special("kick")) { pet.playGesture(.intent(.punch)) }
+                    phase = 2; t = 0
+                }
             }
         case 2:
-            // 分几下推开：图标一下一下地滑，站在上面的跟着滑
-            let step = dir * KickIconAction.slide / CGFloat(KickIconAction.steps)
-            guard pushed < KickIconAction.steps else { phase = 3; t = 0; return true }
-            guard pushed == 0 || t > 0.14 else { return true }
-            // 图标比身子还窄、走不到正中：推之前先站正，跟着滑才不会滑出图标
-            if pushed == 0 && plan.riding, let f = DesktopIcons.shared.icon(id: target.id)?.frame { pet.pos.x = f.midX }
-            let ok = pushed == 0
-                ? DesktopIcons.shared.shove(target.name, dx: step, restoreAfter: .random(in: 6...10), ignoreMischief: ignoreMischief)
-                : DesktopIcons.shared.shoveMore(target.name, dx: step)
-            if Brain.logging { print("    踢图标「\(target.name)」第 \(pushed + 1) 下：\(ok ? "挪了" : "没挪动")"); fflush(stdout) }
-            guard ok else {
-                failed = pushed == 0
-                phase = 3; t = 0
-                return true
-            }
-            pet.sound(.poke, intensity: 0.5)
-            // 站在上面的不用手动挪：脚下的平台动了，物理会带着它一起走
-            pushed += 1
-            t = 0
+            // 脚伸出去碰到图标的那一刻才飞（踢一脚的动作前一小段是抬腿）
+            if flying == 0 && t > 0.16 { launch(pet, hop: 14, distance: KickIconAction.slide + 10) }
+            if flying == -1 { return false }
+            if flying == 2 { phase = 3; t = 0 }
+            if t > 4 { return false }   // Finder 一直没回话
         default:
-            if failed { return false }
-            if t > 0.4 && t - dt <= 0.4 { pet.playGesture(.intent(.laugh)) }
+            // 看着它飞远，然后窃笑
+            if t > 0.3 && t - dt <= 0.3 { pet.playGesture(.intent(.laugh)) }
             return t < 3
         }
         return true

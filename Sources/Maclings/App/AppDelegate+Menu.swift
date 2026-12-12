@@ -545,6 +545,38 @@ extension AppDelegate {
             a.place(at: CGPoint(x: me.frame.midX, y: me.frame.maxY + 30))
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "踢图标", lead: a) }
         }
+        add("推窗口") { [weak self] a, _, ctx in
+            // 要辅助功能权限；表演不看活泼等级和冷却
+            guard AXIsProcessTrusted() else {
+                if Brain.logging { print("    推窗口：还没有辅助功能权限"); fflush(stdout) }
+                return
+            }
+            if let (win, side, x) = NudgeWindowAction.target(for: a, ctx.world) {
+                nudgeShowRetried = false
+                a.brain.force(NudgeWindowAction(window: win, side: side, standX: x), a, ctx)
+                return
+            }
+            guard !nudgeShowRetried else {
+                nudgeShowRetried = false
+                if Brain.logging { print("    推窗口：没找到够得着的窗口，算了"); fflush(stdout) }
+                return
+            }
+            // 先放到地上一个窗口的侧边旁边（窗口要一直垂到宠物身子的高度，贴着屏幕底下的那种），落稳了再推
+            let w = ctx.world
+            let floorY = w.visibleFrame(near: a.pos).minY
+            let half = a.metrics.bodyWidth * 0.5
+            let wins = w.windows.filter { !w.stageThumbnails.contains($0.id) && $0.frame.width >= 300
+                && $0.frame.minY < floorY + a.metrics.height * 0.5 }
+            guard let win = wins.first else {
+                if Brain.logging { print("    推窗口：没有垂到地面的窗口（把一个窗口拖到屏幕最下面再试）"); fflush(stdout) }
+                return
+            }
+            nudgeShowRetried = true
+            let screen = w.visibleFrame(near: a.pos)
+            let x = win.frame.minX - half - 1 - half > screen.minX + 4 ? win.frame.minX - half - 30 : win.frame.maxX + half + 30
+            a.place(at: CGPoint(x: x, y: floorY + 40))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "推窗口", lead: a) }
+        }
         add("涂鸦") { [weak self] a, b, ctx in
             guard let (side, x) = DoodleAction.target(for: a, ctx.world, reach: .infinity) else {
                 _ = self?.together(a, b, ctx, retry: "涂鸦")
@@ -619,3 +651,4 @@ extension AppDelegate {
 
 /// 表演「踢图标」已经把宠物放到图标上重试过一次
 private var kickShowRetried = false
+private var nudgeShowRetried = false
