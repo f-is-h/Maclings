@@ -157,8 +157,11 @@ final class SystemEvents {
         tick += 1
         // 很久没碰鼠标键盘：当你走开了；按这个算的走开，一碰就算回来（锁屏、屏幕睡了的那种等解锁 / 唤醒）
         let idle = userIdle
-        // 刚启动的前 10 秒不算（宠物还没放出来，事件会丢）
-        if tick > 10 && !away && !unseen && idle >= Self.idleAwayAfter {
+        // 刚启动的前 10 秒不算（宠物还没放出来，事件会丢）。
+        // 刚回来（解锁、屏幕亮）的 15 分钟内也不算：解锁那一刻系统的空闲时间还没清零（锁着的那段也算空闲），
+        // 不挡的话刚说"回来了"马上又判"走开了"，宠物醒了又被叫去睡
+        let sinceBack = Date().timeIntervalSince(lastBackAt)
+        if tick > 10 && !away && !unseen && idle >= Self.idleAwayAfter && sinceBack >= Self.idleAwayAfter {
             RunLog.write("🚶 \(Int(idle / 60)) 分钟没碰电脑，当你走开了")
             userAway(idle: true)
         } else if away && awayByIdle && idle < 3 {
