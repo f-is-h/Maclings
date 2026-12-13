@@ -232,7 +232,17 @@ final class KickIconAction: PetAction {
         let standX: CGFloat
         /// 踢的是脚下那个（自己跟着滑）
         let riding: Bool
+        /// 对旁边那个图标做什么（riding 时不看）
+        var verb: Verb = .kick
+        /// 自己脚下那个图标（冲过去滑时在上面助跑）
+        var mine: CGRect = .zero
     }
+    /// 对旁边那个图标的几种使坏法，每次随机挑一种。
+    /// 宠物站在图标顶上，旁边那个和脚一样高，脚踢只扫过它的顶边，所以另外两种都是跳到它上面去整：
+    /// - kick：在自己这边的边上踢一脚，图标沿小弧飞开；
+    /// - slam：跳过去一屁股砸在它上面，图标被砸得往下一沉、再滑开，自己坐在上面跟着走；
+    /// - surf：退到自己图标的另一头助跑，跳上去，图标载着它滑出去很远，像踩滑板
+    enum Verb: String, CaseIterable { case kick, slam, surf }
     private let plan: Plan
     /// 表演：不看活泼等级
     var ignoreMischief = false
@@ -251,9 +261,18 @@ final class KickIconAction: PetAction {
             let gap = other.frame.midX > me.frame.midX ? other.frame.minX - me.frame.maxX : me.frame.minX - other.frame.maxX
             guard gap > 0, gap < 90 else { continue }
             let d: CGFloat = other.frame.midX > me.frame.midX ? 1 : -1
-            // 站到这个图标靠那边的边上
-            let x = d > 0 ? me.frame.maxX - half * 0.6 : me.frame.minX + half * 0.6
-            return Plan(target: other, dir: d, standX: x, riding: false)
+            // 滑出去的路上不能压着别的图标；压着的话只踢（踢得近）
+            let lane = other.frame.union(other.frame.offsetBy(dx: d * KickIconAction.surfSlide, dy: 0))
+            let clear = !DesktopIcons.shared.icons.contains { $0.id != other.id && $0.id != id && $0.frame.insetBy(dx: -8, dy: -8).intersects(lane) }
+            let verb: Verb = clear ? Verb.allCases.randomElement()! : .kick
+            // 踢：站到这个图标靠那边的边上；砸：站在中间；滑：退到另一头助跑
+            let x: CGFloat
+            switch verb {
+            case .kick: x = d > 0 ? me.frame.maxX - half * 0.6 : me.frame.minX + half * 0.6
+            case .slam: x = me.frame.midX
+            case .surf: x = d > 0 ? me.frame.minX + half * 0.6 : me.frame.maxX - half * 0.6
+            }
+            return Plan(target: other, dir: d, standX: x, riding: false, verb: verb, mine: me.frame)
         }
         // 往屏幕里面滑（离哪边屏幕边近就往另一边）；滑过去的地方不能压着别的图标
         let b = w.visibleFrame(near: CGPoint(x: me.frame.midX, y: me.frame.midY))
@@ -263,8 +282,9 @@ final class KickIconAction: PetAction {
         return Plan(target: me, dir: d, standX: me.frame.midX, riding: true)
     }
 
-    /// 一共推多远
+    /// 一共推多远；踩着滑出去的远一些
     static let slide: CGFloat = 60
+    static let surfSlide: CGFloat = 100
 
     /// 图标飞出去的轨迹（相对起点的累计位移，Finder 坐标 y 向下）：先快后慢地滑出去；
     /// 踢的那种再往上蹦一下落回原来那一排，踩着滑的贴着地
@@ -280,7 +300,8 @@ final class KickIconAction: PetAction {
     func start(_ pet: Pet, _ ctx: BrainContext) {
         pet.systemCooldown(key, 1200...2400)
         pet.walk(to: plan.standX, speed: 0.6)
-        if Brain.logging { print("    \(pet.name) 要\(plan.riding ? "跺脚把脚下" : "把旁边")的图标「\(target.name)」\(plan.riding ? "滑开" : "踢开")"); fflush(stdout) }
+        let how = plan.riding ? "跺脚把脚下的图标滑开" : ["kick": "把旁边的图标踢开", "slam": "跳过去一屁股砸旁边的图标", "surf": "助跑跳上旁边的图标滑出去"][plan.verb.rawValue]!
+        if Brain.logging { print("    \(pet.name) 要\(how)：「\(target.name)」"); fflush(stdout) }
     }
 
     private var stomps = 0
@@ -288,9 +309,10 @@ final class KickIconAction: PetAction {
     private var flying = 0
 
     /// 踢中那一下：脚尖那里扬起一小团尘土往前喷，身子一震，"咚"一声，图标开始飞
-    private func launch(_ pet: Pet, hop: CGFloat, distance: CGFloat) {
+    private func launch(_ pet: Pet, hop: CGFloat, distance: CGFloat, feetDust: Bool = false) {
         let tipX = dir * pet.metrics.bodyWidth * 0.55
-        for _ in 0..<6 {
+        if feetDust { pet.spawnDust(count: 10) }
+        for _ in 0..<(feetDust ? 0 : 6) {
             pet.particles.append(Particle(kind: .dust, pos: CGPoint(x: tipX, y: .random(in: 2...8)),
                                           vel: CGVector(dx: dir * .random(in: 60...160), dy: .random(in: 10...70)),
                                           life: 0.45, size: .random(in: 4...7)))
@@ -310,7 +332,7 @@ final class KickIconAction: PetAction {
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
         // 跺脚时会小跳离地：跺脚那一段允许在空中，别的时候离地（被拖走、掉下去）就算了
-        guard pet.isGrounded || (phase == 1 && plan.riding && t < 3) else { return false }
+        guard pet.isGrounded || (phase == 1 && plan.riding && t < 3) || phase == 5 else { return false }
         switch phase {
         case 0:
             if abs(pet.pos.x - plan.standX) < 4 || t > 6 {
@@ -335,7 +357,7 @@ final class KickIconAction: PetAction {
                     launch(pet, hop: 0, distance: KickIconAction.slide)
                     phase = 2; t = 0
                 }
-            } else {
+            } else if plan.verb == .kick {
                 // 蓄力：往后缩一下，再踢出去
                 pet.crouchTarget = 0.75
                 if t > 0.35 {
@@ -343,10 +365,48 @@ final class KickIconAction: PetAction {
                     if !pet.playGesture(.special("kick")) { pet.playGesture(.intent(.punch)) }
                     phase = 2; t = 0
                 }
+            } else if plan.verb == .slam {
+                // 蹲下蓄力，高高跳到旁边那个图标的正上方
+                pet.crouchTarget = 0.7
+                if t > 0.4 {
+                    pet.crouchTarget = 1
+                    pet.jump(to: CGPoint(x: target.frame.midX, y: target.frame.maxY))
+                    phase = 5; t = 0
+                }
+            } else {
+                // 助跑：快步冲到自己图标的边上，起跳落到旁边那个上面
+                let edge = dir > 0 ? plan.mine.maxX - pet.metrics.bodyWidth * 0.3 : plan.mine.minX + pet.metrics.bodyWidth * 0.3
+                if t < 0.05 { pet.walk(to: edge, speed: 2) }
+                if abs(pet.pos.x - edge) < 6 || pet.walkArrived && t > 0.3 {
+                    pet.stopWalking()
+                    pet.jump(to: CGPoint(x: target.frame.midX, y: target.frame.maxY))
+                    phase = 5; t = 0
+                }
+                if t > 3 { return false }
             }
+        case 5:
+            // 在空中：落到目标图标上那一刻才动手
+            if case .window(let id) = pet.support, id == target.id, pet.isGrounded {
+                pet.pos.x = target.frame.midX
+                if plan.verb == .slam {
+                    // 一屁股坐下去：压扁、两边扬尘、"咚"，图标往下一沉再滑开
+                    pet.squash.value = 0.62
+                    pet.stanceOverride = .sit
+                    launch(pet, hop: -9, distance: KickIconAction.slide, feetDust: true)
+                } else {
+                    // 落上去就滑：前冲的劲带着图标一路滑出去
+                    pet.squash.value = 0.85
+                    launch(pet, hop: 0, distance: KickIconAction.surfSlide, feetDust: true)
+                    pet.playGesture(.intent(.excited))
+                }
+                phase = 2; t = 0
+            } else if pet.isGrounded && t > 0.3 {
+                return false   // 没落准（掉到别处了），算了
+            }
+            if t > 3 { return false }
         case 2:
             // 脚伸出去碰到图标的那一刻才飞（踢一脚的动作前一小段是抬腿）
-            if flying == 0 && t > 0.16 { launch(pet, hop: 14, distance: KickIconAction.slide + 10) }
+            if flying == 0 && t > 0.16 && plan.verb == .kick && !plan.riding { launch(pet, hop: 14, distance: KickIconAction.slide + 10) }
             if flying == -1 { return false }
             if flying == 2 { phase = 3; t = 0 }
             if t > 4 { return false }   // Finder 一直没回话
