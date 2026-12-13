@@ -261,9 +261,11 @@ final class WindowClimbAction: PetAction {
             guard !w.stageThumbnails.contains(win.id), f.minY - pet.pos.y < 140, f.minY - pet.pos.y > -40,
                   f.maxY - pet.pos.y > 150, f.maxY < vf.maxY - 40 else { return nil }
             // 左侧边（宠物在窗口左边，墙在右）或右侧边
+            // 侧边被前面的窗口挡住的不爬（爬上去就是扒着空气）
+            let ys = f.minY...f.maxY
             var sides: [(CGFloat, CGFloat)] = []
-            if f.minX - half > r.lowerBound { sides.append((1, f.minX - half)) }
-            if f.maxX + half < r.upperBound { sides.append((-1, f.maxX + half)) }
+            if f.minX - half > r.lowerBound, !w.edgeCovered(of: win.id, x: f.minX, ys: ys) { sides.append((1, f.minX - half)) }
+            if f.maxX + half < r.upperBound, !w.edgeCovered(of: win.id, x: f.maxX, ys: ys) { sides.append((-1, f.maxX + half)) }
             guard let s = sides.min(by: { abs($0.1 - pet.pos.x) < abs($1.1 - pet.pos.x) }),
                   abs(s.1 - pet.pos.x) < 1600 else { return nil }
             return (win.id, s.0, s.1)

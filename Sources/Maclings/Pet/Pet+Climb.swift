@@ -131,6 +131,18 @@ extension Pet {
         advanceClimbMove(Double(dt), top: climbTop)
 
         if let id = wallWindow, let f = w.liveFrame(of: id) {
+            // 爬着的这段边被前面的窗口挡住了：挡住超过 0.3 秒就松手掉下去（窗口只是被拖着扫过去的话不算）
+            if w.edgeCovered(of: id, x: line, ys: pos.y...(pos.y + metrics.height * 0.8)) {
+                wallCoveredTime += Double(dt)
+                if wallCoveredTime > 0.3 {
+                    if Brain.logging { print("    \(name) 爬着的窗口边被别的窗口挡住了，松手"); fflush(stdout) }
+                    wallCoveredTime = 0
+                    letGo()
+                    return
+                }
+            } else {
+                wallCoveredTime = 0
+            }
             // 爬到窗口顶：翻上去
             if pos.y + metrics.height >= f.maxY && climbVelocity > 0 {
                 mantleProgress = 0

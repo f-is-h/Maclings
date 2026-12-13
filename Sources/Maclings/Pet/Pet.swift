@@ -130,6 +130,8 @@ final class Pet {
     var fallRolled = false
     /// 爬的是哪个窗口的侧边（nil 表示屏幕边缘）
     var wallWindow: CGWindowID?
+    /// 爬着的窗口边被前面的窗口挡住了多久（挡住一会儿就松手，免得凭空爬）
+    var wallCoveredTime = 0.0
     /// 翻上窗口顶的进度（nil 表示没在翻）
     var mantleProgress: Double?
     /// 贴墙爬时一下一下的节奏（见 Pet+Climb.swift）

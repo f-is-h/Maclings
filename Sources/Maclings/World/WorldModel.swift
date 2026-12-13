@@ -310,6 +310,18 @@ final class WorldModel {
         platforms = out
     }
 
+    /// 窗口 id 的竖直侧边 x 上、ys 这一段有没有被它前面的窗口挡住（windows 按从前到后排）。
+    /// 宠物的窗口浮在所有窗口上面，爬着的边被挡住了它还画在上面，看起来就是凭空扒着空气爬
+    func edgeCovered(of id: CGWindowID, x: CGFloat, ys: ClosedRange<CGFloat>) -> Bool {
+        for win in windows {
+            if win.id == id { return false }
+            if stageThumbnails.contains(win.id) { continue }
+            let f = win.frame
+            if f.minX < x - 2, f.maxX > x + 2, f.minY < ys.upperBound, f.maxY > ys.lowerBound { return true }
+        }
+        return false
+    }
+
     /// 站在这个窗口上时脚底比外框顶边低多少（只有前台调度缩略图不是 0）。
     /// 量过真实轮廓的缩略图顶边是斜的，按 x 在左右两端之间插值；没量过用估计值
     func topInset(of id: CGWindowID, frame: CGRect, x: CGFloat? = nil) -> CGFloat {
