@@ -131,7 +131,9 @@ enum SpeechBubbleRenderer {
         for (i, line) in lines.enumerated() {
             let n = min(left, line.count)
             let y = box.maxY - padY - CGFloat(i + 1) * lineH + 1
-            if n > 0 { (String(line.prefix(n)) as NSString).draw(at: CGPoint(x: box.minX + padX, y: y), withAttributes: attrs) }
+            // 弹出动画那几帧（还在缩放）不画字：系统按画到屏幕上的实际大小缓存字形位图，缩放中每帧都是新大小，
+            // 每说一句话就多缓存一批、一直不释放
+            if n > 0 && a >= 1 { (String(line.prefix(n)) as NSString).draw(at: CGPoint(x: box.minX + padX, y: y), withAttributes: attrs) }
             if n < line.count, caret == nil { caret = CGPoint(x: box.minX + padX + CGFloat(n) * charW, y: y) }
             left -= n
         }

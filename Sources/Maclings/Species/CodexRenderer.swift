@@ -16,6 +16,8 @@ struct CodexRenderer: PetRenderer {
     private static let gaitReach: CGFloat = 12
 
     var style: RenderStyle { .smooth }
+    /// 真实应用里的 Codex 是像素画：身体和身上的道具画到低分辨率再放大（PixelArt）
+    var pixelated: Bool { true }
 
     // MARK: - 颜色
 
@@ -479,6 +481,11 @@ struct CodexRenderer: PetRenderer {
         case .fan?: r.armR = .rel(30, 30 + 4 * CGFloat(sin(pose.time * 16)))
         case .antenna?: r.armR = .rel(16, 40)
         default: break
+        }
+        // 举着伞：朝前的手抬到胸口握住伞柄，走路时这只手不跟着摆（不然伞一步一晃）。和 anchors 里选"朝前的手"同一个规则
+        if pose.props.umbrellaUp {
+            let side = (pose.facing >= 0 ? 1 : -1) * (mirror ? -1 : 1) as CGFloat
+            if side > 0 { r.armR = .rel(12, 12) } else { r.armL = .rel(12, 12) }
         }
         return (r, mirror)
     }
@@ -1108,12 +1115,18 @@ struct CodexRenderer: PetRenderer {
             let s = (u - 0.5) * 2                                          // 抬起：慢起慢落地往前迈
             return CGVector(dx: -A + 2 * A * s * s * (3 - 2 * s), dy: height * sin(.pi * s))
         }
-        let l = foot(pose.gaitPhase), r = foot(pose.gaitPhase + 0.5)
+        var l = foot(pose.gaitPhase), r = foot(pose.gaitPhase + 0.5)
         let ul = pose.gaitPhase - floor(pose.gaitPhase)
         let planted = ul < 0.5 ? l.dx : r.dx
+        let swing = A > 0 ? l.dx / A : 0
+        // 像素感：身体被往左挪去对齐格子了，着地的脚往右补回来，在屏幕上的位置不变（朝左时画面是镜像的）
+        if pose.pixelShiftX != 0 {
+            let comp = pose.pixelShiftX / Self.k * (pose.facing < 0 ? -1 : 1)
+            if ul < 0.5 { l.dx += comp } else { r.dx += comp }
+        }
         let L = Self.legLength
         let drop = L - sqrt(max(0, L * L - planted * planted))
-        return (l, r, drop, A > 0 ? l.dx / A : 0)
+        return (l, r, drop, swing)
     }
 
     private func walkRig(_ pose: PetPose) -> Rig {
@@ -1242,7 +1255,8 @@ struct CodexRenderer: PetRenderer {
         let (rig, mirror) = pick(pose)
         // 落地压扁、蓄力、呼吸这些弹簧效果，矢量画可以直接缩放
         ctx.concatenate(bodyTransform(pose, rig, mirror: mirror))
-        let o: CGFloat = 3  // 描边粗细（参考画布像素）
+        // 描边粗细（参考画布像素）。像素感开着时至少一格宽，细于一格的描边在低分辨率里会被糊成浅色
+        let o: CGFloat = max(3, pose.pixelCell * 1.05 / Self.k)
         let up = self.up(rig)
 
         // 腿

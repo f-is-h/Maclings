@@ -22,7 +22,7 @@ final class PetCollisions {
     }
 
     private func check(_ a: Pet, _ b: Pet) {
-        guard a.isAlive, b.isAlive, !a.hidden, !b.hidden, !related(a, b) else { return }
+        guard a.isAlive, b.isAlive, !a.hidden, !b.hidden, !a.atHome, !b.atHome, !related(a, b) else { return }
         // 正在一起做事（背人、叠罗汉、打架……）的两只不互相弹开
         if let s = a.session, s === b.session { return }
         if a.support == .dragged || b.support == .dragged || a.support == .floating || b.support == .floating { return }

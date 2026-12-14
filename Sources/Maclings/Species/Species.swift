@@ -56,9 +56,12 @@ protocol PetRenderer {
     var style: RenderStyle { get }
     /// 手脚的主色：打架烟尘里伸出来的手脚按它上色
     var limbColor: CGColor { get }
+    /// 矢量画的物种要不要加像素感（见 `PixelArt`）。本来就是逐像素画的（Clawd）不要
+    var pixelated: Bool { get }
 }
 
 extension PetRenderer {
+    var pixelated: Bool { false }
     var gestures: [Gesture: ClosedRange<Double>] { [:] }
     var fallGears: [FallGear] { [.parachute, .umbrella] }
     var style: RenderStyle { .smooth }
@@ -90,6 +93,8 @@ struct PetSpecies {
     let voice: Voice
     /// 说话用的文字：二进制 / 摩斯码 / Base64
     let script: Script
+    /// 小组件之家的样子（门的颜色、门牌上的头像、门边的标志物）：画家的代码只读它，不判断物种
+    var home = HomeStyle()
 }
 
 enum SpeciesRegistry {
@@ -115,7 +120,9 @@ enum SpeciesRegistry {
         renderer: ClaudeRenderer(),
         // 圆润、软糯、偏低一点
         voice: Voice(pitch: 440, brightness: 0.25, wobble: 0.45, tempo: 0.9),
-        script: .morse
+        script: .morse,
+        // 暖色木门、奶油色门牌上一个橙色方块头像，门边吊一盆开橙花的小盆栽
+        home: HomeStyle(door: 0xc9825a, doorDark: 0x7a3f22, plate: 0xf0d9b5, face: .block(0xd97757), charm: .flowerPot)
     )
 
     static let codex = PetSpecies(
@@ -136,7 +143,9 @@ enum SpeciesRegistry {
         renderer: CodexRenderer(),
         // 明亮、8bit 味、语速快
         voice: Voice(pitch: 620, brightness: 0.75, wobble: 0.2, tempo: 1.25),
-        script: .binary
+        script: .binary,
+        // 蓝灰色的门、淡蓝门牌上一朵蓝色云朵头像，门边挂一个会闪蓝灯的小天线
+        home: HomeStyle(door: 0x7184ad, doorDark: 0x2e3a5c, plate: 0xc6d6f2, face: .cloud(0x5b7be8), charm: .antenna)
     )
 
     static let all: [PetSpecies] = [claude, codex]

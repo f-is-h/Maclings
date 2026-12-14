@@ -371,11 +371,17 @@ final class FightSession: PairSession {
             Social.face(a, b)
             Social.face(b, a)
             let gap = abs(b.pos.x - a.pos.x)
+            // 不在同一高度（一只在窗口上、一只在地上，或者被拖走了）就打不起来：瞪一眼算了，不隔空打
+            if !reachable(a, b) && (age > 1.5 || abs(a.pos.y - b.pos.y) > 40) {
+                callOff("够不着对方"); return
+            }
             if gap > 34 && age < 4 {
                 let mid = (a.pos.x + b.pos.x) / 2
                 a.walk(to: mid - (b.pos.x > a.pos.x ? 16 : -16), speed: 1.8)
                 b.walk(to: mid + (b.pos.x > a.pos.x ? 16 : -16), speed: 1.8)
             } else {
+                // 走了 4 秒还没凑到一起（中间隔着窗口边、走不过去）
+                guard gap < 60 else { callOff("走不到一起"); return }
                 a.stopWalking()
                 b.stopWalking()
                 rounds = .random(in: 2...3)
@@ -393,7 +399,7 @@ final class FightSession: PairSession {
                 let gap = abs(b.pos.x - a.pos.x)
                 if (gap > 40 && age - roundStart < 1.5) || !atk.isGrounded || !def.isGrounded {
                     if atk.isGrounded && gap > 40 { atk.walk(to: def.pos.x + (atk.pos.x < def.pos.x ? -30 : 30), speed: 2.4) }
-                    if age - roundStart > 3 { enterCloud(ctx, a, b) }
+                    if age - roundStart > 3 { closeIn(ctx, a, b) }
                     return
                 }
                 atk.stopWalking()
@@ -419,11 +425,11 @@ final class FightSession: PairSession {
                     if Double.random(in: 0...1) < 0.75 { attackerIsA.toggle() }
                     startRound(a, b)
                 } else {
-                    enterCloud(ctx, a, b)
+                    closeIn(ctx, a, b)
                 }
             }
             // 保险：卡住了也要往下走
-            else if t > 3 { enterCloud(ctx, a, b) }
+            else if t > 3 { closeIn(ctx, a, b) }
 
         case .brawl(let until):
             hitTimer -= dt
@@ -443,6 +449,27 @@ final class FightSession: PairSession {
         }
     }
 
+    /// 两只在同一块平台上、高度差不多（走得过去）
+    private func reachable(_ a: Pet, _ b: Pet) -> Bool {
+        a.isGrounded && b.isGrounded && abs(a.pos.y - b.pos.y) < 30 && a.support == b.support
+    }
+
+    /// 滚成一团之前再确认一次挨着：被弹开到别的平台上、被拖走了，就不打了（不然烟尘团画在一只身上，另一只瞬移进去）
+    private func closeIn(_ ctx: BrainContext, _ a: Pet, _ b: Pet) {
+        if reachable(a, b) && abs(a.pos.x - b.pos.x) < 70 { enterCloud(ctx, a, b) } else { callOff("被分开了") }
+    }
+
+    /// 打不起来：收起怒气，各自收场（不记打架）
+    private func callOff(_ why: String) {
+        if Brain.logging { print("    打架：没打起来，\(why)"); fflush(stdout) }
+        for p in [a, b] {
+            p?.props.anger = 0
+            p?.stopWalking()
+        }
+        endNote = "没打起来：\(why)"
+        end()
+    }
+
     private func startRound(_ a: Pet, _ b: Pet) {
         roundStart = age
         punchAt = nil
@@ -456,9 +483,11 @@ final class FightSession: PairSession {
                 b.stopWalking()
                 a.stopGesture()
                 b.stopGesture()
-                // 钻进烟尘团
+                // 钻进烟尘团（怒气符号也收起来：身体藏起来时特效照画，会留在原地）
                 a.hidden = true
                 b.hidden = true
+                a.props.anger = 0
+                b.props.anger = 0
                 // 烟尘团盖住两只，由画风平滑的那只来画（像素风的画出来边缘太碎）
                 let drawer = b.species.renderer.style == .smooth && a.species.renderer.style != .smooth ? b : a
                 let other = drawer === a ? b : a

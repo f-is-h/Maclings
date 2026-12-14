@@ -16,11 +16,11 @@ enum Behaviors {
 
         // 0.3.0：屏幕就是地形
         let fullscreen = w.isFullscreen(near: pet.pos)
-        if fullscreen && pet.support == .floor {
+        if fullscreen && pet.onGround {
             // 有全屏应用：自觉躲到角落
             out.append(Candidate(key: "hideCorner", score: 2.5) { HideInCornerAction() })
         }
-        if !ctx.quiet && !fullscreen && pet.support == .floor && pet.stamina > 0.8 {
+        if !ctx.quiet && !fullscreen && pet.onGround && pet.stamina > 0.8 {
             let b = w.visibleFrame(near: pet.pos)
             if min(pet.pos.x - b.minX, b.maxX - pet.pos.x) < 600 {
                 out.append(Candidate(key: "climb", score: (0.04 + n.boredom * 0.3) * p.adventurousness) { ClimbAction() })
@@ -97,7 +97,7 @@ enum Behaviors {
                 out.append(Candidate(key: "invite", score: (0.06 + n.boredom * 0.35) * p.playfulness * max(0.2, 1 + r.affinity)) {
                     StartSessionAction(key: "chat") { ChatSession(pet, other, context: .invite(topic)) }
                 })
-                if let (win, x) = HideSeekSession.hidingSpot(for: pet, w), other.support == .floor {
+                if let (win, x) = HideSeekSession.hidingSpot(for: pet, w), other.onGround {
                     out.append(Candidate(key: "hideSeek", score: (0.05 + n.boredom * 0.3) * p.playfulness) {
                         StartSessionAction(key: "hideSeek") { HideSeekSession(hider: pet, seeker: other, window: win, spotX: x) }
                     })
@@ -126,6 +126,10 @@ enum Behaviors {
         out += weatherCandidates(pet, ctx)
         out += inputCandidates(pet, ctx)
         out += pushOffCandidates(pet, ctx)
+        out += doodleCandidates(pet, ctx)
+        out += nudgeWindowCandidates(pet, ctx)
+        out += kickIconCandidates(pet, ctx)
+        out += goHomeCandidates(pet, ctx)
         out += edgeCandidates(pet, ctx)
 
         // 饿了、渴了、脏了：跟主人抱怨
@@ -194,7 +198,9 @@ enum Behaviors {
         let half = pet.metrics.bodyWidth * 0.5
         let options = w.platforms.compactMap { pl -> CGPoint? in
             let dy = pl.y - pet.pos.y
-            guard dy > 25, dy < 300, pl.maxX - pl.minX > pet.metrics.bodyWidth * 1.6 else { return nil }
+            // 桌面图标只有 64 点左右宽：站得下就行（不然永远跳不上去）
+            let minWidth = pl.windowID & 0x8000_0000 != 0 ? pet.metrics.bodyWidth * 0.9 : pet.metrics.bodyWidth * 1.6
+            guard dy > 25, dy < 300, pl.maxX - pl.minX > minWidth else { return nil }
             let lo = pl.minX + half
             let hi = pl.maxX - half
             let tx = clamp(pet.pos.x + .random(in: -80...80), lo, hi)
@@ -352,12 +358,33 @@ final class ChaseCursorAction: PetAction {
     let boredomRelief = 0.08
     private var t = 0.0
     private var pounced = false
+    /// 扑上去时抓不抓光标（活泼等级 ≥ 1，三成左右；调试表演可以指定一定抓）
+    private let wantsGrab: Bool
+
+    init(grab: Bool? = nil) {
+        wantsGrab = grab ?? (Mischief.allows(1) && Double.random(in: 0..<1) < 0.35)
+    }
+    /// 抓着光标挂了多久、打算挂多久、光标停了多久
+    private var hang = -1.0
+    private let hangFor = Double.random(in: 3...7)
+    private var still = 0.0
 
     func start(_ pet: Pet, _ ctx: BrainContext) {}
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
         t += dt
+        if hang >= 0 { return updateHang(pet, ctx, dt: dt) }
         if pounced {
+            // 往上扑的时候头顶碰到光标：伸手抓住，挂在上面（只差一点，贴上去不会跳一下）
+            let c = ctx.world.cursor
+            if wantsGrab, !pet.isGrounded, abs(c.x - pet.pos.x) < 35, abs(c.y - (pet.pos.y + pet.metrics.height)) < 14 {
+                pet.grabCursor()
+                pet.expressionOverride = .happy
+                pet.sound(.happy, intensity: 0.6)
+                hang = 0
+                if Brain.logging { print("    \(pet.name) 抓住光标挂着（打算 \(String(format: "%.1f", hangFor)) 秒）"); fflush(stdout) }
+                return true
+            }
             if pet.isGrounded {
                 pet.react(.happy, 0.8)
                 return false
@@ -385,6 +412,29 @@ final class ChaseCursorAction: PetAction {
             pet.walk(to: c.x, speed: 1.7)
         }
         return t < 7 && c.distance(to: pet.headPoint) < 600
+    }
+
+    /// 挂在光标上：晃腿、开心；挂够了、你一点鼠标、光标停太久就松手，甩得太快就被甩下来
+    private func updateHang(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
+        if pet.support != .dragged {
+            // 已经松手了：等落地
+            if pet.isGrounded { pet.react(.happy, 0.8); return false }
+            return hang < hangFor + 6
+        }
+        hang += dt
+        still = ctx.world.cursorStillTime > 0.2 ? still + dt : 0
+        let shaken = pet.hangSpeed > 2200
+        let clicked = CGEventSource.buttonState(.combinedSessionState, button: .left) || CGEventSource.buttonState(.combinedSessionState, button: .right)
+        if hang > hangFor || shaken || clicked || still > 2.5 {
+            pet.releaseCursor()
+            pet.expressionOverride = shaken ? .surprised : nil
+            if shaken { pet.sound(.surprised, intensity: 0.6) }
+            if Brain.logging {
+                let why = shaken ? "被甩下来" : clicked ? "你点了鼠标" : still > 2.5 ? "光标不动了" : "挂够了"
+                print("    \(pet.name) 松开光标：\(why)"); fflush(stdout)
+            }
+        }
+        return true
     }
 }
 

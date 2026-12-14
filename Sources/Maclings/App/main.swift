@@ -5,6 +5,7 @@ if Snapshot.renderIfRequested() { exit(0) }
 if SoundExport.runIfRequested() { exit(0) }
 if LanguageSelfTest.runIfRequested() { exit(0) }
 if MemorySelfTest.runIfRequested() { exit(0) }
+if Probe.runIfRequested() { exit(0) }
 
 // 0.3.0 从 Bytelings 改名：第一次启动时把旧数据和偏好复制过来（旧的保留，不覆盖新的）
 LegacyMigration.migrateDefaultsIfNeeded()

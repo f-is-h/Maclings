@@ -71,6 +71,7 @@ extension Pet {
 
     /// 墙线的 x：屏幕边缘，或者窗口的侧边（side > 0 墙在右边 = 窗口的左边缘）
     func wallLine(_ side: CGFloat, _ w: WorldModel) -> CGFloat? {
+        if let x = ropeX { return x }
         if let id = wallWindow {
             guard let f = w.liveFrame(of: id) else { return nil }
             return side > 0 ? f.minX : f.maxX
@@ -125,9 +126,23 @@ extension Pet {
         }
 
         pos.x = line - side * metrics.bodyWidth / 2
-        advanceClimbMove(Double(dt))
+        // 绳梯爬到脚底进了门为止（身子早就钻进小组件里了）；屏幕边缘停在菜单栏下面
+        let climbTop = ropeTop ?? (b.maxY - metrics.height - 2)
+        advanceClimbMove(Double(dt), top: climbTop)
 
         if let id = wallWindow, let f = w.liveFrame(of: id) {
+            // 爬着的这段边被前面的窗口挡住了：挡住超过 0.3 秒就松手掉下去（窗口只是被拖着扫过去的话不算）
+            if w.edgeCovered(of: id, x: line, ys: pos.y...(pos.y + metrics.height * 0.8)) {
+                wallCoveredTime += Double(dt)
+                if wallCoveredTime > 0.3 {
+                    if Brain.logging { print("    \(name) 爬着的窗口边被别的窗口挡住了，松手"); fflush(stdout) }
+                    wallCoveredTime = 0
+                    letGo()
+                    return
+                }
+            } else {
+                wallCoveredTime = 0
+            }
             // 爬到窗口顶：翻上去
             if pos.y + metrics.height >= f.maxY && climbVelocity > 0 {
                 mantleProgress = 0
@@ -146,8 +161,8 @@ extension Pet {
             landOnFloorFromWall(side, b)
             return
         }
-        // 屏幕边缘爬到顶：停在菜单栏下面
-        let top = b.maxY - metrics.height - 2
+        // 屏幕边缘爬到顶：停在菜单栏下面（绳梯：停在门口）
+        let top = climbTop
         if pos.y > top || pos.y < b.minY {
             // 碰到头 / 到底了：这一下就此打住
             pos.y = clamp(pos.y, b.minY, top)
@@ -158,7 +173,8 @@ extension Pet {
     }
 
     /// 推进一下一下的攀爬节奏。climbVelocity 只决定方向和平均快慢；爬到一半行为喊停也会先把这一下爬完
-    private func advanceClimbMove(_ dt: Double) {
+    /// top：屏幕边缘能爬到的最高处。已经顶到那里还想往上，就扒着不动（不再一下一下地伸手、被顶回来、再伸手）
+    private func advanceClimbMove(_ dt: Double, top: CGFloat) {
         var m = climbMove
         defer { climbMove = m }
         let stride = metrics.climbStride
@@ -172,20 +188,20 @@ extension Pet {
                 props.tired = CGFloat(clamp((0.5 - stamina) / 0.4, 0, 1))
                 return
             }
-            guard want != 0 else { m.startY = pos.y; return }
+            guard want != 0, !(want > 0 && pos.y >= top - 0.5) else { m.startY = pos.y; return }
             m.dir = want
             m.phase = 0
             m.startY = pos.y
         }
-        // 一下（伸手 + 拉身子）至少半秒，再快就看不清了
-        let dur = max(0.5, Double(stride / max(1, abs(climbVelocity))))
+        // 一下（伸手 + 拉身子）至少半秒，再快就看不清了；绳梯好爬，0.3 秒一下（八百多点的梯子十几秒爬完）
+        let dur = max(ropeX != nil ? 0.3 : 0.5, Double(stride / max(1, abs(climbVelocity))))
         m.phase += dt / dur
         let ph = min(1, m.phase)
         // 前一半伸手、身子不动；后一半把身子拉上去（慢起慢停）
         let q = ph < 0.5 ? 0 : smoothstep((ph - 0.5) / 0.5)
         pos.y = m.startY + m.dir * stride * CGFloat(q)
         vel = CGVector(dx: 0, dy: ph < 0.5 ? 0 : m.dir * stride * 2 / CGFloat(dur))
-        drainStamina(dt / 25)
+        if ropeX == nil { drainStamina(dt / 25) }   // 回家的绳梯不累
         if m.phase >= 1 {
             if Pet.climbTrace {
                 print(String(format: "    %@ 爬了第 %d 下 y=%.0f 体力 %.2f 累 %.2f", name, m.step + 1, pos.y, stamina, props.tired))
@@ -217,7 +233,7 @@ extension Pet {
         pose.climbDir = m.dir
         pose.climbResting = m.phase < 0 && m.rest > 0
         ClimbMove.layout(&pose, metrics: metrics, pulled: (pos.y - m.startY) * m.dir / metrics.climbStride,
-                         holdOffset: m.holdOrigin - pos.y, holds: wallWindow == nil)
+                         holdOffset: m.holdOrigin - pos.y, holds: wallWindow == nil && ropeX == nil)
     }
 
     private func landOnFloorFromWall(_ side: CGFloat, _ b: CGRect) {
@@ -254,6 +270,34 @@ extension Pet {
         props.tired = CGFloat(clamp((0.5 - stamina) / 0.4, 0, 1))
     }
 
+    /// 每帧：喘气白雾慢慢淡入淡出。真喘得厉害才喘；贴墙爬时只在停下来（歇着、爬到头）时喘，正在够、正在拉身子时不喘
+    func updatePant(_ dt: Double) {
+        let reaching = isClimbing && mantleProgress == nil && climbMove.phase >= 0
+        let want: CGFloat = props.tired > 0.35 && !reaching ? 1 : 0
+        // 出来慢一点（约 0.4 秒），收回去快一点（约 0.25 秒）
+        let rate: CGFloat = want > props.pant ? 2.5 : 4
+        props.pant = want > props.pant ? min(want, props.pant + rate * CGFloat(dt)) : max(want, props.pant - rate * CGFloat(dt))
+        // 喘气、汗珠的进度按当前快慢累加（快慢公式和绘制器里快照用的一样）
+        let k = Double(min(1, max(0, props.tired)))
+        if props.tired > 0.05 {
+            props.sweatClock = ((props.sweatClock ?? 0) + dt * 9 * (0.8 + 0.4 * k)).truncatingRemainder(dividingBy: 1200)
+        } else {
+            props.sweatClock = nil
+        }
+        props.pantClock = props.pant > 0 ? ((props.pantClock ?? 0) + dt * (0.6 + 0.4 * k)).truncatingRemainder(dividingBy: 1000) : nil
+        // 白雾跟着的位置：平滑地追头顶（约 0.25 秒跟上），离得太远（换了姿势、被拎走）就直接跳过去
+        guard props.pant > 0 else { props.pantAt = nil; props.pantFacing = nil; return }
+        let top = species.renderer.anchors(for: pose, metrics: metrics).headTop
+        let f = 1 - CGFloat(exp(-dt / 0.25))
+        if let at = props.pantAt, hypot(top.x - at.x, top.y - at.y) < 30 {
+            props.pantAt = CGPoint(x: at.x + (top.x - at.x) * f, y: at.y + (top.y - at.y) * f)
+        } else {
+            props.pantAt = top
+        }
+        let face = min(1, max(-1, pose.facing))
+        props.pantFacing = props.pantFacing.map { $0 + (face - $0) * f } ?? face
+    }
+
     /// 每帧：在地上慢慢恢复体力
     func recoverStamina(_ dt: Double) {
         guard !isClimbing else { return }
@@ -265,8 +309,7 @@ extension Pet {
     func letGo() {
         guard isClimbing else { return }
         let side = wallSide ?? 0
-        let b = lastContext?.world.visibleFrame(near: pos)
-        let height = pos.y - (b?.minY ?? pos.y)
+        let height = pos.y - (lastContext?.world.groundY(atX: pos.x, near: pos) ?? pos.y)
         wallWindow = nil
         mantleProgress = nil
         support = .air
@@ -293,7 +336,7 @@ extension Pet {
     /// 从高处往下掉（不管是怎么掉下来的）：掉了一段、离地面还远时掷一次骰子，决定要不要打开减速的东西
     func maybeOpenFallGear(_ w: WorldModel) {
         guard !parachuting, !fallRolled, !airOwnedByAction, vel.dy < -220 else { return }
-        let height = pos.y - w.visibleFrame(near: pos).minY
+        let height = pos.y - w.groundY(atX: pos.x, near: pos)
         guard height > 260 else { return }
         fallRolled = true
         if Double.random(in: 0...1) < 0.3 + 0.2 * personality.adventurousness { openFallGear() }

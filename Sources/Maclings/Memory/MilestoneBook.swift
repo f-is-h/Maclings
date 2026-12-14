@@ -35,6 +35,7 @@ enum MilestoneBook {
         "firstCarriedOther": "第一次背着同伴走，{name}觉得自己很可靠。",
         "firstImitated": "第一次模仿同伴，学得有模有样。",
         "firstHideAndSeek": "第一次和同伴玩捉迷藏。",
+        "firstHomeDecor": "第一次给小组件上的家添了装饰。",
         // 陪伴
         "day1": "陪伴满 1 天。",
         "day7": "陪伴满 1 周，{name}已经把这里当成家了。",

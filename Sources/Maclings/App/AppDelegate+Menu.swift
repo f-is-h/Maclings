@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 /// 食物的名字（和道具层画的四种食物对应）
 enum Props {
@@ -177,6 +178,56 @@ extension AppDelegate {
         return item
     }
 
+    // MARK: - 活泼等级
+
+    func mischiefMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "活泼等级", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        for lv in Mischief.levels {
+            let it = ClosureMenuItem(title: "\(lv.name)：\(lv.note)") {
+                Mischief.level = lv.level
+                // 你自己选了要它动窗口 / 图标：这时才申请权限（平时只查不问）
+                if lv.level >= 2 && !AXIsProcessTrusted() { Permissions.requestAccessibility() }
+                if lv.level >= 3 { DesktopIcons.shared.requestPermission() }
+            }
+            it.state = Mischief.level == lv.level ? .on : .off
+            m.addItem(it)
+        }
+        item.submenu = m
+        return item
+    }
+
+    // MARK: - 外观
+
+    /// Codex 的像素感：格子多大（关 / 细 / 中 / 粗）
+    func pixelArtMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "Codex 像素感", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        for (name, v) in PixelArt.presets {
+            let it = ClosureMenuItem(title: name) { PixelArt.size = v }
+            it.state = abs(PixelArt.size - v) < 0.01 ? .on : .off
+            m.addItem(it)
+        }
+        item.submenu = m
+        return item
+    }
+
+    // MARK: - 小组件之家
+
+    /// 让宠物把桌面上的一个小组件当家（门和装饰挂在小组件下沿）。默认开
+    func homeMenuItem() -> NSMenuItem {
+        let n = Homes.shared.totalDecor
+        let title = n > 0 ? "小组件之家（已经挂了 \(n) 样）" : "小组件之家"
+        let it = ClosureMenuItem(title: title) { [weak self] in
+            Homes.enabled.toggle()
+            // 关掉时在家里的先出来
+            if !Homes.enabled { self?.pets.forEach { if $0.atHome || $0.ropeX != nil { $0.brain.cancel($0) } } }
+        }
+        it.state = Homes.enabled ? .on : .off
+        it.toolTip = "每只宠物各把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件或下面的装饰被窗口挡住时不回家。"
+        return it
+    }
+
     // MARK: - 权限
 
     /// 前台调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
@@ -266,18 +317,20 @@ extension AppDelegate {
         // MACLINGS_DEMO_ONCE=1：只表演一次（盯一个场景的完整过程时用）
         let once = ProcessInfo.processInfo.environment["MACLINGS_DEMO_ONCE"] != nil
         Timer.scheduledTimer(withTimeInterval: interval, repeats: !once) { [weak self] _ in
-            self?.perform(scene: scenes[i % scenes.count])
+            // MACLINGS_DEMO_LEAD=codex：指定主演（物种 id），不给就是第一只
+            let lead = ProcessInfo.processInfo.environment["MACLINGS_DEMO_LEAD"].flatMap { id in self?.pets.first { $0.species.id == id } }
+            self?.perform(scene: scenes[i % scenes.count], lead: lead)
             i += 1
         }
     }
 
     /// 需要两只在同一高度的场景：不在一起就先都放到地面上，落地后再表演
     func together(_ a: Pet, _ b: Pet, _ ctx: BrainContext, retry scene: String) -> Bool {
-        if a.support == .floor && b.support == .floor { return true }
+        if a.onGround && b.onGround && abs(a.pos.y - b.pos.y) < 30 { return true }
         if a.isGrounded && b.isGrounded && abs(a.pos.y - b.pos.y) < 30 && a.support != .mount && b.support != .mount { return true }
         let fy = ctx.world.visibleFrame(near: a.pos).minY + 40
-        if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: fy)) }
-        if b.support != .floor { b.place(at: CGPoint(x: b.pos.x, y: fy)) }
+        if !a.onGround { a.place(at: CGPoint(x: a.pos.x, y: fy)) }
+        if !b.onGround { b.place(at: CGPoint(x: b.pos.x, y: fy)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.perform(scene: scene, lead: self?.lastLead) }
         return false
     }
@@ -290,8 +343,14 @@ extension AppDelegate {
         add("吵架") { a, b, ctx in
             ChatSession(a, b, context: .idle, seed: Utterance(act: .insult, topic: .fight, mood: -3, intensity: 3)).begin(key: "chat", ctx)
         }
-        add("打架") { a, b, ctx in FightSession(a, b).begin(key: "fight", ctx) }
-        add("生闷气") { a, b, ctx in SulkSession(a, b).begin(key: "sulk", ctx) }
+        add("打架") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "打架") == true else { return }
+            FightSession(a, b).begin(key: "fight", ctx)
+        }
+        add("生闷气") { [weak self] a, b, ctx in
+            guard self?.together(a, b, ctx, retry: "生闷气") == true else { return }
+            SulkSession(a, b).begin(key: "sulk", ctx)
+        }
         add("背人") { [weak self] a, b, ctx in
             guard self?.together(a, b, ctx, retry: "背人") == true else { return }
             PiggybackSession(rider: a, carrier: b).begin(key: "piggyback", ctx)
@@ -328,13 +387,13 @@ extension AppDelegate {
         add("洗澡") { [weak self] a, _, _ in self?.care(a, BathAction()) }
         // 0.3.0
         add("爬墙") { a, _, ctx in
-            if a.support != .floor { a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 5)) }
+            if !a.onGround { a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 5)) }
             a.stamina = 1
             a.brain.force(ClimbAction(), a, ctx)
         }
         add("攀岩爬窗口") { [weak self] a, _, ctx in
             // 从地面开始爬：不在地面就先放下来
-            guard a.support == .floor else {
+            guard a.onGround else {
                 a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 40))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "攀岩爬窗口", lead: self?.lastLead) }
                 return
@@ -350,6 +409,38 @@ extension AppDelegate {
                     print("      \(w.owner) x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY)) 缩略图=\(ctx.world.stageThumbnails.contains(w.id))")
                 }
                 fflush(stdout)
+            }
+        }
+        // 0.5.0 小组件之家
+        for (title, purpose) in [("回小组件之家", GoHomeAction.Purpose.visit), ("回家睡觉", .sleep)] {
+            add(title) { [weak self] a, _, ctx in
+                guard let home = a.home, let x = home.hatchX, let door = home.doorY else {
+                    if Brain.logging { print("    \(a.name) 没有小组件之家（关着、小组件不够分，或者还没认出来）"); fflush(stdout) }
+                    return
+                }
+                // 先放到门下附近的地上
+                let floor = ctx.world.visibleFrame(near: CGPoint(x: x, y: door - 1)).minY
+                guard a.onGround, abs(a.pos.x - x) < 300 else {
+                    a.place(at: CGPoint(x: x - 120, y: floor + 5))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: title, lead: a) }
+                    return
+                }
+                if purpose == .sleep { a.needs.energy = min(a.needs.energy, 0.3) }
+                // 家被窗口挡着就不表演（和真实情况一致）；MACLINGS_HOME_FORCE=1 时照样回家（自测用）
+                let force = ProcessInfo.processInfo.environment["MACLINGS_HOME_FORCE"] == "1"
+                guard force || home.visible(ctx.world) else {
+                    if Brain.logging { print("    家被窗口挡着，不表演（挪开窗口再试）"); fflush(stdout) }
+                    return
+                }
+                let act = GoHomeAction(purpose: purpose)
+                act.ignoreCover = force
+                a.brain.force(act, a, ctx)
+            }
+        }
+        add("给家添一样装饰") { a, _, _ in
+            if let h = a.home, let d = h.debugAddNext() {
+                h.showOff(d)
+                if Brain.logging { print("    \(a.name) 家里添了\(d.title)"); fflush(stdout) }
             }
         }
         add("降落伞") { a, _, ctx in
@@ -396,11 +487,11 @@ extension AppDelegate {
         }
         add("捉迷藏") { [weak self] a, b, ctx in
             // 两只都得在地面上：不在就先放下来，落地后再开始
-            guard a.support == .floor && b.support == .floor else {
+            guard a.onGround && b.onGround else {
                 _ = self?.together(a, b, ctx, retry: "捉迷藏")
                 return
             }
-            guard let (win, x) = HideSeekSession.hidingSpot(for: a, ctx.world), b.support == .floor else {
+            guard let (win, x) = HideSeekSession.hidingSpot(for: a, ctx.world), b.onGround else {
                 if Brain.logging {
                     print("    捉迷藏没开始：\(a.name) \(a.support) y=\(Int(a.pos.y))，\(b.name) \(b.support)；窗口：",
                           ctx.world.windows.map { "\($0.owner) y\(Int($0.frame.minY))-\(Int($0.frame.maxY))" })
@@ -417,6 +508,85 @@ extension AppDelegate {
         add("晃鼠标的反应") { a, b, ctx in
             a.brain.force(CursorShakeReaction(), a, ctx)
             b.brain.force(CursorShakeReaction(), b, ctx)
+        }
+        // 0.5.0
+        add("抓住光标挂着") { a, _, ctx in
+            // 把光标放到它头顶上方一点再扑（光标在 500 点外它追不上）
+            a.brain.force(ChaseCursorAction(grab: true), a, ctx)
+        }
+        add("踢图标") { [weak self] a, _, ctx in
+            // 要 Finder 自动化权限（活泼等级选「大闹」时申请）；表演不看活泼等级
+            guard DesktopIcons.shared.canMove else {
+                RunLog.write("🎭 踢图标：还没有 Finder 自动化权限（活泼等级选「大闹」时会申请）")
+                return
+            }
+            if let plan = KickIconAction.target(for: a, ctx.world) {
+                kickShowRetried = false
+                let act = KickIconAction(plan)
+                act.ignoreMischief = true
+                a.brain.force(act, a, ctx)
+                return
+            }
+            // 放过一次还是没站到合适的图标上（落到别处了）：不再重放
+            guard !kickShowRetried else {
+                kickShowRetried = false
+                RunLog.write("🎭 踢图标：没站到合适的图标上，算了")
+                return
+            }
+            // 先放到一个图标上（优先旁边同一排有图标的），落稳了再踢
+            let icons = DesktopIcons.shared.icons
+            let paired = icons.first { m in icons.contains { $0.id != m.id && abs($0.frame.midY - m.frame.midY) < 12
+                && (0..<90).contains(abs($0.frame.midX - m.frame.midX) - ($0.frame.width + m.frame.width) / 2) } }
+            guard let me = paired ?? icons.first else {
+                RunLog.write("🎭 踢图标：桌面上没有图标")
+                return
+            }
+            kickShowRetried = true
+            a.place(at: CGPoint(x: me.frame.midX, y: me.frame.maxY + 30))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "踢图标", lead: a) }
+        }
+        add("推窗口") { [weak self] a, _, ctx in
+            // 要辅助功能权限；表演不看活泼等级和冷却
+            guard AXIsProcessTrusted() else {
+                RunLog.write("🎭 推窗口：还没有辅助功能权限")
+                return
+            }
+            if let (win, side, x) = NudgeWindowAction.target(for: a, ctx.world) {
+                nudgeShowRetried = false
+                a.brain.force(NudgeWindowAction(window: win, side: side, standX: x), a, ctx)
+                return
+            }
+            guard !nudgeShowRetried else {
+                nudgeShowRetried = false
+                RunLog.write("🎭 推窗口：没找到够得着的窗口，算了")
+                return
+            }
+            // 先放到地上一个窗口的侧边旁边（窗口要一直垂到宠物身子的高度，贴着屏幕底下的那种），落稳了再推
+            let w = ctx.world
+            let floorY = w.visibleFrame(near: a.pos).minY
+            let half = a.metrics.bodyWidth * 0.5
+            let wins = w.windows.filter { !w.stageThumbnails.contains($0.id) && $0.frame.width >= 300
+                && $0.frame.minY < floorY + a.metrics.height * 0.5 }
+            guard let win = wins.first else {
+                RunLog.write("🎭 推窗口：没有垂到地面的窗口（把一个窗口拖到屏幕最下面再试）")
+                return
+            }
+            nudgeShowRetried = true
+            let screen = w.visibleFrame(near: a.pos)
+            let x = win.frame.minX - half - 1 - half > screen.minX + 4 ? win.frame.minX - half - 30 : win.frame.maxX + half + 30
+            a.place(at: CGPoint(x: x, y: floorY + 40))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.perform(scene: "推窗口", lead: a) }
+        }
+        add("涂鸦") { [weak self] a, b, ctx in
+            guard let (side, x) = DoodleAction.target(for: a, ctx.world, reach: .infinity) else {
+                _ = self?.together(a, b, ctx, retry: "涂鸦")
+                return
+            }
+            a.brain.force(DoodleAction(side: side, targetX: x), a, ctx)
+        }
+        add("Dock 图标弹跳") { a, b, _ in
+            // 假装有个 App 在宠物脚下的 Dock 位置启动
+            DockReactions.appLaunched(iconX: a.pos.x + 30, pets: [a, b]) { [weak self] in self?.lastContext }
         }
         return list
     }
@@ -478,3 +648,7 @@ extension AppDelegate {
         }
     }
 }
+
+/// 表演「踢图标」已经把宠物放到图标上重试过一次
+private var kickShowRetried = false
+private var nudgeShowRetried = false

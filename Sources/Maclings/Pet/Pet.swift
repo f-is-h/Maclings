@@ -101,6 +101,13 @@ final class Pet {
     weak var rider: Pet?
     /// 打架时身体藏进烟尘团里
     var hidden = false
+    /// 在小组件之家里（整只不画、不接收鼠标、不和同伴互动）。只能通过 leaveHome() 出来
+    var atHome = false
+    /// 正在爬的是家门下的绳梯：x 是绳梯中心，top 是门的高度
+    var ropeX: CGFloat?
+    var ropeTop: CGFloat?
+    /// 进门、出门时被小组件挡住的那一块（屏幕坐标）：身子在这块里面的部分不画，看起来像钻进门里
+    var homeClip: CGRect?
     /// 鼻涕泡
     var bubble = BubbleState()
     /// 鼻涕泡破了摔下来：落地后要懵一下
@@ -109,20 +116,31 @@ final class Pet {
     weak var session: PairSession?
     /// 体力：爬墙、倒挂时消耗，在地上慢慢恢复。用完就抓不住了
     var stamina: Double = 1
+    /// 呼吸起伏的相位（弧度）：每帧按当前快慢累加。不能写成 age × 速率——速率一变（睡着、醒来），
+    /// 相位就跳 age × Δ速率，跑得越久跳得越远
+    private var breathPhase = 0.0
     /// 爬墙（+ 往上 / - 往下）或倒挂横荡（+ 往右 / - 往左）的速度，由行为设置
     var climbVelocity: CGFloat = 0
     /// 正在打开降落伞往下飘
     var parachuting = false
+    /// 少画几帧用的计数（睡着、在家时不用每帧都画）
+    private var framesSinceDraw = 0
+    private var lastDrawOrigin = CGPoint(x: -1e9, y: -1e9)
     /// 这一趟往下掉已经决定过要不要打开减速道具了（落地、被拿起时清掉）
     var fallRolled = false
     /// 爬的是哪个窗口的侧边（nil 表示屏幕边缘）
     var wallWindow: CGWindowID?
+    /// 爬着的窗口边被前面的窗口挡住了多久（挡住一会儿就松手，免得凭空爬）
+    var wallCoveredTime = 0.0
     /// 翻上窗口顶的进度（nil 表示没在翻）
     var mantleProgress: Double?
     /// 贴墙爬时一下一下的节奏（见 Pet+Climb.swift）
     var climbMove = ClimbMove()
     /// 扑鼠标扑到一半（两只扑到一起会撞成一团）
     var pouncing = false
+    /// 抓着鼠标光标挂着（活泼等级 ≥ 1 的恶作剧，`ChaseCursorAction` 扑上去时抓住）。
+    /// 期间窗口不接收鼠标：你照常点东西，它只是挂在光标上
+    private(set) var hangingOnCursor = false
     /// 躲在哪个窗口后面（捉迷藏）
     var hideBehind: CGWindowID?
     /// 躲到屏幕边外面时允许走出屏幕多少（捉迷藏）
@@ -216,6 +234,10 @@ final class Pet {
         panel.contentView = view
         view.pet = self
         panel.orderFrontRegardless()
+        // 调试：MACLINGS_STAMINA=-1 让宠物一出来就累（负数表示要歇更久才缓过来），看冒汗、喘气用
+        if DebugMode.enabled, let s = ProcessInfo.processInfo.environment["MACLINGS_STAMINA"].flatMap(Double.init) { stamina = s }
+        // 调试：MACLINGS_ENERGY=0.2 让宠物一出来就困（看会不会自己去睡觉 / 回家睡）
+        if DebugMode.enabled, let e = ProcessInfo.processInfo.environment["MACLINGS_ENERGY"].flatMap(Double.init) { needs.energy = e }
     }
 
     func remove() {
@@ -227,6 +249,12 @@ final class Pet {
     }
 
     // MARK: - 常用属性
+
+    /// 站在 Dock 上（Dock 读得到时是一块平台）
+    var onDock: Bool { support == .window(WorldModel.dockID) }
+    /// 站在"地面这一层"：地上，或者 Dock 上（Dock 读不到时整条底边都是地，读得到时 Dock 那一段是 Dock）。
+    /// 需要"在底下、不在窗口上"的行为用它，不要直接比 `.floor`
+    var onGround: Bool { support == .floor || onDock }
 
     var isGrounded: Bool {
         switch support {
@@ -265,6 +293,11 @@ final class Pet {
         hideBehind = nil
         edgeSlack = 0
         parachuting = false
+        if atHome || ropeX != nil { home?.leave(id) }
+        atHome = false
+        ropeX = nil
+        ropeTop = nil
+        homeClip = nil
         if isClimbing { support = .air }
         session?.end()
         rider?.dismount(fall: true)
@@ -301,9 +334,11 @@ final class Pet {
             fflush(stdout)
         }
         brain.update(self, ctx, dt: dt)
+        if (atHome || ropeX != nil) && !(brain.current is GoHomeAction) { leaveHome() }
         updateBubble(dt, w)
         updateMemory(dt, w)
         updateParticles(dt)
+        updatePant(dt)
         updatePose(dt, w)
         syncWindow(cursor: w.cursor)
     }
@@ -422,6 +457,14 @@ final class Pet {
 
     private func stepPhysics(_ dt: CGFloat, _ w: WorldModel, _ pets: [Pet]) {
         let half = metrics.bodyWidth * 0.5
+        // 不在墙上了就不在绳梯上；从门里出来、整只都到了门下面，就不用再挡
+        if case .wall = support {} else { ropeX = nil; ropeTop = nil }
+        if let clip = homeClip, ropeX == nil, !atHome, pos.y + metrics.height * 1.6 < clip.minY { homeClip = nil }
+        // 保险：不在空中就不该撑着降落伞（雨伞、草裙……）。正常落地都会收，漏了的路径在这里兜底
+        if support != .air && support != .dragged && (parachuting || props.parachute > 0) {
+            parachuting = false
+            props.parachute = max(0, props.parachute - dt * 4)
+        }
         switch support {
         case .dragged:
             let target = w.cursor + dragOffset
@@ -458,6 +501,14 @@ final class Pet {
                 pos.y = top
                 vel.dy = -abs(vel.dy) * 0.3
             }
+            // Dock 是实心的一块：从两边低处横着过来撞到侧面就弹开（从上面掉下来由下面的落地检测接住）
+            if let d = w.dock(near: pos), pos.y < d.maxY - 1, pos.x > d.minX, pos.x < d.maxX,
+               !(prev.x > d.minX && prev.x < d.maxX) {
+                let left = prev.x <= d.minX
+                pos.x = left ? d.minX : d.maxX
+                vel.dx = (left ? -1 : 1) * abs(vel.dx) * 0.45
+                tilt.velocity += left ? 3 : -3
+            }
             // 落地检测：只在往下掉时检查（单向平台，从下往上可以穿过窗口和同伴）
             if vel.dy <= 0 {
                 if let host = landingHost(pets, fromY: prev.y) {
@@ -466,21 +517,36 @@ final class Pet {
                           // 平台表约 0.1 秒刷新一次：按窗口实时位置再核对，免得刚从边上掉下去又被旧平台接住
                           let lf = w.liveFrame(of: p.windowID), pos.x >= lf.minX - 4, pos.x <= lf.maxX + 4 {
                     land(.window(p.windowID), y: p.y)
-                } else if pos.y <= b.minY {
-                    land(.floor, y: b.minY)
+                } else if pos.y <= w.groundY(atX: pos.x, near: pos) {
+                    // 掉在 Dock 那一段（平台表还没刷新、或者从下面钻进去的）：落在 Dock 上；否则落在地上
+                    if let d = w.dock(near: pos), pos.x >= d.minX, pos.x <= d.maxX {
+                        land(.window(WorldModel.dockID), y: d.maxY)
+                    } else {
+                        land(.floor, y: w.groundY(atX: pos.x, near: pos))
+                    }
                 }
             }
 
         case .floor:
             let b = w.visibleFrame(near: pos)
-            if pos.y > b.minY + 2 {
-                // 走到了地面更低的另一块屏幕
+            // 刚读到 Dock、脚下正好是 Dock 那一段：算站在 Dock 上
+            if let d = w.dock(near: pos), pos.x >= d.minX, pos.x <= d.maxX {
+                land(.window(WorldModel.dockID), y: d.maxY)
+                return
+            }
+            let g = w.groundY(atX: pos.x, near: pos)
+            if pos.y > g + 2 {
+                // 走到了地面更低的另一块屏幕 / 刚读到 Dock，两边的地面其实更低
                 fall()
                 return
             }
-            pos.y = b.minY
+            pos.y = g
             applyWalking(dt, w)
-            pos.x = clamp(pos.x, b.minX + half - edgeSlack, b.maxX - half + edgeSlack)
+            // Dock 把地面隔成左右两段：贴着 Dock 那一侧不留余量（不钻进 Dock 里）
+            let span = w.floorSpan(near: pos)
+            let lo = span.lowerBound + half - (span.lowerBound <= b.minX + 1 ? edgeSlack : 0)
+            let hi = span.upperBound - half + (span.upperBound >= b.maxX - 1 ? edgeSlack : 0)
+            pos.x = lo <= hi ? clamp(pos.x, lo, hi) : (lo + hi) / 2
             timeOnSupport += Double(dt)
 
         case .window(let id):
@@ -634,8 +700,9 @@ final class Pet {
             return pos.x...pos.x
         case .floor:
             let b = w.visibleFrame(near: pos)
-            lo = b.minX + half - edgeSlack
-            hi = b.maxX - half + edgeSlack
+            let span = w.floorSpan(near: pos)
+            lo = span.lowerBound + half - (span.lowerBound <= b.minX + 1 ? edgeSlack : 0)
+            hi = span.upperBound - half + (span.upperBound >= b.maxX - 1 ? edgeSlack : 0)
         }
         return lo <= hi ? lo...hi : pos.x...pos.x
     }
@@ -662,8 +729,16 @@ final class Pet {
         } else if impact > 300 {
             sound(.land, intensity: Double(min(1, impact / 1600)))
         }
+        finishFall()
+        if case .window(let id) = s, let app = lastContext?.world.windows.first(where: { $0.id == id })?.owner {
+            remember(.visitedApp(app))
+        }
+    }
+
+    /// 落下来以后的收尾（落在地上、窗口上、同伴头上都走这里）：收起降落伞类的道具、清掉下落中的状态
+    func finishFall() {
         fallRolled = false
-        if parachuting {
+        if parachuting || props.parachute > 0 {
             parachuting = false
             props.parachute = 0
             sound(.land, intensity: 0.2)
@@ -673,9 +748,6 @@ final class Pet {
             // 鼻涕泡破了摔下来：懵
             dazedOnLanding = false
             react(.dizzy, 1.6)
-        }
-        if case .window(let id) = s, let app = lastContext?.world.windows.first(where: { $0.id == id })?.owner {
-            remember(.visitedApp(app))
         }
     }
 
@@ -749,6 +821,7 @@ final class Pet {
 
     /// 行为结束时清理它留下的临时状态
     func resetActionState() {
+        leaveHome()
         gesture = nil
         stopWalking()
         lookOverride = nil
@@ -760,8 +833,9 @@ final class Pet {
         stanceOverride = nil
         facingOverride = nil
         climbVelocity = 0
-        // 行为结束时还挂在墙上 / 天花板上：松手
+        // 行为结束时还挂在墙上 / 天花板上 / 光标上：松手
         if isClimbing { letGo() }
+        releaseCursor()
         speech = nil
         props.held = nil
     }
@@ -785,6 +859,35 @@ final class Pet {
         if isGrounded { hop(vy: 260, vx: 0) }
         spawnHearts(1)
     }
+
+    // MARK: - 抓着光标挂着
+
+    /// 伸手抓住光标：之后跟着光标走（用拖拽的物理和姿势），头顶贴着光标尖
+    func grabCursor() {
+        let top = species.renderer.anchors(for: pose, metrics: metrics).headTop
+        dragOffset = CGVector(dx: -top.x, dy: -(top.y + 2))
+        dragVelocity = .zero
+        dragMoved = false
+        pouncing = false
+        parachuting = false
+        props.parachute = 0
+        lastSupportFrame = nil
+        support = .dragged
+        hangingOnCursor = true
+    }
+
+    /// 松手：按光标最近的速度甩出去。
+    /// 是它自己扑上去抓的，不算"被拎起 / 被甩 / 摔晕"：不记进成长记录，落地按自己跳的算（不摔晕，也不影响对主人的信任）
+    func releaseCursor() {
+        guard hangingOnCursor else { return }
+        hangingOnCursor = false
+        support = .air
+        airOwnedByAction = true
+        vel = (dragVelocity * 0.6).clamped(to: 1400)
+    }
+
+    /// 光标最近的移动速度（点/秒），挂着时用来判断是不是被甩了
+    var hangSpeed: CGFloat { dragVelocity.length }
 
     // MARK: - 鼠标操作（来自 PetView）
 
@@ -1006,7 +1109,7 @@ final class Pet {
             }
         } else if isSleeping {
             expr = sleepSmile > 0 ? .happy : .sleeping
-        } else if support == .dragged {
+        } else if support == .dragged && !hangingOnCursor {
             expr = vel.length > 900 ? .surprised : .normal
         } else if let e = expressionOverride {
             expr = e
@@ -1017,7 +1120,8 @@ final class Pet {
         // 呼吸：睡觉时更慢更深
         let breathRate = isSleeping ? 1.4 : 2.2
         let breathAmp: CGFloat = isSleeping ? 0.035 : 0.015
-        let breath = 1 + CGFloat(sin(age * breathRate)) * breathAmp
+        breathPhase = (breathPhase + dt * breathRate).truncatingRemainder(dividingBy: 2 * .pi)
+        let breath = 1 + CGFloat(sin(breathPhase)) * breathAmp
         let sy = clamp(squash.value, 0.5, 1.5) * breath
         let sx = 1 + (1 - squash.value) * 0.8
 
@@ -1065,9 +1169,10 @@ final class Pet {
         if case .window(let id) = support, w.stageThumbnails.contains(id), let f = w.liveFrame(of: id) {
             pose.groundSlope = (w.topInset(of: id, frame: f, x: pos.x - 10) - w.topInset(of: id, frame: f, x: pos.x + 10)) / 20
         }
-        if let id = hideBehind, support == .floor, let f = w.liveFrame(of: id) {
+        if let id = hideBehind, onGround, let f = w.liveFrame(of: id) {
             pose.occluders = [f.offsetBy(dx: -pos.x, dy: -pos.y)]
         }
+        if let clip = homeClip { pose.occluders.append(clip.offsetBy(dx: -pos.x, dy: -pos.y)) }
     }
 
     /// 由物理状态和行为指定推出站姿
@@ -1108,14 +1213,33 @@ final class Pet {
 
     // MARK: - 同步窗口
 
+    static let aboveDockLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+
     private func syncWindow(cursor: CGPoint) {
         panel.setFrameOrigin(NSPoint(x: pos.x - anchor.x, y: pos.y - anchor.y))
+        // Dock 在普通浮动窗口上面（第 20 层）：宠物身子碰到 Dock 那一块时抬到 Dock 上面一层，
+        // 不然坐在 Dock 边上垂下来的腿、贴着 Dock 走的身子会被 Dock 盖住。离开就放回原来的层（不压着菜单、档案窗口这些）
+        let nearDock = lastContext?.world.dock.map { $0.insetBy(dx: -metrics.bodyWidth, dy: 0).intersects(bodyRect.insetBy(dx: 0, dy: -40)) } ?? false
+        let level: NSWindow.Level = nearDock ? Pet.aboveDockLevel : .floating
+        if panel.level != level { panel.level = level }
         // 只有鼠标在身上时才接收点击，其余区域点击穿透到下面的窗口
         // 躲在窗口后面的部分不接收点击（让给前面的窗口）
         let hidden = pose.occluders.contains { $0.offsetBy(dx: pos.x, dy: pos.y).contains(cursor) }
-        let hot = support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden)
+        let hot = !hangingOnCursor && !atHome && (support == .dragged || (bodyRect.insetBy(dx: -6, dy: -6).contains(cursor) && !hidden))
         if panel.ignoresMouseEvents == hot { panel.ignoresMouseEvents = !hot }
-        view.needsDisplay = true
+        // 睡着时每秒画 15 次就够（呼吸、Zz 都是慢动作）；在家里整只不画，偶尔刷一下就行。被拎着、在动的照常每帧画
+        // 醒着原地不动（窗口位置没变）：每秒画 30 次就够，原版动画本身最多每秒十几帧。
+        // 窗口一挪就每帧画：像素感的格子按屏幕对齐，位置变了这一帧必须重画，不然身子会和窗口错开半格抖
+        framesSinceDraw += 1
+        let origin = panel.frame.origin
+        let moved = origin != lastDrawOrigin
+        let every = atHome ? 30 : moved || support == .dragged ? 1 : isSleeping && vel == .zero ? 4 : 2
+        // 屏幕睡了 / 锁着：不画（攒着的帧数让屏幕一亮就马上补画一次）
+        if framesSinceDraw >= every && !Pacing.unseen {
+            framesSinceDraw = 0
+            lastDrawOrigin = origin
+            view.needsDisplay = true
+        }
     }
 }
 

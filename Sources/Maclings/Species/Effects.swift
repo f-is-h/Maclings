@@ -16,6 +16,20 @@ struct Particle {
 
 /// 所有物种共用的特效（爱心、Zzz、尘土、汗滴、头晕星星、影子）
 enum EffectsRenderer {
+    /// 睡觉的 z：画成矢量路径（字形轮廓只取一次），不走文字渲染。
+    /// 文字渲染会按画到屏幕上的实际大小缓存字形位图，z 飘起来时一直在变大，每帧一份新缓存、一直不释放（睡一晚上涨几百 MB）
+    static let zzzFontSize: CGFloat = 16
+    static let zBaseline: CGFloat = -NSFont.systemFont(ofSize: zzzFontSize, weight: .heavy).descender
+    static let zPath: CGPath = {
+        let font = NSFont.systemFont(ofSize: zzzFontSize, weight: .heavy) as CTFont
+        var ch: [UniChar] = Array("z".utf16)
+        var g: [CGGlyph] = [0]
+        guard CTFontGetGlyphsForCharacters(font, &ch, &g, 1), let p = CTFontCreatePathForGlyph(font, g[0], nil) else {
+            return CGPath(rect: CGRect(x: 0, y: 0, width: 8, height: 8), transform: nil)
+        }
+        return p
+    }()
+
     private static let heartColor = CGColor(srgbRed: 1.0, green: 0.42, blue: 0.55, alpha: 1)
     private static let dustColor = CGColor(srgbRed: 0.85, green: 0.84, blue: 0.80, alpha: 1)
     private static let sweatColor = CGColor(srgbRed: 0.45, green: 0.72, blue: 1.0, alpha: 1)
@@ -71,8 +85,15 @@ enum EffectsRenderer {
                 fillHeart(ctx, center: p.pos, size: p.size * (0.5 + 0.5 * pop))
             case .zzz:
                 ctx.setAlpha(t < 0.2 ? t / 0.2 : (1 - t) / 0.8)
-                let font = NSFont.systemFont(ofSize: p.size * (0.7 + 0.5 * t), weight: .heavy)
-                ("z" as NSString).draw(at: p.pos, withAttributes: [.font: font, .foregroundColor: zzzColor])
+                // 矢量路径按大小缩放（见 zPath 的说明）
+                ctx.translateBy(x: p.pos.x, y: p.pos.y)
+                let s = p.size * (0.7 + 0.5 * t) / EffectsRenderer.zzzFontSize
+                ctx.scaleBy(x: s, y: s)
+                // 原来按文字画时 draw(at:) 的点是字框左下角，字形本身离底边有一点（下行部分）：往上挪一点保持原来的位置
+                ctx.translateBy(x: 0, y: EffectsRenderer.zBaseline)
+                ctx.addPath(EffectsRenderer.zPath)
+                ctx.setFillColor(zzzColor.cgColor)
+                ctx.fillPath()
             case .sweat:
                 ctx.setAlpha(1 - t)
                 ctx.setFillColor(sweatColor)

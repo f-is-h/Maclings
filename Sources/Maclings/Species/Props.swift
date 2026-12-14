@@ -11,11 +11,15 @@ enum PropsRenderer {
     static func drawBehind(in ctx: CGContext, props: PropState, anchors: PetAnchors, style: RenderStyle,
                            pose: PetPose, metrics: PetMetrics) {
         guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 || props.parachute > 0.01
-                || !pose.climbHolds.isEmpty || props.level(props.umbrellaUp, props.umbrellaOn) > 0.01 || props.snowman > 0.01 else { return }
+                || !pose.climbHolds.isEmpty || props.level(props.umbrellaUp, props.umbrellaOn) > 0.01 || props.snowman > 0.01
+                || props.doodle > 0.01 else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
             if !pose.climbHolds.isEmpty && pose.stance == .climb { s.climbHolds() }
-            if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX) }
+            if props.snowman > 0.01 { s.snowman(props.snowman, dx: props.snowmanDX, headAt: props.snowmanHeadAt, spin: props.snowmanSpin) }
+            if props.doodle > 0.01 && props.doodleFade > 0.01 {
+                s.doodle(props.doodle, fade: props.doodleFade, dx: props.doodleDX, kind: props.doodleKind, color: Pal.rgb(props.doodleColor))
+            }
             let um = props.level(props.umbrellaUp, props.umbrellaOn)
             if um > 0.01 && props.parachute < 0.01 {
                 // 从手里掏出收着的伞，"啪"地撑开；收伞倒过来
@@ -663,15 +667,25 @@ private struct Scene {
         }
     }
 
-    /// 雪人：先滚出下面的大球，再放上脑袋，最后安上眼睛和胡萝卜鼻子
-    func snowman(_ v: CGFloat, dx: CGFloat) {
-        let k = max(14, m.bodyWidth * 0.32)
-        let b1 = min(1, v / 0.45), b2 = min(1, max(0, (v - 0.45) / 0.35)), face = v > 0.85
-        let r1 = k * 0.62 * b1, r2 = k * 0.42 * b2
+    /// 雪人：先滚出下面的大球，再放上脑袋，最后安上眼睛和胡萝卜鼻子。
+    /// headAt 不为空时脑袋还在手里 / 头顶上（脑袋底部的位置），这时还没有脸
+    func snowman(_ v: CGFloat, dx: CGFloat, headAt: CGPoint?, spin: CGFloat) {
+        let (r1, r2) = SnowmanShape.radii(v, m)
+        let face = v > 0.85 && headAt == nil
         let c1 = CGPoint(x: dx, y: r1)
-        if r1 > 0.5 { p.circle(c1, r1, fill: Pal.white, stroke: Pal.snowLine) }
+        if r1 > 0.5 {
+            p.circle(c1, r1, fill: Pal.white, stroke: Pal.snowLine)
+            // 滚着的时候球上的几粒雪渣跟着转，看得出在滚
+            if !face && r1 > 4 {
+                let e = p.px ? p.s * 0.5 : max(0.8, r1 * 0.08)
+                for k in 0..<3 {
+                    let ang = -spin + CGFloat(k) * 2.1
+                    p.circle(CGPoint(x: c1.x + cos(ang) * r1 * 0.55, y: c1.y + sin(ang) * r1 * 0.55), e, fill: Pal.snowLine)
+                }
+            }
+        }
         guard r2 > 0.5 else { return }
-        let c2 = CGPoint(x: dx, y: r1 * 2 + r2 * 0.85)
+        let c2 = headAt.map { CGPoint(x: $0.x, y: $0.y + r2) } ?? CGPoint(x: dx, y: r1 * 2 + r2 * 0.85)
         p.circle(c2, r2, fill: Pal.white, stroke: Pal.snowLine)
         guard face else { return }
         let e = p.px ? p.s * 0.5 : max(1.1, r2 * 0.1)
@@ -686,6 +700,37 @@ private struct Scene {
         // 两颗纽扣
         p.circle(CGPoint(x: c1.x, y: c1.y + r1 * 0.3), e, fill: Pal.outline)
         p.circle(CGPoint(x: c1.x, y: c1.y - r1 * 0.15), e, fill: Pal.outline)
+    }
+
+    // MARK: 涂鸦
+
+    /// 涂鸦：按笔画顺序一笔一笔画出来（v 是画到哪了），擦的时候整体变淡。画在身边离地面一点的"屏幕上"
+    func doodle(_ v: CGFloat, fade: CGFloat, dx: CGFloat, kind: Int, color: CGColor) {
+        let strokes = Doodle.strokes(kind)
+        let size = Doodle.halfSize(m, cell: p.px ? p.s : 0)
+        let c = CGPoint(x: dx, y: size + 6)
+        func pt(_ q: CGPoint) -> CGPoint { CGPoint(x: c.x + q.x * size, y: c.y + q.y * size) }
+        // 按总长度分配进度
+        let lengths = strokes.map { s in zip(s, s.dropFirst()).reduce(CGFloat(0)) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) } }
+        var left = lengths.reduce(0, +) * min(1, v)
+        let path = CGMutablePath()
+        for (s, len) in zip(strokes, lengths) where left > 0 && s.count > 1 {
+            path.move(to: pt(s[0]))
+            if left >= len {
+                for q in s.dropFirst() { path.addLine(to: pt(q)) }
+            } else {
+                var rest = left
+                for (a, b) in zip(s, s.dropFirst()) {
+                    let d = hypot(b.x - a.x, b.y - a.y)
+                    if rest >= d { path.addLine(to: pt(b)); rest -= d; continue }
+                    let t = d > 0 ? rest / d : 0
+                    path.addLine(to: pt(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)))
+                    break
+                }
+            }
+            left -= len
+        }
+        p.stroke(path, color.copy(alpha: fade) ?? color, width: p.px ? p.s : 2.2)
     }
 
     // MARK: 打架烟尘
@@ -869,8 +914,9 @@ private struct Scene {
     /// 举在手上的雨伞：伞柄从手往上，伞面在头顶上方。0…0.3 是收着的一根，之后"啪"地撑开
     func umbrella(_ v: CGFloat) {
         let open = min(1, max(0, v))
-        // 举伞的是高的那只手
-        let h = a.hand.y >= a.otherHand.y ? a.hand : a.otherHand
+        // 站着、走着举伞固定用朝前的那只手（不挑"高的那只"：走路时两只手轮流在上，伞会每一步在前后手之间跳）。
+        // 走路时手要稳，由绘制器在 umbrellaUp 时给出不跟着摆的手。拿伞当降落伞往下飘时还是用举高的那只
+        let h = pose.grounded || a.hand.y >= a.otherHand.y ? a.hand : a.otherHand
         let ceiling = m.height + 150 - 4
         let line = p.px ? p.s : 1.2
         // 伞柄竖直举在手的正上方，伞面高过头顶一截
@@ -1136,7 +1182,7 @@ private struct Scene {
         for i in 0..<n {
             let fi = CGFloat(i)
             let range: CGFloat = 12
-            let d = (t * 9 * (0.8 + 0.4 * k) + fi * 5.3).truncatingRemainder(dividingBy: range)
+            let d = (CGFloat(pose.props.sweatClock ?? Double(t * 9 * (0.8 + 0.4 * k))) + fi * 5.3).truncatingRemainder(dividingBy: range)
             let s: CGFloat = i % 2 == 0 ? -1 : 1
             let x0 = brow.x + side.dx * headR * 0.9 * s + up.dx * 2 * fi
             let y0 = brow.y + side.dy * headR * 0.9 * s + up.dy * 2 * fi
@@ -1146,19 +1192,36 @@ private struct Scene {
             ctx.restoreGState()
         }
         // 头顶的白雾：一口一口地喘，呼出来的一团慢慢变大、往上飘、变淡。
-        // 只在真喘得厉害时有；爬墙时只在停下来歇的时候喘（边爬边冒一闪一闪的，像出了故障）
-        guard k > 0.35, pose.stance != .climb || pose.climbResting || pose.climbPhase < 0 else { return }
-        let ph = (t * (0.6 + 0.4 * k)).truncatingRemainder(dividingBy: 1)
-        var c = CGPoint(x: a.headTop.x + up.dx * (4 + ph * 7) + side.dx * headR * 0.35,
-                        y: a.headTop.y + up.dy * (4 + ph * 7) + side.dy * headR * 0.35 + ph * 3)
+        // 什么时候喘由宠物决定（props.pant，慢慢淡入淡出），这里只乘上它
+        let pant = min(1, max(0, pose.props.pant))
+        guard pant > 0.01 else { return }
+        let ph = CGFloat(pose.props.pantClock ?? Double(t * (0.6 + 0.4 * k))).truncatingRemainder(dividingBy: 1)
+        // 白雾飘在空中，不跟着脑袋的小动作走：位置和朝向用宠物平滑过的 pantAt / pantFacing（见 PropState）
+        let top = pose.props.pantAt ?? a.headTop
+        // "上"：站着、走着就是正上方；爬墙、倒挂这类身子转了的（Clawd 倒挂头朝下，Codex 倒挂身子是正的）按身体中心 → 头顶算
+        //（汗珠用的"脸 → 头顶"会随视线、原版帧一格一格地动，白雾跟着歪来歪去也像在抖）
+        var pup = CGVector(dx: 0, dy: 1)
+        switch pose.stance {
+        case .climb, .mantle, .dragged, .hang:
+            let v = CGVector(dx: top.x - a.body.midX, dy: top.y - a.body.midY)
+            let l = max(1, (v.dx * v.dx + v.dy * v.dy).squareRoot())
+            pup = CGVector(dx: v.dx / l, dy: v.dy / l)
+        default: break
+        }
+        let fac = min(1, max(-1, pose.props.pantFacing ?? pose.facing))
+        let pside = CGVector(dx: pup.dy * fac * away, dy: -pup.dx * fac * away)
+        let pr = m.bodyWidth * 0.5   // 脑袋半径用固定值，不跟着每帧的挂载点变
+        var c = CGPoint(x: top.x + pup.dx * (4 + ph * 7) + pside.dx * pr * 0.35,
+                        y: top.y + pup.dy * (4 + ph * 7) + pside.dy * pr * 0.35 + ph * 3)
         if pose.stance == .hang {
             // 倒挂时头顶就是天花板（菜单栏），白雾挪到脑袋侧面，往外飘
-            c = CGPoint(x: brow.x + dir * (headR + 5 + ph * 7), y: brow.y - 2 + ph * 2)
+            let hc = CGPoint(x: (top.x + a.body.midX) / 2, y: (top.y + a.body.midY) / 2)
+            c = CGPoint(x: hc.x + fac * (pr + 5 + ph * 7), y: hc.y - 2 + ph * 2)
         }
         let r = (2.2 + 3.2 * ph) * (0.7 + 0.5 * k)
         ctx.saveGState()
         // 淡入淡出：一口气的开头和结尾都看不见，不会突然冒出来又突然消失
-        ctx.setAlpha(sin(.pi * ph) * (0.25 + 0.35 * k))
+        ctx.setAlpha(sin(.pi * ph) * (0.25 + 0.35 * k) * pant)
         let puff = CGMutablePath()
         for (dx, dy, rr) in [(-0.7, 0.0, 0.75), (0.0, 0.35, 1.0), (0.75, 0.05, 0.7)] as [(CGFloat, CGFloat, CGFloat)] {
             puff.addEllipse(in: CGRect(x: c.x + dx * r - r * rr, y: c.y + dy * r - r * rr, width: r * rr * 2, height: r * rr * 2))
@@ -1343,4 +1406,14 @@ enum Pal {
     static let holdPurple = rgb(0x9b7fd6)
     static let holdYellow = rgb(0xf2cf4a)
     static let holdPink = rgb(0xee7fa6)
+}
+
+/// 雪人的尺寸：行为层（滚球时球贴着手、脑袋放到哪）和道具层共用
+enum SnowmanShape {
+    /// 进度 v 时身子和脑袋的半径：0…0.45 滚身子，0.45…0.8 团脑袋
+    static func radii(_ v: CGFloat, _ m: PetMetrics) -> (body: CGFloat, head: CGFloat) {
+        let k = max(14, m.bodyWidth * 0.32)
+        let b1 = min(1, v / 0.45), b2 = min(1, max(0, (v - 0.45) / 0.35))
+        return (k * 0.62 * b1, k * 0.42 * b2)
+    }
 }

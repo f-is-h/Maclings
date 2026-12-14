@@ -194,6 +194,16 @@ enum SystemEventReactions {
         }
     }
 
+    /// 你走开了还没回来，可宠物醒着（鼻涕泡破了吓醒、被同伴碰醒……醒了就不再"等你回来"）：
+    /// 过一会儿迷迷糊糊地再睡下。AppDelegate 每 30 秒叫一次
+    static func keepAsleep(pets: [Pet], ctx: BrainContext) {
+        guard SystemEvents.shared.away else { return }
+        for pet in pets where pet.isAlive && !pet.isSleeping && !pet.sleepHold && !pet.atHome
+            && pet.session == nil && pet.support != .dragged {
+            react(.userAway, pet, ctx)
+        }
+    }
+
     private static func react(_ e: SystemEvents.Event, _ pet: Pet, _ ctx: BrainContext) {
         if case .userBack = e, pet.sleepHold || pet.isSleeping {
             // 你回来时它们还睡着：先让你看一会儿睡相，再慢慢醒过来，打个大哈欠、伸懒腰

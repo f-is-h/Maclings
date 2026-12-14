@@ -188,6 +188,17 @@ struct PropState {
     /// 堆雪人：0 没有 … 1 堆好了；snowmanDX 是雪人相对脚底的水平位置
     var snowman: CGFloat = 0
     var snowmanDX: CGFloat = 0
+    /// 雪人的脑袋不在身子上、还拿在手里 / 举在头上时，脑袋底部在哪（本地坐标，由行为按挂载点算好）；nil 就放在身子上
+    var snowmanHeadAt: CGPoint?
+    /// 滚雪球时大球转了多少（弧度），画球上的几粒雪渣跟着转
+    var snowmanSpin: CGFloat = 0
+    /// 涂鸦（0.5.0）：画到哪了 0 没有 … 1 画完；doodleFade 1 清楚 … 0 擦掉了；
+    /// doodleDX 是涂鸦中心相对脚底的水平位置，doodleKind 画什么（`Doodle`），doodleColor 蜡笔颜色
+    var doodle: CGFloat = 0
+    var doodleFade: CGFloat = 1
+    var doodleDX: CGFloat = 0
+    var doodleKind = 0
+    var doodleColor: UInt32 = 0xe5484d
     /// 打架时的烟尘团强度 0…1，以及中心相对脚底的水平偏移（点）。只由打架双方中的一只来画
     var fightCloud: CGFloat = 0
     var fightCloudDX: CGFloat = 0
@@ -199,6 +210,19 @@ struct PropState {
     var fallGear: FallGear = .parachute
     /// 累了（体力快用完）：0 不累 … 1 快撑不住（冒汗、喘气）
     var tired: CGFloat = 0
+    /// 头顶那团喘气白雾现在有多明显（0 … 1）。由宠物每帧慢慢推近目标值，绘制器只乘上它：
+    /// 该不该喘的条件哪怕来回跳一两帧，画面上也只是淡一点，不会一帧亮一帧灭
+    var pant: CGFloat = 0
+    /// 白雾跟着的头顶位置和朝向（本地坐标），由宠物每帧平滑地追过去。
+    /// 白雾飘在空中，不该跟着脑袋的小动作抖（Clawd 喘气的原版帧里脑袋每零点几秒挪一格，白雾跟着左右跳就像在闪）；
+    /// 转身时也是从一边滑到另一边。快照里不给就直接用当前的头顶和朝向
+    var pantAt: CGPoint?
+    var pantFacing: CGFloat?
+    /// 喘气、汗珠往下滑的进度（圈数），由宠物每帧按当前快慢累加。
+    /// 不能在绘制器里写成 time × 随"累"变的速率：累一变（恢复体力时每帧都在变），相位就跳 time × Δ速率，
+    /// 跑了一刻钟以后每帧能跳半圈，白雾一帧大一帧小，就是"极快地闪"。快照里不给就按 time 算（快照里累是固定的）
+    var pantClock: Double?
+    var sweatClock: Double?
 }
 
 /// 从高处落下时的减速方式。通用的两种道具（降落伞、雨伞）每个物种都能用；
@@ -283,6 +307,11 @@ struct PetPose {
     var moveTime: Double = 0
     /// 走路的步子进度（圈数，一圈左右各迈一步），按走过的距离推进，见 `PetMetrics.gaitStep`
     var gaitPhase: CGFloat = 0
+    /// 像素感：这一帧身体被往左挪了多少点（对齐到像素格，见 `PixelArt`）。
+    /// 钉在屏幕上的东西（走路着地的脚）要往右补回这么多，不然每帧会抖一格。只在绘制时设置，行为层不用管
+    var pixelShiftX: CGFloat = 0
+    /// 像素感：这一帧的格子大小（点），0 表示没开。绘制器按它把描边加粗到至少一格，不然细线会被糊掉
+    var pixelCell: CGFloat = 0
     /// 落地后过了多久
     var sinceLanded: Double = 99
     /// 想蹲多低：1 正常，越小蹲得越低（蓄力跳之类）

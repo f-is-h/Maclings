@@ -44,7 +44,7 @@ extension Pet {
 
     /// 往下掉时会不会落到某只同伴头上
     func landingHost(_ pets: [Pet], fromY prevY: CGFloat) -> Pet? {
-        for q in pets where q !== self && q.isAlive && q.rider == nil && !q.hidden {
+        for q in pets where q !== self && q.isAlive && q.rider == nil && !q.hidden && !q.atHome {
             switch q.support {
             case .dragged, .air, .floating, .wall, .ceiling: continue
             default: break
@@ -79,6 +79,8 @@ extension Pet {
         host.squash.value = min(host.squash.value, 1 - min(0.25, 0.08 + impact / 4000))
         host.notice(self)
         pos = host.mountPoint(sitting: sitting)
+        // 和落在地上一样收尾：撑着降落伞落到同伴头上，伞要收起来（以前漏了，伞会一直撑着）
+        finishFall()
         // 上面那只的窗口要在下面那只之上，点击也先给上面那只
         panel.order(.above, relativeTo: host.panel.windowNumber)
         if sitting {
@@ -117,11 +119,13 @@ extension Pet {
         let hour = Calendar.current.component(.hour, from: Date())
         let late = hour >= 23 || hour < 5
         let ownerActive = w.cursorStillTime < 90
-        memory.tick(dt: dt, awake: !isSleeping, ownerActive: ownerActive, lateNight: late && ownerActive)
+        // 在小组件之家里睡觉也算睡着（那时 isSleeping 是 false：不画、不做睡相，只是在家里睡）
+        let asleep = isSleeping || sleepingAtHome
+        memory.tick(dt: dt, awake: !asleep, ownerActive: ownerActive, lateNight: late && ownerActive)
 
         // 高频统计攒一攒再记
         walkedAccum += Double(abs(walkVelocity)) * dt
-        if isSleeping { sleptAccum += dt }
+        if asleep { sleptAccum += dt }
         if walkedAccum > 200 { memory.record(.walked(points: walkedAccum)); walkedAccum = 0 }
         if sleptAccum > 30 { memory.record(.slept(seconds: sleptAccum)); sleptAccum = 0 }
         // 被摸：一次摸完（不再是被摸的反应）就记一笔

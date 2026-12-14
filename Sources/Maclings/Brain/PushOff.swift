@@ -147,7 +147,8 @@ final class PushedAngryAction: PetAction {
 extension Behaviors {
     /// 两只站在同一个窗口顶上，对方站在边上：可能偷偷推它下去
     static func pushOffCandidates(_ pet: Pet, _ ctx: BrainContext) -> [Candidate] {
-        guard !ctx.quiet, case .window(let id) = pet.support, pet.systemReady("pushOff"), pet.age > 30,
+        // 使坏是恶作剧：活泼等级「乖巧」时不做
+        guard Mischief.allows(1), !ctx.quiet, case .window(let id) = pet.support, pet.systemReady("pushOff"), pet.age > 30,
               let f = ctx.world.liveFrame(of: id) else { return [] }
         var out: [Candidate] = []
         for other in ctx.pets where Social.canPair(pet, other, maxDistance: 160) && !Social.recentlyFought(ctx, pet, other) {

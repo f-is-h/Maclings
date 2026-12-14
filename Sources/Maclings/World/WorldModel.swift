@@ -50,14 +50,43 @@ final class WorldModel {
     private var knownIDs: Set<CGWindowID> = []
     private var firstRefresh = true
 
+    /// 桌面小组件（0.5.0）：属于通知中心、在桌面层（比所有普通窗口都低）。上面有地方时可以站
+    // Dock：有辅助功能权限、放在主屏底下时读到它真正占的那块（只有图标那一条，不是整条底边）。
+    // 读得到时 Dock 是一块平台（id = dockID，和窗口顶一样能站、能从边上跳下去），它两边的地面是屏幕真正的底边；
+    // 读不到时照旧：整条底边按 Dock 高度当地面
+    static let dockID: CGWindowID = 0x7FFF_D0C0
+    /// Dock 那一块（x 是 Dock 的左右，y 从屏幕底边到 Dock 顶 = 可用区域底边）
+    private(set) var dock: CGRect?
+    private var dockReadIn = 0
+
+    private(set) var widgets: [WindowInfo] = []
+    private var widgetIDs: Set<CGWindowID> = []
+    private var widgetRefreshIn = 0
+    private lazy var widgetOwnerPID: pid_t? = NSRunningApplication.runningApplications(
+        withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier
+
     private var liveFrameCache: [CGWindowID: CGRect] = [:]
     private var missingCache: Set<CGWindowID> = []
+    private var liveCacheAge = 0.0
+    /// 上一次查到的位置、最近一次发现窗口在动的时间：用来判断要不要每帧都问
+    private var liveLast: [CGWindowID: CGRect] = [:]
+    private var lastLiveMove = -10.0
 
     // MARK: - 每帧
 
     func beginFrame(dt: Double) {
-        liveFrameCache.removeAll(keepingCapacity: true)
-        missingCache.removeAll(keepingCapacity: true)
+        // 窗口实时位置：每次问都要跨进程等窗口服务器回话（醒着时主线程七成的时间耗在这上面），所以不每帧都问。
+        // - 按着鼠标（可能在拖窗口）、窗口刚动过的半秒内：每帧问，站在被拖动的窗口上要跟得紧
+        // - 平时每 0.1 秒问一次（程序挪窗口、分屏快捷键这种最多慢 0.1 秒，之后进入"在动"每帧跟）
+        // - 都睡着时 0.25 秒一次
+        liveCacheAge += dt
+        let hot = NSEvent.pressedMouseButtons != 0 || clock - lastLiveMove < 0.5
+        let every = Pacing.calm ? 0.25 : hot ? 0 : 0.1
+        if liveCacheAge >= every {
+            liveCacheAge = 0
+            liveFrameCache.removeAll(keepingCapacity: true)
+            missingCache.removeAll(keepingCapacity: true)
+        }
 
         let p = NSEvent.mouseLocation
         let raw = (p - cursor) * CGFloat(1 / dt)
@@ -160,12 +189,93 @@ final class WorldModel {
         newWindows.removeAll { clock - $0.at > 1.5 }
         knownIDs = ids
         firstRefresh = false
+        // 小组件很少动：每秒读一次就够（读窗口列表不便宜）
+        widgetRefreshIn -= 1
+        if widgetRefreshIn <= 0 {
+            widgetRefreshIn = 10
+            refreshWidgets()
+        }
+        DesktopIcons.shared.refreshIfNeeded()
+        // Dock 很少变：每 2 秒读一次（读辅助功能树要几毫秒）
+        dockReadIn -= 1
+        if dockReadIn <= 0 {
+            dockReadIn = 20
+            refreshDock()
+        }
         rebuildPlatforms()
+    }
+
+    private func refreshDock() {
+        guard let f = DockWatcher.dockFrame(), let main = screenFrames.first, let vf = visibleFrames.first,
+              vf.minY - main.minY > 8, f.width > 40, f.minX >= main.minX - 1, f.maxX <= main.maxX + 1 else {
+            dock = nil; return
+        }
+        dock = CGRect(x: f.minX, y: main.minY, width: f.width, height: vf.minY - main.minY)
+    }
+
+    /// 这块屏幕上 Dock 那一块（Dock 不在这块屏幕、读不到时 nil）
+    func dock(near p: CGPoint) -> CGRect? {
+        guard let d = dock, let main = screenFrames.first, screenFrame(near: p) == main else { return nil }
+        return d
+    }
+
+    /// 某点所在屏幕的整块范围（不在任何屏幕内就找最近的）
+    func screenFrame(near p: CGPoint) -> CGRect {
+        if let f = screenFrames.first(where: { $0.contains(p) }) { return f }
+        return screenFrames.min(by: { dist2($0, p) < dist2($1, p) }) ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+    }
+
+    private func dist2(_ f: CGRect, _ p: CGPoint) -> CGFloat {
+        let dx = max(f.minX - p.x, 0, p.x - f.maxX), dy = max(f.minY - p.y, 0, p.y - f.maxY)
+        return dx * dx + dy * dy
+    }
+
+    /// 地面高度：Dock 读得到时，Dock 左右两边是屏幕真正的底边、Dock 那一段是 Dock 顶；否则是可用区域底边
+    func groundY(atX x: CGFloat, near p: CGPoint) -> CGFloat {
+        let b = visibleFrame(near: p)
+        guard let d = dock(near: p) else { return b.minY }
+        return x >= d.minX && x <= d.maxX ? d.maxY : d.minY
+    }
+
+    /// 站在地上（不是 Dock 上）时能走的那一段：Dock 读得到时被 Dock 隔成左右两段
+    func floorSpan(near p: CGPoint) -> ClosedRange<CGFloat> {
+        let b = visibleFrame(near: p)
+        guard let d = dock(near: p) else { return b.minX...b.maxX }
+        return p.x < d.midX ? b.minX...max(b.minX, d.minX) : min(b.maxX, d.maxX)...b.maxX
+    }
+
+    func isWidget(_ id: CGWindowID) -> Bool { widgetIDs.contains(id) }
+
+    private func refreshWidgets() {
+        if widgetOwnerPID == nil || NSRunningApplication(processIdentifier: widgetOwnerPID!) == nil {
+            widgetOwnerPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier
+        }
+        guard let owner = widgetOwnerPID,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            widgets = []; widgetIDs = []; return
+        }
+        var out: [WindowInfo] = []
+        for d in list {
+            guard let pid = d[kCGWindowOwnerPID as String] as? pid_t, pid == owner,
+                  let layer = d[kCGWindowLayer as String] as? Int, layer < 0,
+                  let id = (d[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                  let bd = d[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary),
+                  r.width >= 100, r.height >= 100,
+                  // 盖满整块屏幕的（通知中心本身的背景之类）不算
+                  !screenFrames.contains(where: { $0.width <= r.width + 1 && $0.height <= r.height + 1 }) else { continue }
+            out.append(WindowInfo(id: id, pid: pid, owner: "小组件", frame: toCocoa(r)))
+        }
+        widgets = out
+        widgetIDs = Set(out.map(\.id))
     }
 
     private func rebuildPlatforms() {
         var out: [Platform] = []
-        for (i, w) in windows.enumerated() {
+        // 小组件、桌面图标排在所有窗口后面：普通窗口都在它们前面，盖住顶边的部分站不了
+        let icons = DesktopIcons.shared.icons.map { WindowInfo(id: $0.id, pid: 0, owner: "桌面图标", frame: $0.frame) }
+        let all = windows + widgets + icons
+        for (i, w) in all.enumerated() {
             let y = w.frame.maxY - topInset(of: w.id, frame: w.frame)
             let vf = visibleFrame(near: CGPoint(x: w.frame.midX, y: y - 1))
             // 贴着菜单栏的窗口（最大化）顶上站不下
@@ -181,7 +291,7 @@ final class WorldModel {
             // 前台调度缩略图上下只隔十几点，宠物又浮在所有窗口上面，只扣真正压住顶边的
             let thumb = stageThumbnails.contains(w.id)
             for j in 0..<i {
-                let f = windows[j].frame
+                let f = all[j].frame
                 guard f.minY < y + (thumb ? 2 : 30), f.maxY > y - 2 else { continue }
                 segs = segs.flatMap { s -> [(CGFloat, CGFloat)] in
                     if f.maxX <= s.0 || f.minX >= s.1 { return [s] }
@@ -195,7 +305,21 @@ final class WorldModel {
                 out.append(Platform(windowID: w.id, y: y, minX: s.0, maxX: s.1, windowMinX: w.frame.minX))
             }
         }
+        // Dock 在所有窗口上面，不会被挡
+        if let d = dock { out.append(Platform(windowID: WorldModel.dockID, y: d.maxY, minX: d.minX, maxX: d.maxX, windowMinX: d.minX)) }
         platforms = out
+    }
+
+    /// 窗口 id 的竖直侧边 x 上、ys 这一段有没有被它前面的窗口挡住（windows 按从前到后排）。
+    /// 宠物的窗口浮在所有窗口上面，爬着的边被挡住了它还画在上面，看起来就是凭空扒着空气爬
+    func edgeCovered(of id: CGWindowID, x: CGFloat, ys: ClosedRange<CGFloat>) -> Bool {
+        for win in windows {
+            if win.id == id { return false }
+            if stageThumbnails.contains(win.id) { continue }
+            let f = win.frame
+            if f.minX < x - 2, f.maxX > x + 2, f.minY < ys.upperBound, f.maxY > ys.lowerBound { return true }
+        }
+        return false
     }
 
     /// 站在这个窗口上时脚底比外框顶边低多少（只有前台调度缩略图不是 0）。
@@ -218,6 +342,9 @@ final class WorldModel {
 
     /// 某个窗口当前的实时位置（每帧最多查一次）。窗口没了或最小化返回 nil。
     func liveFrame(of id: CGWindowID) -> CGRect? {
+        if id == WorldModel.dockID { return dock }
+        // 桌面图标不是窗口：用最近读到的位置（不走缓存：被踢开时位置是当场改的）
+        if id & 0x8000_0000 != 0 { return DesktopIcons.shared.icon(id: id)?.frame }
         if let f = liveFrameCache[id] { return f }
         if missingCache.contains(id) { return nil }
         guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]],
@@ -230,6 +357,9 @@ final class WorldModel {
         }
         let f = toCocoa(r)
         liveFrameCache[id] = f
+        if let old = liveLast[id], old != f { lastLiveMove = clock }
+        liveLast[id] = f
+        if liveLast.count > 64 { liveLast = [id: f] }
         return f
     }
 

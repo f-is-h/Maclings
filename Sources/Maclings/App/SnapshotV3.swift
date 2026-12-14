@@ -25,6 +25,17 @@ enum SnapshotV3 {
                 add(String(format: "下 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph, dir: -1) } }
             return out
         }
+        if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] == "umbrella" {
+            // 调试：举着伞走 / 跑一圈拆成帧，伞应该稳稳地在同一只手上，只跟着身体上下起伏
+            // （Clawd 走路按 moveTime 选帧、Codex 按 gaitPhase，两个一起推）
+            for (facing, speed, n) in [(CGFloat(1), CGFloat(60), 8), (-1, 60, 4), (1, 108, 8)] {
+                for i in 0..<n { let ph = CGFloat(i) / CGFloat(n)
+                    add(String(format: "伞 %@ %.0f %.2f", facing > 0 ? "右" : "左", speed, ph), .track) {
+                        $0.facing = facing; $0.moveSpeed = speed; $0.moveTime = 1 + Double(ph) * (speed > 75 ? 0.45 : 0.31)
+                        $0.walkAmount = 1; $0.gaitPhase = ph; $0.props.umbrellaUp = true; $0.props.umbrellaOn = 1 } }
+            }
+            return out
+        }
         if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] != nil {
             // 调试：走路一圈拆成帧，地上的刻度跟着世界走（身体往前走了多远，刻度就往后挪多远），
             // 着地的脚应该一直压在同一个刻度上
@@ -42,7 +53,7 @@ enum SnapshotV3 {
         add("攀岩 拉身子", .wall) { climb(&$0, facing: 1, phase: 0.72) }
         add("攀岩 远手伸", .wall) { climb(&$0, facing: -1, phase: 0.35, step: 1) }
         add("攀岩 往下", .wall) { climb(&$0, facing: -1, phase: 0.3, dir: -1) }
-        add("攀岩 累了歇着", .wall) { climb(&$0, facing: 1, phase: -1, step: 1); $0.climbResting = true; $0.props.tired = 1 }
+        add("攀岩 累了歇着", .wall) { climb(&$0, facing: 1, phase: -1, step: 1); $0.climbResting = true; $0.props.tired = 1; $0.props.pant = 1 }
         add("抱着窗口爬 伸", .wall) { climb(&$0, facing: 1, phase: 0.3); $0.climbHug = true }
         add("抱着窗口爬 蹭", .wall) { climb(&$0, facing: 1, phase: 0.75); $0.climbHug = true }
         add("抱着窗口 左", .wall) { climb(&$0, facing: -1, phase: -1, step: 1); $0.climbHug = true }
@@ -53,7 +64,7 @@ enum SnapshotV3 {
         add("hang 不动", .ceiling) { $0.stance = .hang; $0.grounded = false }
         add("hang 荡向右", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.velocity = CGVector(dx: 50, dy: 0); $0.moveSpeed = 50; $0.moveTime = 0.4 }
         add("hang 荡向左", .ceiling) { $0.stance = .hang; $0.facing = -1; $0.grounded = false; $0.velocity = CGVector(dx: -50, dy: 0); $0.moveSpeed = 50; $0.moveTime = 0.9 }
-        add("hang 累了", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.props.tired = 1 }
+        add("hang 累了", .ceiling) { $0.stance = .hang; $0.grounded = false; $0.props.tired = 1; $0.props.pant = 1 }
         add("sitEdge", .edge) { $0.stance = .sitEdge }
         add("sitEdge 晃腿", .edge) { $0.stance = .sitEdge; $0.time = 1.4; $0.look = CGVector(dx: 0.3, dy: -0.8) }
         add("peekOver 右", .windowBelow) { $0.stance = .peekOver; $0.facing = 1 }
@@ -67,7 +78,7 @@ enum SnapshotV3 {
             p.stance = .air; p.grounded = false; p.velocity = CGVector(dx: 0, dy: -100); p.props.parachute = 1; p.dangle = 1
             p.props.fallGear = .skirt   // Codex 不会草裙，渲染时换成扑腾
         }
-        add("站着累了", .none) { $0.props.tired = 1 }
+        add("站着累了", .none) { $0.props.tired = 1; $0.props.pant = 1 }
         add("躲在窗口后面", .none) { $0.occluders = [CGRect(x: 8, y: -100, width: 200, height: 300)] }
         add("热：扇扇子", .none) { $0.props.held = .fan }
         add("断网：举天线", .none) { $0.props.held = .antenna(found: false) }
@@ -87,6 +98,13 @@ enum SnapshotV3 {
         add("冷：围巾", .none) { $0.props.scarf = true; $0.facing = -1 }
         add("下雪 堆雪人", .none) { $0.props.scarf = true; $0.props.snowfall = 1; $0.props.snowman = 0.6; $0.props.snowmanDX = 70 }
         add("雪人堆好", .none) { $0.props.scarf = true; $0.props.snowfall = 1; $0.props.snowman = 1; $0.props.snowmanDX = 70 }
+        // 0.5.0 涂鸦：画一半、画完（几种图案）、擦到一半
+        add("涂鸦 画一半", .none) { $0.facing = 1; $0.armRaise = 0.5; $0.props.doodle = 0.5; $0.props.doodleDX = 58; $0.props.doodleKind = 2 }
+        for k in 0..<Doodle.kinds.count {
+            add("涂鸦 \(Doodle.kinds[k])", .none) { $0.facing = k % 2 == 0 ? 1 : -1; $0.props.doodle = 1; $0.props.doodleDX = k % 2 == 0 ? 58 : -58
+                $0.props.doodleKind = k; $0.props.doodleColor = Doodle.crayons[k % Doodle.crayons.count] }
+        }
+        add("涂鸦 擦一半", .none) { $0.facing = 1; $0.props.doodle = 1; $0.props.doodleFade = 0.5; $0.props.doodleDX = 58; $0.props.doodleKind = 0 }
         // Clawd 用腿做文章的特写（Codex 不会，画成站着）
         for (name, t) in [("tapFoot", 0.1), ("kick", 0.05), ("kick", 0.4), ("march", 0.0), ("march", 0.3), ("tiptoe", 0.5), ("paw", 0.0)] {
             add("\(name) \(t)", .none) { $0.gesture = .special(name); $0.gestureTime = t; $0.gestureDuration = 3 }
@@ -129,38 +147,7 @@ enum SnapshotV3 {
                 (name as NSString).draw(at: CGPoint(x: ox + 4, y: oy + 4),
                                         withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.darkGray])
                 ctx.translateBy(x: ox + cell / 2, y: oy + 70)
-                // 参考线
-                let m = s.metrics
-                ctx.setStrokeColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.9, alpha: 0.8))
-                ctx.setFillColor(CGColor(srgbRed: 0.75, green: 0.82, blue: 0.95, alpha: 1))
-                ctx.setLineWidth(1.5)
-                let f: CGFloat = pose.facing >= 0 ? 1 : -1
-                switch guide {
-                case .wall:
-                    let x = f * m.bodyWidth / 2
-                    ctx.fill(CGRect(x: f > 0 ? x : x - 12, y: -60, width: 12, height: 170))
-                case .ceiling:
-                    ctx.fill(CGRect(x: -90, y: m.height, width: 180, height: 10))
-                case .edge:
-                    ctx.fill(CGRect(x: -90, y: -60, width: 180, height: 60))
-                    ctx.setFillColor(CGColor(srgbRed: 0.55, green: 0.65, blue: 0.85, alpha: 1))
-                    ctx.fill(CGRect(x: -90, y: -3, width: 180, height: 3))
-                case .windowBelow:
-                    // 趴在窗口顶边中间：窗口在身体正下方
-                    ctx.fill(CGRect(x: -80, y: -60, width: 160, height: 60))
-                case .corner:
-                    // 窗口在 facing 那一侧，顶角在原点
-                    ctx.fill(CGRect(x: f > 0 ? 0 : -150, y: -60, width: 150, height: 60))
-                case .track:
-                    // 世界坐标里每 6 点一道刻度；身体相对世界走了 gaitPhase 圈 × 2 步
-                    let dist = pose.gaitPhase * 2 * m.gaitStepLength(at: pose.moveSpeed) * f
-                    ctx.fill(CGRect(x: -90, y: -6, width: 180, height: 6))
-                    ctx.setFillColor(CGColor(srgbRed: 0.85, green: 0.2, blue: 0.2, alpha: 1))
-                    var x = -90 - dist.truncatingRemainder(dividingBy: 6)
-                    while x < 90 { ctx.fill(CGRect(x: x - 0.4, y: -6, width: 0.8, height: 6)); x += 6 }
-                case .none:
-                    break
-                }
+                drawGuide(guide, in: ctx, pose: pose, metrics: s.metrics)
                 PetView.clipOccluders(ctx, pose, bounds: CGRect(x: -cell / 2, y: -70, width: cell, height: cell))
                 PetView.drawPet(in: ctx, species: s, pose: pose, particles: [])
                 ctx.restoreGState()
@@ -168,6 +155,41 @@ enum SnapshotV3 {
         }
         if let img = ctx.makeImage() {
             try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    /// 参考线（墙、天花板、窗口边、走路刻度），动作片也用
+    static func drawGuide(_ guide: Guide, in ctx: CGContext, pose: PetPose, metrics m: PetMetrics) {
+        ctx.saveGState(); defer { ctx.restoreGState() }
+        ctx.setStrokeColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.9, alpha: 0.8))
+        ctx.setFillColor(CGColor(srgbRed: 0.75, green: 0.82, blue: 0.95, alpha: 1))
+        ctx.setLineWidth(1.5)
+        let f: CGFloat = pose.facing >= 0 ? 1 : -1
+        switch guide {
+        case .wall:
+            let x = f * m.bodyWidth / 2
+            ctx.fill(CGRect(x: f > 0 ? x : x - 12, y: -60, width: 12, height: 170))
+        case .ceiling:
+            ctx.fill(CGRect(x: -90, y: m.height, width: 180, height: 10))
+        case .edge:
+            ctx.fill(CGRect(x: -90, y: -60, width: 180, height: 60))
+            ctx.setFillColor(CGColor(srgbRed: 0.55, green: 0.65, blue: 0.85, alpha: 1))
+            ctx.fill(CGRect(x: -90, y: -3, width: 180, height: 3))
+        case .windowBelow:
+            // 趴在窗口顶边中间：窗口在身体正下方
+            ctx.fill(CGRect(x: -80, y: -60, width: 160, height: 60))
+        case .corner:
+            // 窗口在 facing 那一侧，顶角在原点
+            ctx.fill(CGRect(x: f > 0 ? 0 : -150, y: -60, width: 150, height: 60))
+        case .track:
+            // 世界坐标里每 6 点一道刻度；身体相对世界走了 gaitPhase 圈 × 2 步
+            let dist = pose.gaitPhase * 2 * m.gaitStepLength(at: pose.moveSpeed) * f
+            ctx.fill(CGRect(x: -90, y: -6, width: 180, height: 6))
+            ctx.setFillColor(CGColor(srgbRed: 0.85, green: 0.2, blue: 0.2, alpha: 1))
+            var x = -90 - dist.truncatingRemainder(dividingBy: 6)
+            while x < 90 { ctx.fill(CGRect(x: x - 0.4, y: -6, width: 0.8, height: 6)); x += 6 }
+        case .none:
+            break
         }
     }
 }

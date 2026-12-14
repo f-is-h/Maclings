@@ -20,7 +20,7 @@ final class HideSeekSession: PairSession {
 
     /// 找个地方躲：优先躲到盖住地面的窗口后面，没有就躲到屏幕边外面（只露一点点）
     static func hidingSpot(for hider: Pet, _ w: WorldModel) -> (CGWindowID?, CGFloat)? {
-        guard hider.support == .floor else { return nil }
+        guard hider.onGround else { return nil }
         if let s = windowSpot(for: hider, w) { return (s.0, s.1) }
         let b = w.visibleFrame(near: hider.pos)
         let toLeft = hider.pos.x - b.minX < b.maxX - hider.pos.x
@@ -29,7 +29,7 @@ final class HideSeekSession: PairSession {
     }
 
     private static func windowSpot(for hider: Pet, _ w: WorldModel) -> (CGWindowID, CGFloat)? {
-        guard hider.support == .floor else { return nil }
+        guard hider.onGround else { return nil }
         let r = hider.walkableRange(w)
         let floorY = hider.pos.y
         let options = w.windows.compactMap { win -> (CGWindowID, CGFloat)? in
