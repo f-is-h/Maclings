@@ -140,7 +140,46 @@
       'dock.trash': 'Trash (throw a pet in?)',
       'ledge': 'selection (load-bearing)',
       'hidden.title': 'come back, they’re bored',
-      'wall.sunset': 'Sunset (default)', 'wall.night': 'Night shift', 'wall.day': 'Sunny meadow', 'wall.disco': 'Disco (do not ask)'
+      'wall.sunset': 'Sunset (default)', 'wall.night': 'Night shift', 'wall.day': 'Sunny meadow', 'wall.disco': 'Disco (do not ask)',
+      // 宠物自己开的窗口、Dock 里的小 App
+      'menu.openMemo': 'Open Notes',
+      'win.memo': 'Notes — about my human',
+      'win.calc': 'Calculator',
+      'win.photos': 'Photos — Selfies',
+      'memo.title': 'Things about my human (do not read)',
+      'memo.empty': 'nothing yet. they’re watching you.',
+      'dock.calc': 'Calculator',
+      'dock.photos': 'Photos',
+      'calc.res': ['Zzz', '{n} snacks', 'zzz…', '🍪 × {n}', 'Zzz (carry the nap)', '{n} snacks, approx.'],
+      'calc.z': 'z',
+      'photos.take': 'Take a selfie',
+      'photos.cap': ['selfie #{n}', 'blurry. art.', 'my good side', 'caught napping', 'me & {b}', 'no filter', 'it’s me again', 'photobombed by {b}', 'candid (not candid)', 'snack face'],
+      'note.termOpen': ['Terminal', '{a} opened Terminal. Nobody asked them to.'],
+      'note.memoOpen': ['Notes', '{a} is writing something about you.'],
+      'note.stolen': ['Your cursor', '{a} ran off with it. Wiggle the mouse to get it back!'],
+      'note.cursorBack': ['Your cursor', 'Got it back. {a} is sulking.'],
+      'note.selfie': ['Photos', 'Saved to the album. They insisted on a retake.'],
+      'note.photo': ['Photos', '“{a}”'],
+      'note.calc': ['Calculator', 'They did the math. It’s always naps or snacks.'],
+      'note.trashDock2': ['Trash', 'Recovered: 1 snack (half-eaten). 1 sock (not ours).'],
+      'note.trashDock3': ['Trash', 'Someone is napping in there. Shh.'],
+      'note.visitor': ['Rare visitor!', '{a} dropped by. You’ll want to screenshot this.'],
+      'note.visitorNight': ['Rare visitor!', '{a} only comes out between midnight and 5 a.m. Shouldn’t you be asleep too?'],
+      'note.visitorGold': ['Rare visitor!', 'Three bedtimes in a row. {a} heard about you.'],
+      'note.partyGuitar': ['Party mode', '↑↑↓↓←→←→BA. {a} brought a guitar.'],
+      'banner.creation': ['CREATION', '{a} reaches out to {b}'],
+      'ending.share': 'Share my bedtime score',
+      'ending.save': 'Save PNG',
+      'ending.shareNative': 'Share…',
+      'share.kicker': 'BEDTIME REPORT',
+      'share.head': '{n} pets asleep. Finally.',
+      'share.time': 'time',
+      'share.throws': 'pets thrown',
+      'share.yeets': 'yeeted off screen',
+      'share.kicks': 'icons kicked',
+      'share.round': 'round',
+      'share.foot': 'Maclings · tiny useless pets for your Mac',
+      'share.text': 'I put {n} Maclings to bed in {t}. Your turn.'
     },
     zh: {
       'title': 'Maclings 已经占领了这台电脑',
@@ -276,7 +315,45 @@
       'dock.trash': '废纸篓（扔只宠物进来？）',
       'ledge': '选区（承重）',
       'hidden.title': '快回来，它们无聊了',
-      'wall.sunset': '日落（默认）', 'wall.night': '夜班', 'wall.day': '晴天草地', 'wall.disco': '迪斯科（别问）'
+      'wall.sunset': '日落（默认）', 'wall.night': '夜班', 'wall.day': '晴天草地', 'wall.disco': '迪斯科（别问）',
+      'menu.openMemo': '打开备忘录',
+      'win.memo': '备忘录 — 关于主人',
+      'win.calc': '计算器',
+      'win.photos': '照片 — 自拍',
+      'memo.title': '关于主人的小报告（禁止偷看）',
+      'memo.empty': '还没写。它们在观察你。',
+      'dock.calc': '计算器',
+      'dock.photos': '照片',
+      'calc.res': ['Zzz', '{n} 包零食', 'zzz……', '🍪 × {n}', 'Zzz（进位一个午觉）', '约等于 {n} 包零食'],
+      'calc.z': 'z',
+      'photos.take': '自拍一张',
+      'photos.cap': ['自拍 #{n}', '糊了，是艺术', '我的盛世美颜', '偷拍睡相', '我和 {b}', '原图无滤镜', '又是我', '被 {b} 抢镜', '抓拍（摆拍）', '零食脸'],
+      'note.termOpen': ['终端', '{a} 打开了终端。没人叫它打开。'],
+      'note.memoOpen': ['备忘录', '{a} 正在写关于你的事。'],
+      'note.stolen': ['你的光标', '被 {a} 拖走了！晃晃鼠标抢回来！'],
+      'note.cursorBack': ['你的光标', '抢回来了。{a} 在生闷气。'],
+      'note.selfie': ['照片', '已存进相册。它们坚持要重拍。'],
+      'note.photo': ['照片', '“{a}”'],
+      'note.calc': ['计算器', '它们算过了，答案不是午觉就是零食。'],
+      'note.trashDock2': ['废纸篓', '找回：零食 1 包（吃了一半），袜子 1 只（不是它们的）。'],
+      'note.trashDock3': ['废纸篓', '有谁在里面睡觉。嘘。'],
+      'note.visitor': ['稀有访客！', '{a} 来串门了。建议截图留念。'],
+      'note.visitorNight': ['稀有访客！', '{a} 只在午夜到凌晨五点出没。你是不是也该睡了？'],
+      'note.visitorGold': ['稀有访客！', '连续三次哄睡成功，{a} 慕名而来。'],
+      'note.partyGuitar': ['派对模式', '↑↑↓↓←→←→BA。{a} 带了吉他。'],
+      'banner.creation': ['创造', '{a} 向 {b} 伸出了手'],
+      'ending.share': '分享我的哄睡成绩',
+      'ending.save': '保存 PNG',
+      'ending.shareNative': '分享…',
+      'share.kicker': '哄睡报告',
+      'share.head': '{n} 只宠物，终于睡着了。',
+      'share.time': '用时',
+      'share.throws': '扔出次数',
+      'share.yeets': '飞出屏幕',
+      'share.kicks': '图标被踢',
+      'share.round': '回合',
+      'share.foot': 'Maclings · 住进你 Mac 的没用小宠物',
+      'share.text': '我花了 {t} 把 {n} 只 Maclings 哄睡了。轮到你了。'
     }
   };
 
@@ -295,7 +372,9 @@
       makeup: '{a} and {b} made up', ending: 'all pets asleep. system quiet. goodnight.', clear: 'ALL QUIET. round {b} cleared',
       unbed: '{a} was pulled out of bed (grumpy)', shaken: '{a} was shaken. not stirred.', throw: 'you threw {a}. hard.',
       feed: '{a} got a snack', water: '{a} got some water', bath: '{a} is having a bath', party: 'party mode: ON',
-      close: '{b}.app closed. everything on it fell.', launch: '{b}.app launched its passengers'
+      close: '{b}.app closed. everything on it fell.', launch: '{b}.app launched its passengers',
+      sneak: '{a} is sneaking toward your cursor', stolen: '{a} stole your cursor!', cursorBack: '{a} gave the cursor back (reluctantly)',
+      creation: '{a} and {b} recreated a famous ceiling', partyGuitar: 'party mode: ON. {a} on guitar', visitor: 'rare visitor: {a}'
     },
     zh: {
       spawn: '{a}.app 加入了群聊', bowl: '{a} 把 {b} 撞飞了，全中！', yeet: '你把 {a} 扔出了屏幕',
@@ -310,8 +389,72 @@
       makeup: '{a} 和 {b} 和好了', ending: '全员睡着。系统安静。晚安。', clear: '全员安静，第 {b} 回合通过',
       unbed: '{a} 被拖下床（有起床气）', shaken: '{a} 被摇晕了', throw: '你用力扔出了 {a}',
       feed: '{a} 吃了零食', water: '{a} 喝了水', bath: '{a} 在洗澡', party: '派对模式：开',
-      close: '{b}.app 已关闭，上面的东西全掉下去了', launch: '{b}.app 把乘客弹飞了'
+      close: '{b}.app 已关闭，上面的东西全掉下去了', launch: '{b}.app 把乘客弹飞了',
+      sneak: '{a} 正悄悄摸向你的光标', stolen: '{a} 偷走了你的光标！', cursorBack: '{a} 不情愿地还回了光标',
+      creation: '{a} 和 {b} 复刻了一幅著名的天顶画', partyGuitar: '派对模式：开，{a} 负责弹吉他', visitor: '稀有访客：{a}'
     }
+  };
+
+  // 宠物在终端里打的命令的输出（命令本身中英文一样）。每项是几行
+  var TERM = {
+    en: {
+      'rm.password': ['Password:'],
+      'rm.denied': ['sudo: permission denied: you are not this Mac’s owner anymore', '(nobody is. it’s a timeshare now.)'],
+      'ls': ['Bedtime.app  snacks/  README.txt  homework_FINAL_v3.doc'],
+      'brew.1': ['==> Downloading snacks-2.0.tar.gz', '######################################## 100.0%'],
+      'brew.2': ['==> Pouring snacks--2.0.arm64_sonoma.bottle', 'Error: snacks were eaten during installation'],
+      'killall': ['No matching processes belonging to you were found', '(the human is still here. hi, human.)'],
+      'push': ['Everything up-to-date (we didn’t do anything)'],
+      'ping': ['PING human (127.0.0.1): 56 data bytes', '64 bytes from human: snack_seq=0 ttl=64 time=∞ ms'],
+      'top': ['  PID COMMAND      %CPU', '    1 nap          99.9', '    2 mischief     99.9', '    3 your_work     0.0'],
+      'caffeinate': ['caffeinate: no thanks. we nap.'],
+      'bed': ['Bedtime.app is already open. Nobody is going in voluntarily.'],
+      'whoami': ['owner'],
+      'sudo.snack': ['[sudo] password for human:', 'nice try.']
+    },
+    zh: {
+      'rm.password': ['Password:'],
+      'rm.denied': ['sudo: 权限不足：你已经不是这台 Mac 的主人了', '（谁都不是。现在是轮流住。）'],
+      'ls': ['睡觉.app  零食/  README.txt  作业_最终版_v3.doc'],
+      'brew.1': ['==> 正在下载 snacks-2.0.tar.gz', '######################################## 100.0%'],
+      'brew.2': ['==> 正在倒出 snacks--2.0.arm64_sonoma.bottle', 'Error: 零食在安装过程中被吃掉了'],
+      'killall': ['没有找到属于你的匹配进程', '（主人还在。主人好。）'],
+      'push': ['Everything up-to-date（其实什么都没干）'],
+      'ping': ['PING human (127.0.0.1): 56 data bytes', '来自 human 的 64 字节：零食序号=0 时间=∞ 毫秒'],
+      'top': ['  PID COMMAND      %CPU', '    1 午觉         99.9', '    2 捣蛋         99.9', '    3 你的工作      0.0'],
+      'caffeinate': ['caffeinate：不用了，我们要睡午觉。'],
+      'bed': ['睡觉.app 已经开着了。没有谁会自己走进去。'],
+      'whoami': ['owner（主人）'],
+      'sudo.snack': ['[sudo] human 的密码：', '想得美。']
+    }
+  };
+
+  // 备忘录里写的主人"坏话"（可爱的）
+  var GOSSIP = {
+    en: [
+      'my human clicks way too much. 4/10, would still nap on.',
+      'they said “five more minutes” three hours ago.',
+      'human has 47 tabs open. we counted. we were bored.',
+      'snack drawer: excellent. security: terrible.',
+      'they talk to the computer. the computer is us. we hear everything.',
+      'tried to put me to bed. I pretended. classic.',
+      'human typed “hi” to us once. we think about it a lot.',
+      'warm hands, slow cursor, 10/10 lap.',
+      'human thinks they own this Mac. adorable.',
+      'they never finish their tea. we do not finish it either. teamwork.'
+    ],
+    zh: [
+      '主人点鼠标点得太多了。4/10，但还是愿意在它腿上睡。',
+      '三个小时前它说“再五分钟”。',
+      '主人开了 47 个标签页。我们数过，因为很无聊。',
+      '零食抽屉：优秀。安保：稀烂。',
+      '主人对着电脑说话。电脑就是我们。我们全都听见了。',
+      '它想哄我睡觉，我装睡。老套路。',
+      '主人有一次对我们打了“hi”。我们到现在还在回味。',
+      '手很暖，光标很慢，腿 10/10。',
+      '主人以为这台 Mac 是它的。真可爱。',
+      '它的茶从来不喝完。我们也不喝。配合默契。'
+    ]
   };
 
   // 气泡：每个话题几句 [英文, 中文]。speech 类的会被编码成宠物自己的语言
@@ -345,6 +488,18 @@
     launch: [['WHEEE', '哇啊啊'], ['liftoff', '起飞']],
     refuse: [['no', '不要'], ['you first', '你先睡'], ['not tired', '不困'], ['5 more hours', '再玩五小时']],
     sulk: [['hmph', '哼'], ['…', '……']],
+    sneak: [['shh', '嘘'], ['tiptoe tiptoe', '踮脚踮脚'], ['is it asleep?', '它睡着了吗？']],
+    gotcha: [['GOT IT', '抓到了！'], ['yoink', '拿走'], ['mine now', '归我了']],
+    mine: [['mine', '我的'], ['finders keepers', '谁捡到归谁'], ['what cursor?', '什么光标？'], ['not here', '不在我这']],
+    cursorBack: [['fine', '好吧'], ['take it', '拿去拿去'], ['hmph', '哼'], ['I was holding it for you', '我帮你保管的']],
+    oops: [['oops', '哎呀'], ['dropped it', '掉了'], ['heh', '嘿嘿']],
+    creation: [['…whoa', '……哇'], ['we did art', '我们搞了艺术'], ['did you see that?', '你看到了吗？']],
+    stopIt: [['NO!', '不行！'], ['DON\'T', '别！'], ['stop stop', '停停停'], ['not the force!', '别用 force！']],
+    typing: [['tap tap', '哒哒哒'], ['hacking', '黑客中'], ['one sec', '等一下']],
+    gossip: [['hehe', '嘿嘿'], ['writing this down', '记下来'], ['for the record', '记录在案']],
+    scared: [['eep', '呃'], ['nope nope', '不不不'], ['what did I almost do', '我差点干了什么']],
+    huh: [['huh?', '啊？'], ['but we took over?', '可我们不是占领了吗？'], ['rude', '没礼貌']],
+    visitor: [['hello?', '有人吗？'], ['psst', '嘘'], ['just visiting', '路过']],
     // 以下用宠物自己的语言说
     nice: [['hi', '嗨'], ['nice hat', '帽子不错'], ['wanna nap', '一起睡吗'], ['you are cute', '你好可爱'], ['snack', '吃零食'], ['look', '你看']],
     rude: [['no u', '你才是'], ['mine', '我的'], ['go away', '走开'], ['you smell', '你好臭'], ['stop it', '住手'], ['nerd', '书呆子']],
@@ -388,6 +543,6 @@
     return out;
   }
 
-  var api = { UI: UI, LOG: LOG, SAY: SAY, encode: encode, MORSE: MORSE };
+  var api = { UI: UI, LOG: LOG, SAY: SAY, TERM: TERM, GOSSIP: GOSSIP, encode: encode, MORSE: MORSE };
   root.MacI18n = api;
 })(typeof window !== 'undefined' ? window : globalThis);

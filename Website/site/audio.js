@@ -124,6 +124,11 @@
       case 'lullaby': LULLABY.forEach(function (n) { tone(n[0] * 2, n[0] * 2, 0.9, 'sine', 0.06, 0.6 + n[1]); tone(n[0], n[0], 0.5, 'triangle', 0.03, 0.6 + n[1]); }); break;
       case 'snore': noise(0.9, 300, 140, 2, 0.05); break;
       case 'error': tone(220, 200, 0.12, 'square', 0.06); tone(180, 160, 0.16, 'square', 0.06, 0.13); break;
+      // 创造亚当：一声"啊——"的和弦，再加一下电火花
+      case 'creation':
+        [262, 330, 392, 523].forEach(function (f, i) { tone(f, f, 2.4, 'sine', 0.06, i * 0.05); tone(f * 2, f * 2, 1.8, 'triangle', 0.02, 0.1 + i * 0.05); });
+        noise(0.25, 5000, 2500, 3, 0.12, 0.2);
+        break;
     }
   }
 

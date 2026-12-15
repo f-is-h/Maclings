@@ -19,7 +19,11 @@
   var NOT_FIDGET = ['gesture.hurt', 'gesture.putOn', 'gesture.takeOff', 'gesture.bathe', 'gesture.shakeDry',
     'gesture.scared', 'gesture.sad', 'gesture.facepalm', 'gesture.coverEars', 'gesture.angry', 'gesture.sulk',
     'gesture.peekBack', 'gesture.kick', 'gesture.punch', 'gesture.paw', 'gesture.turnAround', 'gesture.tiptoe',
-    'gesture.confused'];
+    'gesture.confused', 'gesture.guitar'];
+  // 弹吉他：pet.json 里叫 guitar（也认 gesture.guitar）；没有这段动画就当不会
+  var GUITAR = ['guitar', 'gesture.guitar'];
+  // 打字（终端、备忘录）时用的动作，没有就退到说话、思考
+  var TYPING = ['gesture.laptop', 'gesture.desktop', 'gesture.talk', 'gesture.think'];
   var HAPPY = ['gesture.laugh', 'gesture.cheer', 'gesture.excited', 'gesture.peace', 'gesture.wave'];
   var DANCE = ['gesture.dance', 'gesture.hula', 'gesture.breakdance', 'gesture.march', 'gesture.sway', 'gesture.excited', 'gesture.cheer'];
   var HIT = ['gesture.kick', 'gesture.punch', 'gesture.paw'];
@@ -54,6 +58,12 @@
     wins.push({ id: 'about', kind: 'normal', x: W / 2 - aw / 2, y: MENU_H + 60, w: aw, h: 392, rot: 0, closable: true, open: false });
     var sw = Math.min(330, W - 24);
     wins.push({ id: 'settings', kind: 'normal', x: W / 2 - sw / 2 + 30, y: MENU_H + 90, w: sw, h: 260, rot: 0, closable: true, open: false });
+    // 宠物自己会打开的备忘录，和 Dock 里的计算器、照片
+    var mw = Math.min(280, W - 28);
+    wins.push({ id: 'memo', kind: 'normal', x: narrow ? W / 2 - mw / 2 : W * 0.3, y: MENU_H + (narrow ? 70 : 130), w: mw, h: 210, rot: -1, closable: true, open: false });
+    wins.push({ id: 'calc', kind: 'normal', x: narrow ? W / 2 - 105 : W * 0.72 - 105, y: MENU_H + (narrow ? 60 : 90), w: 210, h: 292, rot: 1, closable: true, open: false });
+    var pw = Math.min(352, W - 24);
+    wins.push({ id: 'photos', kind: 'normal', x: W / 2 - pw / 2 - (narrow ? 0 : 60), y: MENU_H + (narrow ? 60 : 70), w: pw, h: narrow ? 330 : 352, rot: 0, closable: true, open: false });
     // 窗口别超出底部（让出 Dock）
     for (var i = 0; i < wins.length; i++) {
       var w = wins[i];
@@ -128,7 +138,15 @@
     this.time = 0;
     this.kicks = 0;
     this.yeets = 0;
+    this.throws = 0;             // 用力扔出的次数（结局分享图用）
+    this.snacks = 0;             // 喂过的零食（计算器会"算"出这个数）
     this.partyT = 0;
+    this.partyGuitar = 0;        // 派对上弹吉他的那只（id）
+    this.cursorThief = null;     // 正拿着主人光标的宠物
+    this.pauseT = 0;             // 定格（创造亚当彩蛋）剩余秒数：期间整个世界不动
+    this.creation = null;
+    this.creationCool = 0;
+    this.creationHold = 0;
     this.napCool = 6;
     this.sceneCool = 8;
     this.surfs = [];
@@ -336,7 +354,15 @@
 
   World.prototype.step = function (dt) {
     dt = clamp(dt, 0, 1 / 30);
+    // 定格：只走定格的计时，别的全停（窗口位移也不算，免得恢复时站在上面的东西被甩飞）
+    if (this.pauseT > 0) {
+      this.pauseT -= dt;
+      if (this.creation) this.creation.t += dt;
+      if (this.pauseT <= 0) this.endCreation();
+      return;
+    }
     this.time += dt;
+    if (this.creationCool > 0) this.creationCool -= dt;
     // 窗口这一帧挪了多少（站在上面的宠物、图标跟着走）
     for (var i = 0; i < this.windows.length; i++) {
       var w = this.windows[i];
@@ -361,7 +387,90 @@
       if (this.scenes[s].dead) this.scenes.splice(s, 1);
     }
     for (var m = 0; m < this.icons.length; m++) this.stepIcon(this.icons[m], dt);
+    this.checkCreation(dt);
     this.stepRules(dt);
+  };
+
+  /* --- 彩蛋：创造亚当。拎着一只慢慢靠近另一只，摆成"一只在左下、一只在右上、指尖快碰上" --- */
+  var CREATION_OK = ['ground', 'dizzy', 'nap', 'hang', 'climb', 'float'];
+  World.prototype.creationPair = function (d) {
+    for (var i = 0; i < this.pets.length; i++) {
+      var q = this.pets[i];
+      if (q === d || q.hidden || CREATION_OK.indexOf(q.state) < 0) continue;
+      var L = d.x < q.x ? d : q, U = L === d ? q : d;
+      var dx = U.x - L.x, dy = L.y - U.y;
+      var hs = this.hw(L) + this.hw(U), bh = this.bh(L);
+      if (dx > hs * 0.8 && dx < hs * 2.2 && dy > bh * 0.25 && dy < bh * 1.7) return { l: L, u: U };
+    }
+    return null;
+  };
+
+  World.prototype.checkCreation = function (dt) {
+    if (this.phase !== 'play' || this.creationCool > 0 || this.pauseT > 0) return;
+    var d = null;
+    for (var i = 0; i < this.pets.length; i++) if (this.pets[i].state === 'dragged') { d = this.pets[i]; break; }
+    if (!d) { this.creationHold = 0; return; }
+    // 要慢慢对准、停一下才算（往床里扔的时候一晃而过不触发）
+    var mv = d.lastX === undefined ? 0 : Math.abs(d.x - d.lastX) + Math.abs(d.y - d.lastY);
+    d.lastX = d.x; d.lastY = d.y;
+    var pair = this.creationPair(d);
+    if (!pair || mv > 500 * dt) { this.creationHold = 0; return; }
+    this.creationHold += dt;
+    if (this.creationHold >= 0.4) this.startCreation(pair.l, pair.u, d);
+  };
+
+  World.prototype.startCreation = function (L, U, dragged) {
+    var self = this;
+    this.creationHold = 0;
+    this.creationCool = 40;
+    if (this.cursorThief === L || this.cursorThief === U) this.returnCursor('drop');
+    var hs = this.hw(L) + this.hw(U), bh = this.bh(L);
+    // 没被拎着的那只不动，拎着的那只吸附到标准构图上
+    if (dragged === U) {
+      U.x = L.x + hs * 1.3; U.y = L.y - bh * 0.9;
+    } else {
+      L.x = U.x - hs * 1.3; L.y = U.y + bh * 0.9;
+    }
+    U.x = clamp(U.x, this.hw(U), this.W - this.hw(U));
+    U.y = Math.max(U.y, MENU_H + this.bh(U) + 4);
+    L.x = clamp(L.x, this.hw(L), this.W - this.hw(L));
+    L.y = Math.min(L.y, this.floorY);
+    [L, U].forEach(function (p, k) {
+      self.cancelScene(p);
+      self.toAir(p, 0, 0);
+      p.state = 'pose';
+      p.steal = false;
+      p.chute = false;
+      p.thrown = false;
+      p.facing = k === 0 ? 1 : -1;
+      p.rot = k === 0 ? -0.2 : -0.08;  // 亚当往后半躺，上帝往前探
+      var n = p.type.firstOf(['gesture.point', 'gesture.paw', 'gesture.wave', 'gesture.peace']) || 'idle';
+      p.type.want(n);
+      self.setAnim(p, n, true);
+      p.anim.t = p.type.duration(n) * 0.5; // 取动作中段那一帧，定住
+    });
+    this.creation = { l: L, u: U, t: 0, dur: 3.6 };
+    this.pauseT = 3.6;
+    this.emit('creation', { l: L.id, u: U.id });
+    this.emit('sfx', { name: 'creation' });
+    this.log('creation', U.name, L.name);
+  };
+
+  World.prototype.endCreation = function () {
+    var c = this.creation;
+    this.creation = null;
+    this.pauseT = 0;
+    if (!c) return;
+    var self = this;
+    [c.l, c.u].forEach(function (p, k) {
+      if (p.state !== 'pose') return;
+      self.toAir(p, (k === 0 ? -1 : 1) * 120, -380);
+      p.rot = 0;
+      p.afterLand = p.type.firstOf(['gesture.cheer', 'gesture.excited', 'gesture.laugh', 'gesture.peace']);
+    });
+    this.say(c.l, 'creation', 1);
+    this.fx('hearts', (c.l.x + c.u.x) / 2, (c.l.y + c.u.y) / 2 - this.bh(c.l), 6);
+    this.emit('creationEnd', {});
   };
 
   World.prototype.stepPet = function (p, dt) {
@@ -382,7 +491,12 @@
       case 'cursor': this.stepCursor(p, dt); break;
       case 'gone': this.stepGone(p, dt); break;
       case 'trash': this.stepTrash(p, dt); break;
+      case 'pose': break; // 定格摆姿势：由 endCreation 放开
       default: this.toAir(p, 0, 0);
+    }
+    // 拿着光标的被拎走、扔进床、飞出屏幕、进了垃圾桶：光标掉了
+    if (this.cursorThief === p && (p.state === 'dragged' || p.state === 'sleep' || p.state === 'gone' || p.state === 'trash' || p.state === 'pose')) {
+      this.returnCursor(p.state === 'dragged' ? 'grab' : 'drop');
     }
     // 兜底：坐标坏了或飞出屏幕太远，就从天上重新空降
     if (p.state !== 'gone' && (!isFinite(p.x) || !isFinite(p.y) || !isFinite(p.vx) || !isFinite(p.vy) ||
@@ -468,7 +582,8 @@
     // 跳起来够主人的光标
     if (p.reach && this.cursor.on) {
       var cdx = this.cursor.x - p.x, cdy = this.cursor.y - (p.y - bh);
-      if (Math.abs(cdx) < hw + 10 && Math.abs(cdy) < 26) { this.startCursor(p); return; }
+      var tol = p.steal ? 40 : 26; // 来偷光标的手长一点
+      if (Math.abs(cdx) < hw + 10 && Math.abs(cdy) < tol) { this.startCursor(p); return; }
     }
 
     // 掉进 Dock 里的垃圾桶
@@ -675,6 +790,10 @@
       p.y = sy(s, p.x);
     }
 
+    // 偷光标：拿到手的往屏幕边上藏；还没拿到的接着去够
+    if (!p.task && p.carry) p.task = { kind: 'stash', t: 0 };
+    else if (!p.task && p.steal) p.task = { kind: 'steal', t: 0 };
+
     if (!p.task) {
       p.idleGap -= dt;
       this.setAnim(p, 'idle');
@@ -764,6 +883,22 @@
       case 'prank': this.doPrank(p, s, t, speed, dt); break;
       case 'cursor': this.doReach(p, s, t, speed, dt); break;
       case 'nap': this.startNap(p); break;
+      case 'busy': { // 一直做某个动作（打字、弹吉他……），到时间为止；不循环的动画播完重来
+        var bn = p.type.firstOf(t.names);
+        if (!bn) { p.task = null; break; }
+        if (!t.started) {
+          if (!p.type.want(bn) && t.t < 2) { this.setAnim(p, 'idle'); break; }
+          t.started = true; t.t = 0;
+          this.setAnim(p, bn, true);
+        }
+        if (t.face) p.facing = t.face;
+        this.setAnim(p, bn);
+        if (this.animDone(p)) this.setAnim(p, bn, true);
+        if (t.t > t.dur) p.task = t.then || null;
+        break;
+      }
+      case 'steal': this.doSteal(p, s, t, speed, dt); break;
+      case 'stash': this.doStash(p, s, t, speed, dt); break;
       case 'scene':
         if (!t.scene || t.scene.dead) p.task = null; // 剧情由 stepScene 驱动
         break;
@@ -1023,7 +1158,128 @@
     p.reach = true;
   };
 
+  /* --- 偷光标：主人很久没动鼠标，就有一只跑过来把光标拖走藏起来 --- */
+  // 画面层发现光标闲置时调用；返回派出去的那只（没有合适的就 null）
+  World.prototype.stealCursor = function () {
+    var c = this.cursor;
+    if (!c.on || this.cursorThief || this.phase !== 'play' || this.mischief < 1 || this.pauseT > 0) return null;
+    var best = null, bd = Infinity;
+    for (var i = 0; i < this.pets.length; i++) {
+      var p = this.pets[i];
+      if (p.state !== 'ground' || p.hidden || p.steal || (p.task && (p.task.kind === 'scene' || p.task.kind === 'busy'))) continue;
+      var d = Math.abs(p.x - c.x) + Math.max(0, p.y - c.y) * 0.3;
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return null;
+    best.steal = true;
+    best.stealTries = 0;
+    best.task = { kind: 'steal', t: 0 };
+    this.say(best, 'sneak', 1);
+    this.log('sneak', best.name);
+    return best;
+  };
+
+  // 主人动了鼠标：还没得手的放弃
+  World.prototype.cancelSteal = function () {
+    for (var i = 0; i < this.pets.length; i++) {
+      var p = this.pets[i];
+      if (!p.steal) continue;
+      p.steal = false;
+      if (p.task && p.task.kind === 'steal') p.task = null;
+      if (p.state === 'air') p.reach = false;
+    }
+  };
+
+  World.prototype.doSteal = function (p, s, t, speed, dt) {
+    var c = this.cursor;
+    if (!c.on || this.cursorThief || t.t > 9) { p.steal = false; p.task = null; return; }
+    // 光标在脚下（比如在自己站的窗口里面）：先走到边上跳下去，再从下面够
+    if (p.owner && c.y > p.y - this.bh(p) * 0.5) {
+      var side = c.x < (s.x1 + s.x2) / 2 ? -1 : 1;
+      var room = 1.05 * this.hw(p);
+      if (side > 0 ? this.W - s.x2 < room : s.x1 < room) side = -side; // 那边贴着屏幕边，跳不下去
+      if (this.walkTo(p, s, side < 0 ? s.x1 : s.x2, speed * 2.2, dt, true)) {
+        p.stealTries = (p.stealTries || 0) + 1;
+        if (p.stealTries > 4) { p.steal = false; p.task = null; return; }
+        this.hop(p, side * 110, -160); // 小小一跳，刚好越过边沿掉下去
+        p.bedImmune = 1.2;
+      }
+      return;
+    }
+    if (Math.abs(c.x - p.x) > 16 * this.S) {
+      if (this.walkTo(p, s, c.x, speed * 2.2, dt) || t.t > 6) {
+        // 走不过去（平台到头了）：直接跳过去
+        if (Math.abs(c.x - p.x) > 16 * this.S) this.stealHop(p);
+      }
+      return;
+    }
+    this.stealHop(p);
+  };
+
+  World.prototype.stealHop = function (p) {
+    var c = this.cursor;
+    p.stealTries = (p.stealTries || 0) + 1;
+    if (p.stealTries > 4) { p.steal = false; p.task = null; this.say(p, 'sulk', 0.8); return; }
+    var h = p.y - this.bh(p) - c.y;
+    var vy = h > 0 ? -Math.sqrt(2 * G * (h + 20)) : -260;
+    var tUp = -vy / G;
+    p.facing = sign(c.x - p.x);
+    this.hop(p, clamp((c.x - p.x) / Math.max(0.15, tUp), -900, 900), vy);
+    p.reach = true;
+    p.bedImmune = tUp + 0.5; // 光标正好在床上方时，别半路掉进床里睡着
+  };
+
+  // 往近的那边屏幕边跑，把光标藏在身后
+  World.prototype.doStash = function (p, s, t, speed, dt) {
+    if (t.side === undefined) t.side = p.x < this.W / 2 ? -1 : 1;
+    var hw = this.hw(p);
+    var ex = t.side < 0 ? hw : this.W - hw;
+    if (!t.there) {
+      if (this.walkTo(p, s, ex, speed * 2.2, dt, true) || Math.abs(p.x - ex) < 4) { t.there = true; t.t = 0; this.say(p, 'mine', 1); }
+      else if (t.t > 8) { t.there = true; t.t = 0; } // 到不了边就原地藏
+      return;
+    }
+    p.facing = -t.side; // 背对屏幕边，光标藏在身后
+    var look = p.type.firstOf(['gesture.peekBack', 'gesture.lookAround', 'gesture.laugh']);
+    if (look && t.t > 2.5) {
+      if (!t.anim) { t.anim = look; this.setAnim(p, look, true); }
+      if (this.animDone(p)) { t.anim = null; t.t = 0; this.setAnim(p, 'idle', true); if (this.rand() < 0.5) this.say(p, 'mine', 1); }
+    } else if (!t.anim) {
+      this.setAnim(p, 'idle');
+    }
+  };
+
+  // 光标还回来（晃鼠标抢回来，或者小偷被拎起来、睡着、飞走）
+  World.prototype.returnCursor = function (why) {
+    var p = this.cursorThief;
+    this.cursorThief = null;
+    if (!p) return null;
+    p.carry = false;
+    if (p.task && p.task.kind === 'stash') p.task = null;
+    if (p.state === 'ground' || p.state === 'air') {
+      this.say(p, why === 'wiggle' ? 'cursorBack' : 'oops', 1);
+      this.react(p, why === 'wiggle' ? ['gesture.sulk', 'gesture.angry', 'gesture.sad'] : ['gesture.confused', 'gesture.facepalm']);
+    }
+    this.log('cursorBack', p.name);
+    this.emit('sfx', { name: 'boing' });
+    this.emit('cursorBack', { id: p.id, why: why || 'drop', x: p.x, y: p.y - this.bh(p) });
+    return p;
+  };
+
   World.prototype.startCursor = function (p) {
+    if (p.steal) {
+      // 得手：抓住光标一起掉下来，然后拿去藏
+      p.steal = false;
+      p.carry = true;
+      this.cursorThief = p;
+      this.cursor.on = false;
+      this.toAir(p, (p.x < this.W / 2 ? -1 : 1) * 160, -200);
+      this.say(p, 'gotcha', 1);
+      this.emit('stolen', { id: p.id });
+      this.emit('sfx', { name: 'grab' });
+      this.log('stolen', p.name);
+      return;
+    }
     p.state = 'cursor';
     p.task = null;
     p.vx = 0; p.vy = 0;
@@ -1403,8 +1659,11 @@
     var self = this;
     function add(w, fn) { if (w > 0) opts.push({ w: w, fn: fn }); }
 
-    // 开派对时只跳舞
+    // 开派对时只跳舞；会弹吉他的那只负责伴奏
     if (this.partyT > 0) {
+      if (p.id === this.partyGuitar && p.type.firstOf(GUITAR)) {
+        return { kind: 'busy', names: GUITAR, dur: Math.max(1, this.partyT), t: 0 };
+      }
       var moves = DANCE.filter(function (n) { return p.type.has(n); });
       if (moves.length) return { kind: 'anim', name: moves[Math.floor(r() * moves.length)], t: 0 };
     }
@@ -1631,6 +1890,8 @@
     p.afterLand = null;
     p.offX = p.x - x;
     p.offY = p.y - y;
+    p.steal = false;
+    p.lastX = undefined;
     p.shakeN = 0; p.shakeDir = 0; p.shakeT = 0;
     this.say(p, 'grab', 0.5);
     this.emit('sfx', { name: 'grab' });
@@ -1668,6 +1929,7 @@
     p.thrown = sp > 300;
     if (p.shakeN >= 4) { p.stunned = true; p.afterLand = p.type.firstOf(['gesture.hurt', 'gesture.confused']); }
     p.shakeN = 0;
+    if (sp > 700) this.throws++;
     if (sp > 1200) this.log('throw', p.name);
   };
 
@@ -1688,6 +1950,7 @@
     this.say(p, kind, 1);
     this.emit('sfx', { name: 'pat' });
     this.log(kind, p.name);
+    if (kind === 'feed') this.snacks++;
     if (!list.length) { this.react(p, HAPPY); return; }
     if (p.state === 'sleep') { p.bedImmune = 0.6; }
     var task = null;
@@ -1714,13 +1977,40 @@
   // 彩蛋：开派对（全员跳舞）
   World.prototype.party = function (sec) {
     this.partyT = sec || 9;
-    var self = this;
+    // 有 guitar 动画的挑一只弹吉他（优先挑已经站在地上的），其余跳舞；谁都没有就照旧全员跳舞
+    var players = this.pets.filter(function (p) { return !p.hidden && p.type.firstOf(GUITAR); });
+    players.sort(function (a, b) { return (a.state === 'ground' ? 0 : 1) - (b.state === 'ground' ? 0 : 1); });
+    this.partyGuitar = players.length ? players[0].id : 0;
     this.pets.forEach(function (p) {
-      if (p.state === 'ground' && !(p.task && p.task.kind === 'scene')) p.task = null, p.idleGap = 0;
+      if (p.state === 'ground' && !(p.task && p.task.kind === 'scene') && !p.carry) p.task = null, p.idleGap = 0;
       if (p.state === 'nap') { p.state = 'ground'; p.task = null; p.idleGap = 0; }
     });
-    this.log('party');
-    void self;
+    this.log(this.partyGuitar ? 'partyGuitar' : 'party', players.length ? players[0].name : null);
+  };
+
+  // 派对上正在弹吉他的那只（画面层给它冒音符）
+  World.prototype.guitarist = function () {
+    if (this.partyT <= 0 || !this.partyGuitar) return null;
+    for (var i = 0; i < this.pets.length; i++) {
+      var p = this.pets[i];
+      if (p.id === this.partyGuitar && p.state === 'ground' && p.task && p.task.kind === 'busy' && p.task.names === GUITAR && p.task.started) return p;
+    }
+    return null;
+  };
+
+  // 让一只宠物专心做一件事一段时间（终端里打字、写备忘录）。返回 false 表示它现在没空
+  World.prototype.busy = function (p, names, dur, face) {
+    if (!p || p.state !== 'ground' || p.carry || p.steal || (p.task && (p.task.kind === 'scene' || p.task.kind === 'busy'))) return false;
+    p.task = { kind: 'busy', names: names || TYPING, dur: dur, t: 0, face: face || 0 };
+    return true;
+  };
+
+  // 找一只有空的（可以排除某只）
+  World.prototype.idlePet = function (except) {
+    var list = this.pets.filter(function (p) {
+      return p !== except && p.state === 'ground' && !p.hidden && !p.carry && !p.steal && !(p.task && (p.task.kind === 'scene' || p.task.kind === 'busy'));
+    });
+    return list.length ? list[Math.floor(this.rand() * list.length)] : null;
   };
 
   // 菜单"睡眠"：叫它们去睡，它们不肯（不让用户直接下命令）
@@ -1824,7 +2114,7 @@
     return l;
   };
 
-  var api = { World: World, layout: layout, MENU_H: MENU_H };
+  var api = { World: World, layout: layout, MENU_H: MENU_H, TYPING: TYPING, GUITAR: GUITAR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.DeskSim = api;
 })(typeof window !== 'undefined' ? window : globalThis);

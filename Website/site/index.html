@@ -70,7 +70,25 @@
 
   <section class="win terminal" data-win="terminal" aria-label="Terminal">
     <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.terminal">Terminal</span></header>
-    <div class="body"><div class="lines" id="termLines"></div><div class="prompt">~ % <span class="caret">&#9608;</span></div></div>
+    <div class="body"><div class="lines" id="termLines"></div><div class="prompt"><span id="termWho">~</span> % <span id="termInput"></span><span class="caret">&#9608;</span></div></div>
+  </section>
+
+  <!-- 宠物自己会打开的备忘录：写主人的"坏话" -->
+  <section class="win memo" data-win="memo" aria-label="Notes">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.memo">Notes</span></header>
+    <div class="body"><h4 data-i18n="memo.title"></h4><div class="memo-list" id="memoList"></div></div>
+  </section>
+
+  <!-- Dock 里的计算器：按什么都是 Zzz 或零食数 -->
+  <section class="win calc" data-win="calc" aria-label="Calculator">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.calc">Calculator</span></header>
+    <div class="body"><div class="calc-disp" id="calcDisp">0</div><div class="calc-keys" id="calcKeys"></div></div>
+  </section>
+
+  <!-- Dock 里的照片：宠物自拍 -->
+  <section class="win photos" data-win="photos" aria-label="Photos">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.photos">Photos</span></header>
+    <div class="body"><div class="photo-grid" id="photoGrid"></div><p class="photo-btns"><button class="btn" id="selfieBtn" data-i18n="photos.take">Take a selfie</button></p><div class="flash" aria-hidden="true"></div></div>
   </section>
 
   <section class="win bed" data-win="bed" aria-label="Bedtime">
@@ -175,6 +193,11 @@
     <p class="e-body" id="endingBody"></p>
     <p class="e-stats" id="endingStats"></p>
     <p class="e-btns"><a class="btn" data-link="download" target="_blank" rel="noopener" data-i18n="ending.dl">Download</a><button class="btn alt" id="wakeBtn" data-i18n="ending.wake">Wake them up</button></p>
+    <p class="e-share"><button class="e-share-btn" id="shareBtn" data-i18n="ending.share">Share my bedtime score</button></p>
+    <div class="share-prev" id="sharePrev" hidden>
+      <img id="shareImg" alt="">
+      <p class="e-btns"><a class="btn" id="shareSave" download="maclings-bedtime.png" data-i18n="ending.save">Save PNG</a><button class="btn alt" id="shareNative" data-i18n="ending.shareNative" hidden>Share…</button></p>
+    </div>
     <p class="e-fine" data-i18n="ending.fine"></p>
   </div>
 </div>

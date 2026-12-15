@@ -691,6 +691,102 @@ body.party #wallpaper, body.disco #wallpaper { animation: hue 1.2s steps(6) infi
 body.party .win:not(.dock) { animation: bop .45s ease-in-out infinite alternate; }
 @keyframes bop { to { filter: hue-rotate(40deg) brightness(1.08); } }
 
+/* ---------- 终端：宠物在 prompt 里打字 ---------- */
+.terminal .prompt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#termWho { color: #ffb36b; font-weight: 700; }
+.terminal .lines .out { color: #e6dcc8; }
+.terminal .lines .err { color: #ff8a8a; }
+
+/* ---------- 备忘录 ---------- */
+.win.memo { background: #fff3b0; }
+.memo .titlebar { background: repeating-linear-gradient(0deg, #ffe98a 0 3px, #ffdf6b 3px 5px); }
+.memo .title { background: #ffe98a; }
+.memo .body { padding: 8px 14px; overflow-y: auto; touch-action: pan-y; font-family: var(--hand); }
+.memo h4 { margin: 0 0 6px; font: 800 13px var(--ui); border-bottom: 2px dashed rgba(29, 21, 48, .35); padding-bottom: 4px; }
+.memo-item { font-size: 14px; line-height: 1.3; margin: 0 0 7px; }
+.memo-item .sig { display: block; text-align: right; font-size: 11.5px; opacity: .6; }
+.memo-item.typing .txt::after { content: "|"; animation: blink 1s steps(1) infinite; }
+.memo-empty { font-size: 13px; opacity: .55; }
+
+/* ---------- 计算器 ---------- */
+.win.calc { background: #2a2140; }
+.calc .body { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.calc-disp {
+  flex: none;
+  height: 44px;
+  padding: 0 8px;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  background: #cfe8c8;
+  font: 700 24px/40px var(--mono);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  direction: rtl;
+}
+.calc-disp span { direction: ltr; unicode-bidi: embed; }
+.calc-keys { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.calc-keys button {
+  border: 2.5px solid var(--ink);
+  border-radius: 9px;
+  background: var(--paper);
+  font: 800 16px var(--ui);
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 0;
+}
+.calc-keys button.op { background: var(--orange); }
+.calc-keys button.fn { background: #c9bfe0; }
+.calc-keys button.zero { grid-column: span 2; }
+.calc-keys button:active { transform: translate(2px, 2px); box-shadow: none; }
+
+/* ---------- 照片 ---------- */
+.photos .body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.photo-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; }
+.photo {
+  margin: 0;
+  padding: 4px 4px 2px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 2px 3px 0 rgba(29, 21, 48, .6);
+  cursor: pointer;
+  transform: rotate(var(--r, 0deg));
+}
+.photo canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 2px; }
+.photo figcaption { font: 400 10.5px/1.25 var(--hand); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 2px; }
+.photo-btns { margin: 0; text-align: center; }
+.photos .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.photos .flash.on { animation: flash .45s ease-out; }
+@keyframes flash { 0% { opacity: .95; } 100% { opacity: 0; } }
+
+/* ---------- 光标被偷：藏起真光标，假光标画在宠物手里 ---------- */
+body.cursor-stolen, body.cursor-stolen * { cursor: none !important; }
+
+/* ---------- 结局分享 ---------- */
+.e-share { margin: 0 0 8px; }
+.e-share-btn {
+  border: 0;
+  background: none;
+  color: var(--yellow);
+  font: 700 12.5px var(--ui);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.share-prev[hidden], #shareNative[hidden] { display: none; }
+.share-prev img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 34vh;
+  margin: 0 auto 10px;
+  border: 3px solid var(--paper);
+  border-radius: 10px;
+  transform: rotate(-1.5deg);
+}
+
 /* ---------- 低端设备：关掉贵的效果 ---------- */
 body.lowfx .win.dock, body.lowfx #menubar { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 248, 236, .92); }
 body.lowfx #crt { display: none; }

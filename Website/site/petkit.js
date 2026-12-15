@@ -353,7 +353,115 @@
   // 可用的说话方式（宠物说的话都能翻译回来，见 desktop.js 的翻译器）
   var DIALECTS = ['morse', 'binary', 'beep', 'hex'];
 
-  var api = { PetType: PetType, loadAll: loadAll, FALLBACK: FALLBACK, CORE: CORE, DIALECTS: DIALECTS };
+  /*
+   * 稀有变体：拿一只已有的宠物换个颜色、戴顶帽子，不用任何新素材。
+   * 和原物种共用同一份动画图（Object.create 继承），所以不多占内存。
+   * v = { key, name, color, tint（换色用的颜色，可省）, hat: 'nightcap' | 'crown' | 'party', speech, personality }
+   * 换色在单格大小的离屏 canvas 上做：画一帧 → 用 'hue' 合成模式刷一层颜色 → 再用原帧把透明度抠回来。
+   * 不用 ctx.filter（Safari 支持得晚）。lowFx 时只戴帽子不换色。
+   */
+  var scratch = null;
+  function variant(base, v) {
+    var t = Object.create(base);
+    t.id = base.id + '.' + (v.key || 'rare');
+    t.name = v.name || base.name;
+    t.base = base;
+    t.rare = v;
+    t.color = v.color || base.color;
+    t.speech = v.speech || base.speech;
+    t.personality = {};
+    for (var k in base.personality) t.personality[k] = base.personality[k];
+    for (var k2 in (v.personality || {})) t.personality[k2] = v.personality[k2];
+    t.can = base.can;
+    t.refreshCaps = function () { base.refreshCaps(); this.can = base.can; };
+    t.sampleColor = function () { /* 颜色由变体自己定 */ };
+    t.draw = function (ctx, name, tt, x, y, facing, S, rot) {
+      var ok;
+      if (v.tint && !variant.plain && typeof document !== 'undefined') ok = drawTinted(this, ctx, name, tt, x, y, facing, S, rot);
+      else ok = PetType.prototype.draw.call(this, ctx, name, tt, x, y, facing, S, rot);
+      if (ok && v.hat) drawHat(this, ctx, name, x, y, facing, S, rot);
+      return ok;
+    };
+    return t;
+  }
+  variant.plain = false; // 画面层在低端模式下设成 true：不换色
+
+  function drawTinted(t, ctx, name, tt, x, y, facing, S, rot) {
+    var m = ctx.getTransform ? ctx.getTransform() : null;
+    var k = m ? Math.max(1, Math.min(3, Math.sqrt(m.a * m.a + m.b * m.b))) : 1;
+    var cw = Math.ceil(t.cell.w * S * k), ch = Math.ceil(t.cell.h * S * k);
+    if (!scratch) scratch = document.createElement('canvas');
+    if (scratch.width !== cw || scratch.height !== ch) { scratch.width = cw; scratch.height = ch; }
+    var g = scratch.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, cw, ch);
+    g.imageSmoothingEnabled = !t.pixelated;
+    var fx = t.foot.x * S * k, fy = t.foot.y * S * k;
+    if (!PetType.prototype.draw.call(t, g, name, tt, fx, fy, facing, S * k, 0)) return false;
+    g.globalCompositeOperation = t.rare.blend || 'hue';
+    g.fillStyle = t.rare.tint;
+    g.fillRect(0, 0, cw, ch);
+    g.globalCompositeOperation = 'destination-in';
+    PetType.prototype.draw.call(t, g, name, tt, fx, fy, facing, S * k, 0);
+    g.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    var sm = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = !t.pixelated;
+    ctx.drawImage(scratch, -t.foot.x * S, -t.foot.y * S, t.cell.w * S, t.cell.h * S);
+    ctx.imageSmoothingEnabled = sm;
+    ctx.restore();
+    return true;
+  }
+
+  // 帽子戴在身体框顶上；倒挂、爬墙、睡觉这些头不在上面的姿势不画
+  var NO_HAT = { hang: 1, climb: 1, sleep: 1, dizzy: 0 };
+  function drawHat(t, ctx, name, x, y, facing, S, rot) {
+    if (NO_HAT[name]) return;
+    var hw = t.body.w * S / 2, top = -t.body.h * S;
+    var u = Math.max(6, hw * 0.55);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.translate(facing * hw * 0.15, top + u * 0.15);
+    ctx.rotate(facing * -0.18);
+    ctx.lineWidth = Math.max(1.5, u * 0.16);
+    ctx.strokeStyle = '#1d1530';
+    ctx.lineJoin = 'round';
+    var kind = t.rare.hat;
+    if (kind === 'crown') {
+      ctx.beginPath();
+      ctx.moveTo(-u, 0); ctx.lineTo(-u, -u * 0.9); ctx.lineTo(-u * 0.5, -u * 0.45); ctx.lineTo(0, -u * 1.1);
+      ctx.lineTo(u * 0.5, -u * 0.45); ctx.lineTo(u, -u * 0.9); ctx.lineTo(u, 0); ctx.closePath();
+      ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff6b8b';
+      ctx.beginPath(); ctx.arc(0, -u * 0.35, u * 0.17, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'party') {
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.7, 0); ctx.lineTo(0, -u * 1.9); ctx.lineTo(u * 0.7, 0); ctx.closePath();
+      ctx.fillStyle = '#6c8cff'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe66d';
+      ctx.beginPath(); ctx.arc(0, -u * 1.9, u * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else { // nightcap：软塌塌的睡帽，尖上一颗星
+      ctx.beginPath();
+      ctx.moveTo(-u, 0);
+      ctx.quadraticCurveTo(-u * 0.6, -u * 1.5, u * 0.3, -u * 1.5);
+      ctx.quadraticCurveTo(u * 1.4, -u * 1.4, u * 1.7, -u * 0.5);
+      ctx.quadraticCurveTo(u * 0.9, -u * 0.9, u, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#3d3a8c'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff8ec';
+      ctx.fillRect(-u * 1.1, -u * 0.25, u * 2.2, u * 0.4);
+      ctx.strokeRect(-u * 1.1, -u * 0.25, u * 2.2, u * 0.4);
+      ctx.fillStyle = '#ffe66d';
+      ctx.beginPath(); ctx.arc(u * 1.7, -u * 0.5, u * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  var api = { PetType: PetType, loadAll: loadAll, FALLBACK: FALLBACK, CORE: CORE, DIALECTS: DIALECTS, variant: variant };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.PetKit = api;
 })(typeof window !== 'undefined' ? window : globalThis);

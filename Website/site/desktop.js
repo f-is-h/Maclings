@@ -41,6 +41,18 @@
   var folderN = 0;
   var startTime = 0;
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var TERM = MacI18n.TERM, GOSSIP = MacI18n.GOSSIP;
+  // 偷光标
+  var hasMouse = false;   // 用过鼠标（触屏没有光标可偷）
+  var idleT = 0;          // 鼠标多久没动了（按帧累计，页面隐藏时不涨）
+  var stealCool = 25;     // 开局先别偷
+  var stolen = false, tug = 0, flyCur = null;
+  // 宠物自己开窗口
+  var job = null;         // 正在进行的终端 / 备忘录小剧场
+  var termCool = 16, memoCool = 50;
+  var gossipUsed = [];
+  // 稀有访客
+  var visitorDue = 0, visitorKind = null, visitorShown = false;
 
   /* ---------- 语言 ---------- */
   function detectLang() {
@@ -77,6 +89,9 @@
       drawGraffiti();
       textCache = {};
       if (endingOn) fillEnding();
+      renderCalc();
+      renderMemoEmpty();
+      if (photos.length) renderPhotos();
     }
   }
 
@@ -152,13 +167,19 @@
       iconEls[id] = el;
       return { id: id, fx: parseFloat(el.getAttribute('data-fx')) || 0.5, dy: parseFloat(el.getAttribute('data-dy')) || 0, w: 76, h: 86 };
     });
-    world = new DeskSim.World(types, { W: W, H: H, icons: iconSpecs, dockSlots: types.length + 4 });
+    world = new DeskSim.World(types, { W: W, H: H, icons: iconSpecs, dockSlots: types.length + 6 });
     startTime = performance.now();
     buildDock();
     afterReset();
     bindInput();
     bindMenus();
     fillAbout();
+    buildCalc();
+    bindShare();
+    $('#selfieBtn').addEventListener('click', function () { takeSelfie(); });
+    // 深夜（当地时间 0–5 点）打开：稀有访客过一会儿出现
+    var hr = new Date().getHours();
+    if (hr >= 0 && hr < 5) { visitorKind = 'night'; visitorDue = 9; }
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibility);
     var common = ['gesture.kick', 'gesture.laugh', 'gesture.talk', 'gesture.yawn', 'gesture.angry', 'gesture.punch', 'gesture.wave', 'gesture.sulk'];
@@ -175,6 +196,13 @@
     drawGraffiti();
     drawWallpaper();
     $('#termLines').innerHTML = '';
+    endJob(true);
+    restoreCursor();
+    termCool = 16; memoCool = 50; stealCool = 25; idleT = 0;
+    $('#memoList').innerHTML = '';
+    renderMemoEmpty();
+    calcPress('C', true);
+    if (visitorKind === 'night') visitorDue = 9; // 重启后深夜访客还会再来
     termLine('sys', 'maclingsd: ' + types.length + ' species found in pets.json: ' + types.map(function (tp) { return tp.name; }).join(', '));
     termLine('sys', lang === 'zh' ? '警告：这台电脑已被占领' : 'warning: this computer is now occupied');
     termLine('sys', lang === 'zh' ? '提示：把它们拎起来扔进睡觉.app' : 'tip: grab them and throw them into Bedtime.app');
@@ -340,6 +368,7 @@
 
   /* ---------- Dock：按 pets.json 生成 ---------- */
   var dockSig = '';
+  var trashClicks = 0;
   function buildDock() {
     var box = $('#dockItems');
     box.innerHTML = '';
@@ -374,8 +403,15 @@
     });
     box.appendChild(tr);
     var term = dockItem(t('dock.terminal'), '<svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="4" fill="#15111f" stroke="#1d1530" stroke-width="2.5"/><path d="M8 12l4 3-4 3M15 19h7" fill="none" stroke="#9dffb0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>');
-    term.addEventListener('click', function () { openWin('terminal'); pop(term); });
+    // 打开终端：宠物马上凑过来乱敲命令
+    term.addEventListener('click', function () { openWin('terminal'); pop(term); if (!job) termCool = Math.min(termCool, 0.6); });
     box.appendChild(term);
+    var calc = dockItem(t('dock.calc'), '<svg viewBox="0 0 32 32"><rect x="6" y="3" width="20" height="26" rx="4" fill="#2a2140" stroke="#1d1530" stroke-width="2.5"/><rect x="9" y="6" width="14" height="6" rx="1.5" fill="#cfe8c8"/><g fill="#fff8ec"><circle cx="11" cy="17" r="1.7"/><circle cx="16" cy="17" r="1.7"/><circle cx="11" cy="23" r="1.7"/><circle cx="16" cy="23" r="1.7"/></g><rect x="19.5" y="15.3" width="3.4" height="9.4" rx="1.7" fill="#ff7a59"/></svg>');
+    calc.addEventListener('click', function () { openWin('calc'); pop(calc); });
+    box.appendChild(calc);
+    var ph = dockItem(t('dock.photos'), '<svg viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="7" fill="#fff8ec" stroke="#1d1530" stroke-width="2.5"/><g stroke="#1d1530" stroke-width="1.6"><ellipse cx="16" cy="9.5" rx="3" ry="4.5" fill="#ff9eb5"/><ellipse cx="16" cy="22.5" rx="3" ry="4.5" fill="#6c8cff"/><ellipse cx="9.5" cy="16" rx="4.5" ry="3" fill="#ffe66d"/><ellipse cx="22.5" cy="16" rx="4.5" ry="3" fill="#5ee08a"/></g><circle cx="16" cy="16" r="2.4" fill="#ff7a59" stroke="#1d1530" stroke-width="1.6"/></svg>');
+    ph.addEventListener('click', function () { openPhotos(); pop(ph); });
+    box.appendChild(ph);
     // 最小化的窗口
     world.windows.forEach(function (w) {
       if (!w.minimized || w.open) return;
@@ -390,7 +426,14 @@
     var trash = dockItem(t('dock.trash'), '<svg viewBox="0 0 32 32"><path d="M7 10h18l-2 18H9z" fill="#fff8ec" stroke="#1d1530" stroke-width="2.5" stroke-linejoin="round"/><path class="lid" d="M5 10h22M12 10V6h8v4" fill="none" stroke="#1d1530" stroke-width="2.5" stroke-linecap="round"/></svg>');
     trash.classList.add('trash');
     trash.id = 'dockTrash';
-    trash.addEventListener('click', function () { var n = t('note.trashDock'); note(n[0], n[1]); pop(trash); });
+    trash.addEventListener('click', function () {
+      // 每次点开都翻出点别的
+      var keys = ['note.trashDock', 'note.trashDock2', 'note.trashDock3'];
+      var n = t(keys[trashClicks++ % keys.length]);
+      note(n[0], n[1]);
+      pop(trash);
+      trash.classList.remove('rattle'); void trash.offsetWidth; trash.classList.add('rattle');
+    });
     box.appendChild(trash);
     dockSig = minimizedSig();
     trashRectAt = 0;
@@ -429,7 +472,12 @@
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     document.addEventListener('pointerleave', function () { world.cursor.on = false; });
-    window.addEventListener('blur', function () { world.cursor.on = false; });
+    window.addEventListener('blur', function () {
+      world.cursor.on = false;
+      // 切走了：光标先还回去，别让人回来时找不到鼠标
+      if (world.cursorThief) world.returnCursor('drop');
+      restoreCursor();
+    });
     document.addEventListener('dragstart', function (e) { e.preventDefault(); });
     document.addEventListener('contextmenu', onContext);
     document.addEventListener('keydown', onKey);
@@ -508,7 +556,11 @@
       closeMenu();
       if (!mbItem) { e.preventDefault(); e.stopPropagation(); return; }
     }
+    // 光标被偷时点一下也算抢回来
+    if (stolen && world.cursorThief) world.returnCursor('wiggle');
     if (target.closest('#menu') || target.closest('#menubar') || target.closest('#dialog') || target.closest('#ending') || target.closest('#bootError')) return;
+    // 定格（创造亚当）期间桌面不接受操作
+    if (world.pauseT > 0) { e.preventDefault(); e.stopPropagation(); return; }
     pressType = e.pointerType || 'mouse';
     var p = pt(e);
     samples = [p];
@@ -592,7 +644,17 @@
     var p = pt(e);
     // 光标位置给模拟层（只认鼠标；拖东西时不算）
     var c = world.cursor;
-    if (e.pointerType === 'mouse' && !drag) {
+    if (e.pointerType === 'mouse') {
+      hasMouse = true;
+      // 光标被偷了：晃鼠标攒"拉扯值"，够了就抢回来
+      if (stolen && lastCur) {
+        tug += Math.abs(p.x - lastCur.x) + Math.abs(p.y - lastCur.y);
+        if (tug > 900 && world.cursorThief) world.returnCursor('wiggle');
+      }
+      if (idleT > 2) world.cancelSteal(); // 主人回来了：还没得手的放弃
+      idleT = 0;
+    }
+    if (e.pointerType === 'mouse' && !drag && !stolen) {
       if (lastCur && p.t > lastCur.t) {
         var dt = (p.t - lastCur.t) / 1000;
         c.vx = c.vx * 0.5 + 0.5 * (p.x - lastCur.x) / Math.max(dt, 0.008);
@@ -601,6 +663,7 @@
       c.x = p.x; c.y = p.y; c.on = p.y > MENU_H + 4 && $('#menu').hidden;
       lastCur = p;
     } else {
+      if (e.pointerType === 'mouse') lastCur = p;
       c.on = false;
     }
     if (!drag) {
@@ -741,8 +804,9 @@
   function party() {
     A.unlock();
     world.party(10);
-    var n = t('note.party');
-    note(n[0], n[1]);
+    var gp = world.partyGuitar ? petById(world.partyGuitar) : null;
+    if (gp) note2('note.partyGuitar', { a: gp.name });
+    else { var n = t('note.party'); note(n[0], n[1]); }
     sfx('party');
     document.body.classList.add('party');
     for (var i = 0; i < (lowFx ? 40 : 120); i++) addParticle('confetti', Math.random() * W, MENU_H - Math.random() * 200);
@@ -806,6 +870,7 @@
         { label: t('menu.newFolder'), key: '⇧⌘N', act: function () { newFolder(W * (0.15 + Math.random() * 0.7), MENU_H + 60); } },
         { label: t('menu.openReadme'), act: function () { openWin('readme'); } },
         { label: t('menu.openTerminal'), act: function () { openWin('terminal'); } },
+        { label: t('menu.openMemo'), act: function () { openWin('memo'); } },
         { sep: true },
         { label: t('menu.download'), act: function () { openLink('download'); } }
       ];
@@ -1090,7 +1155,12 @@
     A.pause(true);
   }
   function onVisibility() {
-    if (document.hidden) { suspend(); document.title = t('hidden.title'); }
+    if (document.hidden) {
+      if (world.cursorThief) world.returnCursor('drop');
+      restoreCursor();
+      suspend();
+      document.title = t('hidden.title');
+    }
     else { document.title = t('title'); resume(); }
   }
 
@@ -1110,6 +1180,7 @@
     dt = clamp(dt, 0, 1 / 30);
     world.step(dt);
     handleEvents();
+    director(dt);
     syncDom(ts);
     stepParticles(dt);
     drawPets(dt);
@@ -1125,6 +1196,7 @@
     if (avg > 1 / 38) perfSlow++; else perfSlow = 0;
     if (perfSlow >= 3) {
       lowFx = true;
+      PetKit.variant.plain = true; // 稀有访客只戴帽子不换色
       document.body.classList.add('lowfx');
       measure();
       clearInk();
@@ -1179,9 +1251,39 @@
           winEls.bed.classList.add('happy');
           break;
         }
-        case 'ending': showEnding(e); break;
-        case 'round': if (e.name) note2('note.round', { a: e.name, b: e.round }); fillAbout(); break;
+        case 'ending': showEnding(e); countEnding(); restoreCursor(); endJob(true); break;
+        case 'round':
+          if (e.name) note2('note.round', { a: e.name, b: e.round });
+          fillAbout();
+          if (visitorKind === 'gold' && !visitorShown) visitorDue = 2.5; // 连续第三次哄睡之后，下一回合来访
+          break;
+        case 'creation':
+          // 拎着的那只被"定格"接管了，松手不再算扔
+          if (drag && (drag.kind === 'pet' || drag.kind === 'petPending')) { drag = null; samples = []; document.body.classList.remove('dragging-pet'); }
+          closeMenu();
+          var cl = petById(e.l), cu = petById(e.u);
+          var cb = t('banner.creation');
+          banner(cb[0], fmt(cb[1], { a: cu ? cu.name : '', b: cl ? cl.name : '' }));
+          break;
+        case 'stolen': {
+          var sp = petById(e.id);
+          stolen = true; tug = 0; flyCur = null;
+          document.body.classList.add('cursor-stolen');
+          note2('note.stolen', { a: sp ? sp.name : '' });
+          break;
+        }
+        case 'cursorBack': {
+          if (!stolen) break;
+          // 假光标从宠物手里飞回真光标的位置，然后再把真光标显示出来
+          flyCur = { x0: e.x, y0: e.y, t: 0 };
+          var bp = petById(e.id);
+          if (e.why === 'wiggle') note2('note.cursorBack', { a: bp ? bp.name : '' });
+          break;
+        }
         case 'panic':
+          streak(0);
+          restoreCursor();
+          endJob(true);
           $('#panicScore').textContent = t('panic.score', { a: e.round - 1, b: world.kicks });
           setTimeout(function () { if (world.over) $('#panic').hidden = false; }, 500);
           break;
@@ -1278,11 +1380,18 @@
       g.globalAlpha = 1;
     });
 
+    var cre = world.creation;
+    if (cre) drawCreationBack(g, cre);
+    var thief = world.cursorThief;
+    var stash = thief && thief.task && thief.task.kind === 'stash' && thief.task.there;
+    if (thief && stash && !thief.hidden) drawStolenCursor(g, thief, true);
+
     // 睡着的先画（在床里），拎着的最后画
     var order = world.pets.slice().sort(function (a, b) { return rank(a) - rank(b); });
     for (var i = 0; i < order.length; i++) {
       var p = order[i];
       if (p.hidden) continue;
+      if (p.type.rare && !lowFx && Math.random() < dt * 1.5) addParticle('sparkle', p.x + (Math.random() - 0.5) * world.hw(p) * 2.4, p.y - Math.random() * world.bh(p) * 1.3);
       g.imageSmoothingEnabled = !p.type.pixelated;
       if (p.state === 'float') drawFloatBubble(g, p, true);
       p.type.draw(g, p.anim.name, p.anim.t, p.x, p.y, p.facing, S, p.rot);
@@ -1296,8 +1405,141 @@
     }
     // 打架的烟团
     world.scenes.forEach(function (sc) { if (sc.cloud) drawCloud(g, sc); });
+    if (thief && !stash && !thief.hidden) drawStolenCursor(g, thief, false);
+    if (flyCur) drawFlyCursor(g, dt);
+    if (cre) drawCreationLight(g, cre);
+    // 派对上弹吉他的冒音符
+    var gp = world.guitarist();
+    if (gp && Math.random() < dt * (lowFx ? 2 : 5)) addParticle('note', gp.x + gp.facing * world.hw(gp) * 0.8, gp.y - world.bh(gp) * 0.9);
     drawParticles(g);
     for (var k = 0; k < order.length; k++) if (order[k].bubble && !order[k].hidden) drawBubble(g, order[k]);
+  }
+
+  /* ---------- 创造亚当：定格时的光 ---------- */
+  // 指尖位置：左下那只往右上伸，右上那只往左下伸
+  function fingers(c) {
+    var L = c.l, U = c.u;
+    return {
+      lx: L.x + world.hw(L) * 1.0, ly: L.y - world.bh(L) * 0.62,
+      ux: U.x - world.hw(U) * 1.0, uy: U.y - world.bh(U) * 0.52
+    };
+  }
+
+  function drawCreationBack(g, c) {
+    var k = Math.min(1, c.t / 0.5) * Math.min(1, (c.dur - c.t) / 0.5);
+    // 压暗四周，像天顶画的底色
+    g.fillStyle = 'rgba(28,16,40,' + (0.5 * k).toFixed(3) + ')';
+    g.fillRect(0, 0, W, H);
+    // 上帝那只身后托着一团红斗篷似的云
+    var U = c.u, S = world.S;
+    var cx = U.x + world.hw(U) * 0.9, cy = U.y - world.bh(U) * 0.15;
+    g.save();
+    g.globalAlpha = k;
+    var puffs = [[0, 0, 22], [22, -8, 18], [38, 6, 16], [-12, 10, 15], [16, 14, 18], [46, -12, 12]];
+    puffs.forEach(function (pf, i) {
+      g.beginPath();
+      g.arc(cx + pf[0] * S, cy + pf[1] * S, pf[2] * S, 0, Math.PI * 2);
+      g.fillStyle = i % 2 ? '#c8545a' : '#e0736d';
+      g.fill();
+      g.lineWidth = 2.5; g.strokeStyle = '#1d1530'; g.stroke();
+    });
+    g.restore();
+  }
+
+  function drawCreationLight(g, c) {
+    var f = fingers(c);
+    var k = Math.min(1, c.t / 0.5) * Math.min(1, (c.dur - c.t) / 0.5);
+    var mx = (f.lx + f.ux) / 2, my = (f.ly + f.uy) / 2;
+    var pulse = reduceMotion ? 1 : 1 + 0.15 * Math.sin(c.t * 9);
+    g.save();
+    g.globalAlpha = k;
+    // 光芒
+    if (!lowFx) {
+      var R = 120 * world.S * pulse;
+      var gr = g.createRadialGradient(mx, my, 0, mx, my, R);
+      gr.addColorStop(0, 'rgba(255,246,200,.8)');
+      gr.addColorStop(0.18, 'rgba(255,214,120,.35)');
+      gr.addColorStop(1, 'rgba(255,214,120,0)');
+      g.fillStyle = gr;
+      g.fillRect(mx - R, my - R, R * 2, R * 2);
+      g.strokeStyle = 'rgba(255,236,170,.5)';
+      g.lineWidth = 2;
+      var rot = reduceMotion ? 0 : c.t * 0.6;
+      for (var i = 0; i < 12; i++) {
+        var a = rot + i / 12 * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(mx + Math.cos(a) * 16 * world.S, my + Math.sin(a) * 16 * world.S);
+        g.lineTo(mx + Math.cos(a) * R * 0.9, my + Math.sin(a) * R * 0.9);
+        g.stroke();
+      }
+    }
+    // 两根指尖之间的一道电光
+    g.strokeStyle = '#fff6c8';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(f.lx, f.ly);
+    var n = 5;
+    for (var j = 1; j < n; j++) {
+      var tt = j / n;
+      var jit = reduceMotion ? 0 : (Math.random() - 0.5) * 6;
+      g.lineTo(f.lx + (f.ux - f.lx) * tt + jit, f.ly + (f.uy - f.ly) * tt - jit);
+    }
+    g.lineTo(f.ux, f.uy);
+    g.stroke();
+    star(g, mx, my, 9 * pulse, c.t * 2, '#fff8ec');
+    g.restore();
+    // 开头一闪
+    if (c.t < 0.35 && !reduceMotion) {
+      g.fillStyle = 'rgba(255,250,230,' + ((0.35 - c.t) / 0.35 * 0.85).toFixed(3) + ')';
+      g.fillRect(0, 0, W, H);
+    }
+  }
+
+  /* ---------- 被偷走的光标（假的，画在宠物手里） ---------- */
+  function cursorShape(g, x, y, rot, s) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.scale(s, s);
+    g.translate(-4, -3); // 热点和 CSS 光标一致
+    g.beginPath();
+    g.moveTo(4, 3); g.lineTo(4, 27); g.lineTo(10, 21); g.lineTo(14.5, 31); g.lineTo(20, 28.5); g.lineTo(15.5, 19); g.lineTo(24, 19);
+    g.closePath();
+    g.fillStyle = '#fff8ec'; g.fill();
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#1d1530'; g.stroke();
+    g.restore();
+  }
+
+  function drawStolenCursor(g, p, behind) {
+    var hw = world.hw(p), bh = world.bh(p);
+    var jit = Math.min(10, tug / 90);
+    var jx = jit ? (Math.random() - 0.5) * jit : 0, jy = jit ? (Math.random() - 0.5) * jit : 0;
+    if (behind) {
+      // 藏在背后，只露出一截
+      cursorShape(g, p.x - p.facing * hw * 1.2 + jx, p.y - bh * 0.8 + jy, -p.facing * 0.6, 0.9);
+    } else {
+      // 举在身前一侧（头顶会被说话气泡挡住）
+      cursorShape(g, p.x + p.facing * hw * 1.05 + jx, p.y - bh * 1.05 + jy, p.facing * 0.35 + Math.sin(world.time * 8) * 0.15, 1);
+    }
+  }
+
+  function drawFlyCursor(g, dt) {
+    flyCur.t += dt / 0.35;
+    var tx = lastCur ? lastCur.x : W / 2, ty = lastCur ? lastCur.y : H / 2;
+    var k = Math.min(1, flyCur.t);
+    var e = 1 - Math.pow(1 - k, 3);
+    var x = flyCur.x0 + (tx - flyCur.x0) * e;
+    var y = flyCur.y0 + (ty - flyCur.y0) * e - Math.sin(k * Math.PI) * 80;
+    cursorShape(g, x, y, (1 - k) * 6, 1);
+    if (k >= 1) restoreCursor();
+  }
+
+  function restoreCursor() {
+    stolen = false;
+    tug = 0;
+    flyCur = null;
+    document.body.classList.remove('cursor-stolen');
   }
 
   function rank(p) {
@@ -1470,6 +1712,8 @@
       case 'confetti': q.vx = (r() - 0.5) * 200; q.vy = 60 + r() * 200; q.max = q.life = 4 + r() * 2; q.s = 5 + r() * 4; q.vr = (r() - 0.5) * 12; q.c = CONFETTI[Math.floor(r() * CONFETTI.length)]; break;
       case 'pop': q.max = q.life = 0.35; q.s = 30; break;
       case 'whoosh': q.vx = (x <= 0 ? 1 : -1) * (300 + r() * 500); q.vy = (r() - 0.5) * 120; q.y += (r() - 0.5) * 60; q.max = q.life = 0.5; q.s = 20 + r() * 40; break;
+      case 'note': q.vx = (r() - 0.5) * 50; q.vy = -50 - r() * 40; q.max = q.life = 1.6; q.s = 14 + r() * 8; q.vr = (r() - 0.5) * 2; q.c = CONFETTI[Math.floor(r() * CONFETTI.length)]; q.ch = r() < 0.5 ? '♪' : '♫'; break;
+      case 'sparkle': q.vy = -14; q.max = q.life = 0.9; q.s = 3 + r() * 3; q.vr = 2; q.c = r() < 0.5 ? '#ffe66d' : '#fff8ec'; break;
     }
     particles.push(q);
   }
@@ -1529,6 +1773,16 @@
           g.lineWidth = 3;
           g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x - Math.sign(q.vx) * q.s, q.y); g.stroke();
           break;
+        case 'note':
+          g.save(); g.translate(q.x, q.y); g.rotate(q.rot);
+          g.font = '900 ' + q.s.toFixed(0) + 'px system-ui, sans-serif';
+          g.lineWidth = 3; g.strokeStyle = '#1d1530'; g.strokeText(q.ch, 0, 0);
+          g.fillStyle = q.c; g.fillText(q.ch, 0, 0);
+          g.restore();
+          break;
+        case 'sparkle':
+          star(g, q.x, q.y, q.s * (0.6 + 0.4 * Math.sin(q.life * 12)), q.rot, q.c);
+          break;
       }
     }
     g.globalAlpha = 1;
@@ -1568,6 +1822,8 @@
     var names = [];
     world.pets.forEach(function (p) { if (names.indexOf(p.type.name) < 0) names.push(p.type.name); });
     $('#endingSub').textContent = t('ending.sub', { names: names.join(lang === 'zh' ? '、' : ' & ') });
+    // 分享图跟着语言重画（预先生成好，点"分享"时不用等，系统分享也不会丢掉用户手势）
+    if (!$('#ending').hidden) makeShare();
   }
 
   function showEnding(e) {
@@ -1583,9 +1839,12 @@
     var bed = world.bed;
     if (W < 760) { card.style.left = '50%'; card.style.top = Math.max(MENU_H + 10 + card.offsetHeight / 2, bed.y - 150) + 'px'; }
     else { card.style.left = (bed.x + bed.w / 2 > W / 2 ? W * 0.3 : W * 0.7) + 'px'; card.style.top = '50%'; }
+    shareBlob = null;
+    $('#sharePrev').hidden = true;
     setTimeout(function () {
       if (!endingOn) return;
       card.hidden = false;
+      makeShare();
       if (W < 760) card.style.top = (MENU_H + 12 + card.offsetHeight / 2) + 'px';
     }, 1800);
   }
@@ -1596,6 +1855,511 @@
     $('#ending').hidden = true;
     document.body.classList.remove('night');
     if (silent !== true) world.wakeUp();
+  }
+
+  /* ---------- 导演：按帧推进的小事件（全部用 dt，页面隐藏时跟着停） ---------- */
+  function director(dt) {
+    if (!world) return;
+    var playing = world.phase === 'play' && !world.over && world.pauseT <= 0;
+    // 偷光标：鼠标放着不动十几秒
+    idleT += dt;
+    if (stealCool > 0) stealCool -= dt;
+    if (stolen && !world.cursorThief && !flyCur) restoreCursor(); // 保底
+    if (playing && hasMouse && !stolen && stealCool <= 0 && idleT > 12 && world.cursor.on && !drag &&
+      $('#menu').hidden && $('#dialog').hidden && (!document.hasFocus || document.hasFocus())) {
+      // 没有空闲的宠物就过几秒再看
+      stealCool = world.stealCursor() ? 40 : 3;
+    }
+    // 稀有访客
+    if (visitorDue > 0 && playing) {
+      visitorDue -= dt;
+      if (visitorDue <= 0) spawnVisitor();
+    }
+    // 终端、备忘录
+    if (job) { stepJob(dt); return; }
+    if (!playing || world.mischief < 1 || endingOn) return;
+    if (termCool > 0) termCool -= dt;
+    if (memoCool > 0) memoCool -= dt;
+    if (termCool <= 0) { termCool = 26 + Math.random() * 22; startTermJob(); }
+    else if (memoCool <= 0) { memoCool = 55 + Math.random() * 35; startMemoJob(); }
+  }
+
+  /* --- 终端小剧场：宠物自己打开终端乱敲命令 --- */
+  // 步骤：type 打字 / wait 等 / enter 回车 / out 输出（TERM 里的 key）/ erase 删掉 / ctrlc 被打断 /
+  //       stop 同伴冲过来拦 / react 打字的那只做个反应 / pw 输入看不见的密码
+  var SCRIPTS = [
+    { id: 'rmStop', need: 2, steps: [['type', 'sudo rm -rf /'], ['wait', 0.35], ['stop'], ['ctrlc'], ['react', ['gesture.facepalm', 'gesture.sad'], 'oops']] },
+    { id: 'rmScared', steps: [['type', 'sudo rm -rf /'], ['wait', 1.1], ['react', ['gesture.scared', 'gesture.coverEars'], 'scared'], ['wait', 0.8], ['erase'], ['wait', 0.4], ['type', 'ls'], ['enter'], ['out', 'ls']] },
+    { id: 'rmDenied', steps: [['type', 'sudo rm -rf /'], ['wait', 0.4], ['enter'], ['out', 'rm.password'], ['wait', 0.5], ['pw', 6], ['enter'], ['out', 'rm.denied', 'err'], ['react', ['gesture.confused', 'gesture.sulk'], 'huh']] },
+    { id: 'brew', mild: true, steps: [['type', 'brew install snacks'], ['enter'], ['out', 'brew.1'], ['wait', 1], ['out', 'brew.2', 'err'], ['react', ['gesture.eat', 'gesture.laugh'], 'feed']] },
+    { id: 'killall', steps: [['type', 'killall human'], ['enter'], ['wait', 0.5], ['out', 'killall'], ['react', ['gesture.sulk', 'gesture.facepalm']]] },
+    { id: 'push', need: 2, steps: [['type', 'git push --force'], ['stop'], ['ctrlc'], ['wait', 0.6], ['type', 'git push'], ['enter'], ['out', 'push']] },
+    { id: 'ping', mild: true, steps: [['type', 'ping human'], ['enter'], ['out', 'ping']] },
+    { id: 'top', mild: true, steps: [['type', 'top -o nap'], ['enter'], ['out', 'top']] },
+    { id: 'caffeinate', mild: true, steps: [['type', 'caffeinate -d'], ['enter'], ['out', 'caffeinate']] },
+    { id: 'bed', mild: true, steps: [['type', 'open -a Bedtime'], ['enter'], ['out', 'bed']] },
+    { id: 'whoami', mild: true, steps: [['type', 'whoami'], ['enter'], ['out', 'whoami'], ['react', ['gesture.peace', 'gesture.laugh', 'gesture.cheer']]] },
+    { id: 'sudoSnack', steps: [['type', 'sudo make me a snack'], ['enter'], ['out', 'sudo.snack', 'err'], ['react', ['gesture.sulk', 'gesture.sad']]] }
+  ];
+  var lastScript = '';
+
+  function startTermJob(forceId) {
+    var p = world.idlePet();
+    if (!p) return false;
+    var partner = world.idlePet(p);
+    var list = SCRIPTS.filter(function (s) {
+      if (forceId) return s.id === forceId;
+      return s.id !== lastScript && (!s.need || partner) && (world.mischief >= 2 || s.mild);
+    });
+    if (!list.length) return false;
+    var sc = list[Math.floor(Math.random() * list.length)];
+    lastScript = sc.id;
+    var w = world.win('terminal');
+    if (w && !w.open) { openWin('terminal'); note2('note.termOpen', { a: p.name }); }
+    world.busy(p, DeskSim.TYPING, 40);
+    world.say(p, 'typing', 0.6);
+    job = { kind: 'term', pet: p, partner: sc.need ? partner : null, steps: sc.steps, i: 0, t: 0, acc: 0, buf: '' };
+    $('#termWho').textContent = p.name.toLowerCase();
+    return true;
+  }
+
+  function startMemoJob() {
+    var p = world.idlePet();
+    if (!p) return false;
+    var list = GOSSIP[lang] || GOSSIP.en;
+    var pool = [];
+    for (var i = 0; i < list.length; i++) if (gossipUsed.indexOf(i) < 0) pool.push(i);
+    if (!pool.length) { gossipUsed = []; pool = list.map(function (x, k) { return k; }); }
+    var gi = pool[Math.floor(Math.random() * pool.length)];
+    gossipUsed.push(gi);
+    var w = world.win('memo');
+    if (w && !w.open) { openWin('memo'); note2('note.memoOpen', { a: p.name }); }
+    world.busy(p, DeskSim.TYPING, 40);
+    world.say(p, 'gossip', 1);
+    var box = $('#memoList');
+    var empty = box.querySelector('.memo-empty');
+    if (empty) box.removeChild(empty);
+    var item = document.createElement('div');
+    item.className = 'memo-item typing';
+    item.innerHTML = '<span class="txt"></span><span class="sig"></span>';
+    box.insertBefore(item, box.firstChild);
+    while (box.children.length > 5) box.removeChild(box.lastChild);
+    job = { kind: 'memo', pet: p, steps: [['memo', list[gi]], ['sign']], i: 0, t: 0, acc: 0, buf: '', el: item };
+    return true;
+  }
+
+  function stepJob(dt) {
+    var st = job.steps[job.i];
+    if (!st) { endJob(false); return; }
+    job.t += dt;
+    var p = job.pet;
+    switch (st[0]) {
+      case 'type': case 'memo': case 'pw': {
+        // 第一次敲字时如果它闲着，就让它捧着电脑
+        if (job.t === dt && p.state === 'ground' && !(p.task && p.task.kind === 'busy')) world.busy(p, DeskSim.TYPING, 30);
+        var text = st[0] === 'pw' ? new Array(st[1] + 1).join('•') : st[1];
+        job.acc += dt;
+        var gap = st[0] === 'memo' ? 0.045 : 0.085;
+        while (job.acc >= gap && job.buf.length < text.length) {
+          job.acc -= gap * (0.6 + Math.random() * 0.8);
+          job.buf += text[job.buf.length];
+        }
+        if (st[0] === 'memo') job.el.querySelector('.txt').textContent = job.buf;
+        else $('#termInput').textContent = job.cmd = (job.base || '') + job.buf;
+        if (job.buf.length >= text.length) { if (st[0] !== 'memo') job.base = job.cmd; nextStep(); }
+        break;
+      }
+      case 'wait': if (job.t >= st[1]) nextStep(); break;
+      case 'enter': {
+        var cmd = job.base || '';
+        // 输密码那一下不回显新的提示符
+        if (!/^•+$/.test(cmd)) termLine('cmd', p.name.toLowerCase() + ' ~ % ' + cmd, p.name.toLowerCase());
+        job.base = ''; $('#termInput').textContent = '';
+        sfx('click');
+        nextStep();
+        break;
+      }
+      case 'out': {
+        var lines = (TERM[lang] && TERM[lang][st[1]]) || TERM.en[st[1]] || [];
+        lines.forEach(function (l) { termLine(st[2] || 'out', l); });
+        if (st[2] === 'err') sfx('error');
+        nextStep();
+        break;
+      }
+      case 'erase': {
+        job.acc += dt;
+        while (job.acc >= 0.04 && job.base) { job.acc -= 0.04; job.base = job.base.slice(0, -1); }
+        $('#termInput').textContent = job.base;
+        if (!job.base) nextStep();
+        break;
+      }
+      case 'ctrlc':
+        termLine('cmd', p.name.toLowerCase() + ' ~ % ' + (job.base || '') + '^C', p.name.toLowerCase());
+        job.base = ''; $('#termInput').textContent = '';
+        nextStep();
+        break;
+      case 'stop': {
+        var q = job.partner;
+        if (q && q.state === 'ground') {
+          world.say(q, 'stopIt', 1);
+          world.react(q, ['gesture.angry', 'gesture.punch', 'gesture.point', 'gesture.scared']);
+          world.fx('stars', p.x, p.y - world.bh(p), 4);
+        }
+        sfx('bonk');
+        nextStep();
+        break;
+      }
+      case 'react':
+        if (p.state === 'ground' && p.task && p.task.kind === 'busy') p.task = null;
+        world.react(p, st[1]);
+        if (st[2]) world.say(p, st[2], 1);
+        nextStep();
+        break;
+      case 'sign':
+        job.el.querySelector('.sig').textContent = '— ' + p.name;
+        job.el.classList.remove('typing');
+        nextStep();
+        break;
+      default: nextStep();
+    }
+  }
+
+  function nextStep() { job.i++; job.t = 0; job.acc = 0; job.buf = ''; }
+
+  // 小剧场结束：打字的那只放下电脑；abort=true 是被重启、结局之类打断
+  function endJob(abort) {
+    if (!job) return;
+    var p = job.pet;
+    if (p && p.task && p.task.kind === 'busy' && p.task.names === DeskSim.TYPING) p.task = null;
+    if (job.kind === 'term') { $('#termInput').textContent = ''; $('#termWho').textContent = '~'; }
+    if (job.kind === 'memo' && abort && job.el) job.el.classList.remove('typing');
+    job = null;
+  }
+
+  function renderMemoEmpty() {
+    var box = $('#memoList');
+    if (!box) return;
+    var e = box.querySelector('.memo-empty');
+    if (!box.children.length || e) {
+      if (!e) { e = document.createElement('p'); e.className = 'memo-empty'; box.appendChild(e); }
+      e.textContent = t('memo.empty');
+    }
+  }
+
+  /* --- 稀有访客：已有宠物换个颜色、戴顶帽子 --- */
+  var VISITORS = {
+    night: { key: 'night', tint: '#6d5cff', color: '#8f7dff', hat: 'nightcap', speech: 'hex', personality: { sleepiness: 1.6, walkSpeed: 38 } },
+    gold: { key: 'gold', tint: '#ffbf1f', color: '#ffcf3f', hat: 'crown', speech: 'beep', personality: { playfulness: 1.5, sociability: 1.5 } }
+  };
+  var visitorTypes = {};
+  function spawnVisitor() {
+    if (visitorShown || !visitorKind || !types.length) return;
+    var v = VISITORS[visitorKind];
+    var tp = visitorTypes[visitorKind];
+    if (!tp) {
+      var base = types[Math.floor(Math.random() * types.length)];
+      var spec = {};
+      for (var k in v) spec[k] = v[k];
+      spec.name = (visitorKind === 'night' ? 'Midnight ' : 'Golden ') + base.name;
+      // 颜色很淡的宠物用 hue 换不出颜色，改成正片叠底
+      spec.blend = lowSat(base.color) ? 'multiply' : 'hue';
+      tp = visitorTypes[visitorKind] = PetKit.variant(base, spec);
+    }
+    var p = world.spawnPet(tp, 80 + Math.random() * (W - 160), 0);
+    if (!p) return;
+    visitorShown = true;
+    world.say(p, 'visitor', 1);
+    world.log('visitor', p.name);
+    note2(visitorKind === 'night' ? 'note.visitorNight' : 'note.visitorGold', { a: p.name });
+    for (var i = 0; i < (lowFx ? 6 : 16); i++) addParticle('sparkle', p.x + (Math.random() - 0.5) * 80, p.y - Math.random() * 120);
+  }
+  function lowSat(c) {
+    var m = /rgb\((\d+),(\d+),(\d+)\)/.exec(c || '');
+    if (!m) return false;
+    var r = +m[1], g = +m[2], b = +m[3];
+    return Math.max(r, g, b) - Math.min(r, g, b) < 40;
+  }
+
+  // "连续三局"：连着三次哄睡成功（中间没崩溃），下一回合来一只金色访客。记在 localStorage，跨访问累计
+  function streak(v) {
+    try {
+      if (v === undefined) return parseInt(localStorage.getItem('maclings.streak'), 10) || 0;
+      localStorage.setItem('maclings.streak', String(v));
+    } catch (e) { /* 隐私模式 */ }
+    return v || 0;
+  }
+  function countEnding() {
+    var n = streak() + 1;
+    streak(n);
+    if (n % 3 === 0 && !visitorShown) visitorKind = visitorKind || 'gold';
+  }
+
+  /* --- 计算器：按什么结果都是 Zzz 或零食数 --- */
+  var CALC_KEYS = ['C', '±', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '.', '='];
+  var calc = { s: '0', res: -1, n: 0, fresh: true, presses: 0 };
+  function buildCalc() {
+    var box = $('#calcKeys');
+    CALC_KEYS.forEach(function (k) {
+      var b = document.createElement('button');
+      b.textContent = k;
+      if ('÷×−+='.indexOf(k) >= 0) b.className = 'op';
+      else if ('C±%'.indexOf(k) >= 0) b.className = 'fn';
+      if (k === '0') b.className = 'zero';
+      b.addEventListener('click', function (e) { e.stopPropagation(); calcPress(k); });
+      box.appendChild(b);
+    });
+    renderCalc();
+  }
+  function calcPress(k, silent) {
+    if (!silent) sfx('click');
+    if (k === 'C') { calc.s = '0'; calc.res = -1; calc.fresh = true; }
+    else if (k === '=' || k === '%') {
+      var digits = (calc.s.match(/\d/g) || []).reduce(function (a, d) { return a + (+d); }, 0);
+      calc.n = (world ? world.snacks : 0) + digits;
+      calc.presses++;
+      // 单数次是 Zzz 系，双数次是零食系
+      calc.res = calc.presses % 2 ? [0, 2, 4][Math.floor(Math.random() * 3)] : [1, 3, 5][Math.floor(Math.random() * 3)];
+      calc.fresh = true;
+      if (world && calc.presses === 1) note2('note.calc');
+      if (world && calc.res % 2 === 0) world.pets.forEach(function (p) { if (Math.random() < 0.35) world.react(p, ['gesture.yawn', 'gesture.stretch']); });
+    } else if (k === '±') {
+      if (calc.res < 0) calc.s = calc.s.charAt(0) === '-' ? calc.s.slice(1) : '-' + calc.s;
+    } else if ('÷×−+'.indexOf(k) >= 0) {
+      if (calc.res >= 0) { calc.s = '0'; calc.res = -1; }
+      if (!/[÷×−+] $/.test(calc.s)) calc.s += ' ' + k + ' ';
+      calc.fresh = false;
+    } else {
+      if (calc.res >= 0 || (calc.fresh && calc.s === '0')) { calc.s = ''; calc.res = -1; }
+      calc.fresh = false;
+      // 偶尔按出来的不是数字是 z
+      calc.s += Math.random() < 0.12 ? t('calc.z') : k;
+      if (calc.s.length > 24) calc.s = calc.s.slice(-24);
+    }
+    renderCalc();
+  }
+  function renderCalc() {
+    var d = $('#calcDisp');
+    if (!d) return;
+    var txt = calc.res >= 0 ? fmt(t('calc.res')[calc.res], { n: calc.n }) : calc.s;
+    d.innerHTML = '<span></span>';
+    d.firstChild.textContent = txt;
+    // 结果比较长时缩小字号，别被截掉
+    d.style.fontSize = calc.res >= 0 && txt.length > 10 ? Math.max(12, Math.floor(240 / txt.length)) + 'px' : '';
+  }
+
+  /* --- 照片：宠物自拍（用宠物自己的动画帧画） --- */
+  var photos = [], photoN = 0;
+  var SELFIE = [['gesture.peace', 'gesture.wave'], ['gesture.laugh', 'gesture.cheer'], ['gesture.excited', 'gesture.cheer'], ['sleep'],
+    ['gesture.think', 'gesture.idea'], ['gesture.eat', 'gesture.drink'], ['gesture.angry', 'gesture.sulk'], ['idle'], ['gesture.wave', 'idle']];
+  var PHOTO_BG = [['#ffd27a', '#ff8a6b'], ['#9edbff', '#6c8cff'], ['#c3f5c8', '#5ee08a'], ['#ffd6e0', '#ff9eb5'], ['#e3d4ff', '#b388ff'], ['#33205e', '#93408d']];
+  function photoPool() {
+    var pool = types.slice();
+    world.pets.forEach(function (p) { if (p.type.rare && pool.indexOf(p.type) < 0) pool.push(p.type); });
+    return pool;
+  }
+  function makePhoto() {
+    var pool = photoPool();
+    var a = pool[Math.floor(Math.random() * pool.length)];
+    var duo = pool.length > 1 && Math.random() < 0.3;
+    var b = duo ? pool.filter(function (x) { return x !== a; })[Math.floor(Math.random() * (pool.length - 1))] : null;
+    var pick = function (tp) {
+      var names = SELFIE[Math.floor(Math.random() * SELFIE.length)];
+      return tp.firstOf(names) || tp.resolve('idle');
+    };
+    var an = pick(a);
+    var caps = t('photos.cap');
+    photoN++;
+    var ci = duo ? [4, 7][Math.floor(Math.random() * 2)] : (an === 'sleep' ? 3 : [0, 1, 2, 5, 6, 8, 9][Math.floor(Math.random() * 7)]);
+    return {
+      a: a, an: an, at: Math.random() * 2, b: b, bn: b ? pick(b) : null, bt: Math.random() * 2,
+      bg: PHOTO_BG[Math.floor(Math.random() * PHOTO_BG.length)], r: (Math.random() - 0.5) * 6, n: photoN, ci: ci, caps: caps
+    };
+  }
+  function openPhotos() {
+    if (!photos.length) for (var i = 0; i < 6; i++) photos.push(makePhoto());
+    openWin('photos');
+    renderPhotos();
+  }
+  function takeSelfie() {
+    photos.unshift(makePhoto());
+    if (photos.length > 6) photos.length = 6;
+    renderPhotos();
+    var f = $('.photos .flash');
+    if (!reduceMotion) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+    sfx('pop');
+    note2('note.selfie');
+    var p = world.idlePet();
+    if (p) world.react(p, ['gesture.peace', 'gesture.wave', 'gesture.cheer']);
+  }
+  function renderPhotos() {
+    var grid = $('#photoGrid');
+    grid.innerHTML = '';
+    photos.forEach(function (ph) {
+      var fig = document.createElement('figure');
+      fig.className = 'photo';
+      fig.style.setProperty('--r', ph.r.toFixed(1) + 'deg');
+      var c = document.createElement('canvas');
+      c.width = 150; c.height = 150;
+      var cap = document.createElement('figcaption');
+      var capList = t('photos.cap');
+      cap.textContent = fmt(capList[ph.ci % capList.length], { n: ph.n, b: ph.b ? ph.b.name : '' });
+      fig.appendChild(c);
+      fig.appendChild(cap);
+      fig.addEventListener('click', function () { note2('note.photo', { a: cap.textContent }); sfx('click'); });
+      grid.appendChild(fig);
+      drawPhoto(c, ph);
+      // 动作图还没加载的：加载完再画一遍
+      [[ph.a, ph.an], [ph.b, ph.bn]].forEach(function (x) {
+        if (x[0] && x[1] && !x[0].isReady(x[1])) x[0].load(x[1]).then(function () { drawPhoto(c, ph); });
+      });
+    });
+  }
+  function drawPhoto(c, ph) {
+    var g = c.getContext('2d');
+    var gr = g.createLinearGradient(0, 0, 0, c.height);
+    gr.addColorStop(0, ph.bg[0]); gr.addColorStop(1, ph.bg[1]);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, c.width, c.height);
+    // 地面上的一点影子和光斑，像真的随手拍
+    g.fillStyle = 'rgba(255,255,255,.25)';
+    g.beginPath(); g.arc(c.width * 0.78, c.height * 0.2, c.width * 0.12, 0, Math.PI * 2); g.fill();
+    var one = function (tp, an, at, x, facing, size) {
+      g.imageSmoothingEnabled = !tp.pixelated;
+      var S = size / Math.max(tp.body.h, tp.body.w);
+      tp.draw(g, an, at, x, c.height * 0.97, facing, S, 0);
+    };
+    if (ph.b) {
+      one(ph.a, ph.an, ph.at, c.width * 0.3, 1, c.height * 0.42);
+      one(ph.b, ph.bn, ph.bt, c.width * 0.72, -1, c.height * 0.42);
+    } else {
+      // 自拍：凑得很近，脸都出框了
+      one(ph.a, ph.an, ph.at, c.width * 0.5, Math.random() < 0.5 ? 1 : -1, c.height * 0.72);
+    }
+  }
+
+  /* --- 结局分享图：canvas 画一张，能存 PNG，支持的话走系统分享 --- */
+  var shareBlob = null, shareUrl = '';
+  function bindShare() {
+    $('#shareBtn').addEventListener('click', function () {
+      var pv = $('#sharePrev');
+      pv.hidden = !pv.hidden;
+      sfx('click');
+      if (!pv.hidden && !shareBlob) makeShare();
+    });
+    $('#shareNative').addEventListener('click', function () {
+      if (!shareBlob || !navigator.share) return;
+      var file = new File([shareBlob], 'maclings-bedtime.png', { type: 'image/png' });
+      var e = endingEv || {};
+      navigator.share({ files: [file], title: 'Maclings', text: t('share.text', { n: e.n, t: e.tm }) }).catch(function () { /* 用户取消（AbortError）之类，不用管 */ });
+    });
+  }
+
+  function makeShare() {
+    var e = endingEv;
+    if (!e) return;
+    var c = document.createElement('canvas');
+    c.width = 1080; c.height = 1080;
+    drawShare(c.getContext('2d'), c.width, c.height, e);
+    var done = function (blob) {
+      if (!blob) return;
+      shareBlob = blob;
+      if (shareUrl) URL.revokeObjectURL(shareUrl);
+      shareUrl = URL.createObjectURL(blob);
+      $('#shareImg').src = shareUrl;
+      $('#shareSave').href = shareUrl;
+      var nat = $('#shareNative');
+      var ok = false;
+      try { ok = !!(navigator.canShare && navigator.canShare({ files: [new File([blob], 'maclings-bedtime.png', { type: 'image/png' })] })); } catch (err) { ok = false; }
+      nat.hidden = !ok;
+    };
+    if (c.toBlob) c.toBlob(done, 'image/png');
+  }
+
+  function drawShare(g, w, h, e) {
+    var hand = '"Chalkboard SE", "Marker Felt", "Comic Sans MS", "PingFang SC", cursive';
+    var ui = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "PingFang SC", sans-serif';
+    var mono = 'ui-monospace, "SF Mono", Menlo, monospace';
+    var bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#120c2e'); bg.addColorStop(0.6, '#2a1f5c'); bg.addColorStop(1, '#4a2a73');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    var seed = 11;
+    var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    g.fillStyle = '#fff3c4';
+    for (var i = 0; i < 140; i++) { var s = rnd() < 0.15 ? 6 : 3; g.fillRect(Math.floor(rnd() * w / 3) * 3, Math.floor(rnd() * h * 0.55 / 3) * 3, s, s); }
+    // 月亮
+    g.fillStyle = '#ffe9a8';
+    g.beginPath(); g.arc(w * 0.82, h * 0.15, 60, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1a1340';
+    g.beginPath(); g.arc(w * 0.82 + 26, h * 0.15 - 14, 52, 0, Math.PI * 2); g.fill();
+    // 标题
+    g.textAlign = 'left';
+    g.fillStyle = '#ff7a59';
+    g.font = '800 30px ' + mono;
+    g.fillText(t('share.kicker'), 80, 110);
+    g.font = '700 132px ' + hand;
+    g.lineJoin = 'round';
+    g.lineWidth = 14; g.strokeStyle = '#1d1530';
+    g.strokeText(t('ending.title'), 72, 250);
+    g.fillStyle = '#ffe66d';
+    g.fillText(t('ending.title'), 72, 250);
+    g.fillStyle = '#fff8ec';
+    g.font = '800 44px ' + ui;
+    g.fillText(t('share.head', { n: e.n }), 80, 330);
+    // 床：床头、床垫，宠物盖着被子睡在上面
+    var bx = 120, bw = w - 240, by = 640;
+    g.fillStyle = '#b77b4f'; g.strokeStyle = '#1d1530'; g.lineWidth = 7;
+    roundRect(g, bx - 10, by - 150, 44, 230, 14); g.fill(); g.stroke();
+    roundRect(g, bx + bw - 34, by - 100, 44, 180, 14); g.fill(); g.stroke();
+    var sleepers = world.pets.filter(function (p) { return !p.hidden; }).slice(0, 6);
+    var slot = (bw - 80) / Math.max(1, sleepers.length);
+    sleepers.forEach(function (p, k) {
+      var tp = p.type;
+      var S = Math.min(3, (slot * 0.85) / (tp.body.w * 1.5), 190 / tp.body.h);
+      var x = bx + 40 + slot * (k + 0.5);
+      g.imageSmoothingEnabled = !tp.pixelated;
+      tp.draw(g, tp.resolve('sleep') || tp.resolve('idle'), k * 0.7, x, by + 8, k % 2 ? -1 : 1, S, 0);
+      // 被子
+      var hw = tp.body.w * S / 2, bh = tp.body.h * S;
+      g.fillStyle = '#ffd6e0';
+      roundRect(g, x - hw * 1.2, by + 8 - bh * 0.35, hw * 2.4, bh * 0.35 + 6, 12); g.fill();
+      g.lineWidth = 5; g.stroke();
+    });
+    g.fillStyle = '#fff8ec';
+    roundRect(g, bx, by + 14, bw, 56, 16); g.fill();
+    g.lineWidth = 7; g.stroke();
+    g.fillStyle = '#ffd6e0';
+    for (var sx = bx + 20; sx < bx + bw - 30; sx += 48) g.fillRect(sx, by + 20, 24, 44);
+    roundRect(g, bx, by + 14, bw, 56, 16); g.stroke();
+    // Zzz
+    g.font = '700 54px ' + hand;
+    g.lineWidth = 8;
+    [[0.3, 430], [0.55, 470], [0.75, 410]].forEach(function (z) {
+      g.strokeText('z', w * z[0], z[1]);
+      g.fillStyle = '#fff8ec';
+      g.fillText('z', w * z[0], z[1]);
+    });
+    // 数据
+    var stats = [[t('share.time'), e.tm], [t('share.throws'), String(world.throws)], [t('share.yeets'), String(e.yeets)], [t('share.kicks'), String(e.kicks)], [t('share.round'), String(e.round)]];
+    var sy0 = 800, colW = (w - 160) / stats.length;
+    stats.forEach(function (st, k) {
+      var x = 80 + colW * (k + 0.5);
+      g.textAlign = 'center';
+      g.fillStyle = '#ffe66d';
+      g.font = '800 64px ' + mono;
+      g.fillText(st[1], x, sy0 + 60);
+      g.fillStyle = '#e6dcc8';
+      g.font = '700 24px ' + ui;
+      g.fillText(st[0], x, sy0 + 100);
+    });
+    g.textAlign = 'left';
+    g.fillStyle = 'rgba(255,248,236,.7)';
+    g.font = '700 26px ' + ui;
+    g.fillText(t('share.foot'), 80, h - 70);
+    g.textAlign = 'right';
+    g.font = '700 24px ' + mono;
+    g.fillText(LINKS.source.replace(/^https?:\/\//, ''), w - 80, h - 70);
+    g.textAlign = 'left';
   }
 
   /* ---------- 终端日志、通知、横幅 ---------- */
@@ -1622,8 +2386,11 @@
     tsEl.textContent = ts + ' ';
     d.appendChild(tsEl);
     // 日志里的宠物名字用它自己的代表色
+    if (kind === 'out' || kind === 'err') d.className = kind;
+    // 稀有访客不在 types 里，也按名字找它自己的颜色
     var tp = null;
-    if (who) for (var i = 0; i < types.length; i++) if (who.indexOf(types[i].name) === 0) tp = types[i];
+    var all = types.concat(world ? world.pets.map(function (q) { return q.type; }).filter(function (x) { return x.rare; }) : []);
+    if (who) for (var i = 0; i < all.length; i++) if (who.toLowerCase().indexOf(all[i].name.toLowerCase()) === 0 && (!tp || all[i].name.length > tp.name.length)) tp = all[i];
     var at = tp ? text.indexOf(who) : -1;
     if (tp && at >= 0) {
       d.appendChild(document.createTextNode(text.slice(0, at)));
