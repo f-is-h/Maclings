@@ -1,95 +1,190 @@
-# Maclings
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-没有任何功能、只负责可爱和调皮的 macOS 桌面宠物。Codex 由代码绘制；Claude 逐帧播放从本机 Claude.app 提取的原版像素动画。
+<p align="center">
+  <img src="docs/media/hello.gif" width="368" alt="Clawd and Codex waving hello">
+</p>
 
-## 运行
+<h1 align="center">Maclings</h1>
+
+<p align="center">
+  Two tiny pets that move into your Mac.<br>
+  They don't do anything useful. That's sort of the point.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="https://maclings.fi5h.xyz">Website</a> ·
+  <a href="#building-it-yourself">Build it yourself</a>
+</p>
+
+<br>
+
+> `.... .. / .... ..- -- .- -.`
+> <br><sub>Clawd says hi. In Morse code, because of course.</sub>
+>
+> `01101000 01101001`
+> <br><sub>Codex says hi too. In binary. They both insist on this.</sub>
+
+<br>
+
+Maclings is a desktop pet app for macOS. Two little creatures drop in from the top of your screen and start treating it like home. They walk along the tops of your windows, hop onto the Dock, climb up the sides of things, chat with each other in languages you can't read, take naps, and now and then do something they really shouldn't.
+
+There's nothing productive hiding in here. No timers, no reminders, no to-do list. They're cute, they're a bit naughty, and they remember you.
+
+## Meet the residents
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🦀 Clawd</h3>
+      Small, orange and made entirely of squares. Gentle, curious, a big fan of company. Likes to wander over and see what you're up to. Talks in Morse code.
+      <br><br>
+      <sub>(In the app's menus it goes by "Claude".)</sub>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🤖 Codex</h3>
+      A little blue robot with a screen for a face. Walks fast, can't sit still, and is very hard to tire out. Usually the one who starts things. Talks in binary.
+    </td>
+  </tr>
+</table>
+
+Everyone who adopts them gets the exact same two. After that, it's up to you. Everything they go through gets remembered, and their personalities drift slowly over the weeks: pet them a lot and they turn clingy, toss them around and they get jumpy (or, for some, braver). Give it a while and your pair won't quite match anyone else's.
+
+## A day in the life
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/sleep.gif" width="370" alt="Both pets asleep, blowing snot bubbles"></td>
+    <td width="50%" align="center"><img src="docs/media/parachute.gif" width="300" alt="Both pets floating down on parachutes"></td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Naps.</b> When they get sleepy they curl up wherever they are and blow snot bubbles. A big enough bubble will lift them right up to the top of the screen. Then it pops.
+    </td>
+    <td valign="top">
+      <b>Climbing.</b> They scale the sides of windows and the edges of your screen, and swing hand over hand along the menu bar. When they run out of steam halfway up, sometimes a parachute opens. Sometimes it doesn't.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/dragged.gif" width="310" alt="Both pets dangling after being picked up"></td>
+    <td width="50%" align="center"><img src="docs/media/dizzy.gif" width="382" alt="Both pets dizzy with stars around their heads"></td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Pick them up.</b> Grab one with the mouse and it dangles and kicks. Let go mid-swing and it flies off, bounces off the walls and lands squashed.
+    </td>
+    <td valign="top">
+      <b>...and then this happens.</b> Fling them hard enough and they see stars for a bit. They'll also remember who did it.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/eat.gif" width="346" alt="Both pets eating rice balls"></td>
+    <td width="50%" align="center"><img src="docs/media/laptop.gif" width="400" alt="Both pets busy with tiny computers"></td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Snacks.</b> Feed them, give them water, give them a bath. Skip the bath for too long and they get grubby and attract flies. They will absolutely try to steal each other's food.
+    </td>
+    <td valign="top">
+      <b>Busy work.</b> When they get bored they find their own fun: tapping away on a tiny computer, dancing, meditating, the occasional hula.
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/media/argue.gif" width="806" alt="Clawd and Codex arguing in Morse and binary, then fighting in a cartoon dust cloud">
+</p>
+
+**They really do talk to each other.** Clawd's Morse and Codex's binary actually decode, and each one answers whatever the other one said. A chat can go nice (compliments, invitations) or not so nice. A bad enough argument ends in a cartoon dust cloud. Afterwards they sulk back to back, sneak peeks at each other, and usually make up. Open the Translator (翻译器) from the menu bar if you want to know what all that beeping was about.
+
+<p align="center">
+  <img src="docs/media/snowman.gif" width="806" alt="Both pets in scarves, building snowmen">
+</p>
+
+**They notice the real world, too.** Rain means umbrellas, hot days mean sunglasses, cold means scarves, and snow means snowmen. Pick your city in the menu (Tokyo is the default).
+
+### Other things you might catch them doing
+
+- Riding on top of a window while you drag it around, and getting flung off when you shake it
+- Sitting on a window edge swinging their legs, or peeking over the top to see what you're working on
+- Sneaking up behind the other one at the edge of a window, giving a little push, and giggling about it
+- Hanging off your mouse cursor
+- Moving into one of your desktop widgets, climbing a rope ladder up to bed and hanging a new decoration outside every day
+- Fanning themselves when your CPU runs hot, or waving an antenna around when the Wi-Fi drops
+- Tiptoeing while your mic or camera is on, and coming over to nag you when it's really late
+- Throwing a peace sign whenever you take a screenshot
+- Writing a diary entry every day, in their own script (translation included)
+
+## Bringing them home
+
+1. Grab the latest `.dmg` from [**Releases**](../../releases/latest).
+2. Open it and drag **Maclings** into **Applications**.
+3. Open Maclings. A little paw print shows up in your menu bar, and the two of them drop in from above.
+
+You'll need **macOS 14 (Sonoma) or later**.
+
+### "Maclings can't be opened"?
+
+Don't worry, nothing's broken. Maclings isn't signed or notarized by Apple (that needs a paid developer account, and these two don't have jobs). So the first time you open it, macOS gets a little protective. You only need to vouch for it once:
+
+- **macOS 14:** in Applications, right-click (or Control-click) Maclings, choose **Open**, then click **Open** again.
+- **macOS 15 or later:** try opening it once and close the warning. Then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Maclings.
+
+After that it opens like any other app.
+
+> [!NOTE]
+> The menus are only in Chinese for now. The pets aren't much help with that either, since they only speak Morse and binary. Below, the Chinese menu names are in brackets so you can find your way around.
+
+## Looking after them
+
+Click the paw print in the menu bar for the Translator (翻译器), sound (声音), weather (the item showing today's forecast) and a few other settings. **Right-click a pet** to give it a snack (喂零食), water (喂水) or a bath (洗澡), or to read its growth profile (成长档案) and diary (日记). You can also adopt more of them (领养 / 叫回宠物), or send one home for a rest (送…回家). It keeps all its memories and can come back any time.
+
+You can't tell them what to do, though. They're pets, not employees.
+
+### How naughty?
+
+There's a **mischief level** (活泼等级) setting that decides how far their pranks go:
+
+| Level | What they get up to |
+|---|---|
+| Good as gold (乖巧) | Just cute. No pranks at all. |
+| Cheeky (调皮) *default* | Hanging off your cursor, doodling in a corner of the screen (they wipe it off after), pranking each other. Your stuff stays untouched. |
+| Rascal (捣蛋) | Also gives your windows a tiny nudge, then puts them back. |
+| Total chaos (大闹) | Also kicks your desktop icons around, then puts them back. |
+
+## Permissions (all optional)
+
+Maclings runs fine without any of these. Each one just unlocks a few extra tricks, and you can grant or skip them whenever you like (there's a System Permissions menu, 系统权限, for that).
+
+| Permission | What it's for |
+|---|---|
+| **Accessibility** | Nudging windows (Rascal and up), knowing where the Dock icons are, and finding your text cursor so they can come watch you type |
+| **Automation (Finder)** | Standing on desktop icons and kicking them around (Total chaos) |
+| **Input Monitoring** | Noticing that you're typing (only the rhythm, never which keys) and catching screenshots |
+| **Screen Recording** | Only if you turn on the Stage Manager option. It looks at the thumbnail strip to find the slanted top edges, so they can stand on them properly. Nothing is saved or sent anywhere. |
+
+Everything they remember lives on your Mac, in `~/Library/Application Support/Maclings/` (plus a small activity log in `~/Library/Logs/Maclings/`). Nothing gets uploaded. The only time Maclings goes online is for the weather, via [Open-Meteo](https://open-meteo.com): it sends the coordinates of the city you picked, and when you search for a city, the name you typed.
+
+## Building it yourself
+
+You'll need macOS 14+ and Xcode 15.3 or newer (Swift 5.10). There are no third-party dependencies.
 
 ```bash
-scripts/build.sh
-open build/Maclings.app
+swift build                 # compile
+scripts/build.sh            # bundle into build/Maclings.app
+open build/Maclings.app     # say hi
 ```
 
-菜单栏会出现一个爪印图标：每只宠物的照顾菜单（喂零食、喂水、洗澡、成长档案、日记）、翻译器、表演、声音、领养 / 叫回、召回、安静模式、系统权限、退出。
+How everything fits together (and how to add a new pet) is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Making a release and a DMG is covered in [docs/RELEASE.md](docs/RELEASE.md).
 
-调试外形：把所有物种的各种姿态画到一张图上
+## The fine print
 
-```bash
-MACLINGS_SNAPSHOT=/tmp/pets.png build/Maclings.app/Contents/MacOS/Maclings
-```
+Maclings is a fan project made out of affection. **Clawd belongs to Anthropic** and **Codex belongs to OpenAI**. The names and characters are theirs, and this project isn't affiliated with, endorsed by, or sponsored by either company. We just think they're adorable.
 
-把 Clawd 全部 25 套原版动画抽帧排成一张图（`MACLINGS_CLIPS_STEP` 是抽帧间隔）：
+## License
 
-```bash
-MACLINGS_CLIPS=/tmp/clips.png MACLINGS_CLIPS_STEP=4 build/Maclings.app/Contents/MacOS/Maclings
-```
+The code is under the [MIT License](LICENSE). That covers the code only. The Clawd and Codex names and characters still belong to their owners and aren't licensed here.
 
-Claude.app 更新后重新生成 Clawd 的帧数据：
-
-```bash
-python3 scripts/extract-clawd.py
-```
-
-## 当前能做的事
-
-- 从屏幕顶上掉下来，落在窗口顶边或 Dock 上
-- 窗口顶边就是平台：站在上面会跟着窗口走；窗口被关掉、最小化就掉下去；窗口被猛甩会被甩飞
-- 眼睛跟着鼠标转（Clawd 用原版的眼珠帧，Codex 用原版的转头）
-- 用鼠标拎起来会悬空乱蹬，松手按速度甩出去，撞墙反弹，落地压扁，摔狠了头晕
-- Clawd 的原版动画保持逐像素一致，不做缩放和旋转；原版没有的新姿势用同样的格子拼出来。Codex 是矢量画，有呼吸、挤压和倾斜
-- 鼠标在身上慢慢蹭 = 摸头（冒爱心）；睡着时被摸会在梦里笑
-- 单击：开心蹦一下；睡觉时单击或在旁边猛晃鼠标：被吵醒，有起床气
-- 自主行为：发呆、伸懒腰、东张西望、散步、追鼠标并扑上去、跳上更高的窗口、走到窗口边探头再跳下、困了打哈欠睡觉、两只相遇会挥手打招呼
-- 整段动作（`Gesture`）：越无聊越想做，按性格挑。Claude 会原版全部 19 个（挥手、草裙舞、跳舞、霹雳舞、敲台式机、敲笔记本、
-  东张西望、摇摆、指方向、转身、冥想、开心跳、兴奋、捂脸、思考、灵光一闪、失望、火花、撒彩带）；
-  Codex 会原版的 6 个（挥手、起跳、抱头、托腮思考、抱笔记本干活、开心）
-- 右键：摸摸头、喂零食、喂水、洗澡、成长档案、去睡觉、送它回家
-
-### 0.2.0 新增
-
-- **两只之间的物理**：把一只拖到另一只头上就会站上去；会背着对方走、叠罗汉去够更高的窗口；走着撞上会弹开，被甩飞的会把另一只撞飞
-- **交流**：说人类读不懂的话（Claude 用摩斯码，Codex 用二进制），对方真的解码后再回应。会聊天、邀请、夸、抱怨、吵架，吵凶了钻进烟尘团打一架，输的贴创可贴，然后背对背生闷气、偷偷回头看，最后道歉和好（也可能不原谅）。菜单里的"翻译器"能看到每句话的翻译
-- **一起玩**：背人、叠罗汉、互相模仿（学不像会被笑）、抢鼠标、困了挨着睡着的同伴睡（同伴打呼时迷迷糊糊捂耳朵）
-- **鼻涕泡**：睡着后随呼吸鼓缩，偶尔吹个大的带着自己飘到屏幕顶，随时会"啪"地破掉，掉下来摔懵
-- **晃鼠标**：主人快速晃鼠标时，胆小的害怕、胆大的兴奋、其余的一脸不解
-- **照顾**：喂零食（小鱼干、饭团、草莓、曲奇）、喂水、洗澡；饿了渴了脏了会跟主人抱怨，不洗澡会变脏、招苍蝇；同伴吃东西时可能冲过去抢
-- **专属音效**：全部代码合成，萌、治愈、有点魔性；说话的声音由那句话的内容决定。默认很小声，锁屏时静音
-- **陪伴和成长**：每只是一个有身份的个体，所有经历都会被记下来，性格随相处慢慢变化。成长档案里有统计、性格变化和里程碑；每天写一篇日记（用它们的文字写，附翻译）
-- **表演菜单**：直接触发上面的各种场景
-
-## 开发
-
-架构、扩展步骤（加行为 / 动作 / 物种 / 反应）、关键参数、调试工具和踩坑记录见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
-后续版本的方向和功能清单见 [docs/ROADMAP.md](docs/ROADMAP.md)。
-
-## 结构
-
-```
-Sources/Maclings/
-  App/        入口、菜单栏、主循环（60fps）、权限、调试快照
-  World/      WorldModel：屏幕、窗口、平台（窗口顶边去掉被遮挡部分）、鼠标
-  Pet/        Pet：物理、感知、反应、姿态计算；PetWindow：透明不抢焦点的小窗口
-  Brain/      效用 AI：Brain 负责打分和选择，Behaviors 定义所有行为
-  Species/    外形层：PetPose（行为与外形之间的唯一接口）、各物种绘制器、通用特效
-```
-
-### 行为与外形分离
-
-行为层每帧算出一个 `PetPose`（朝向、挤压、倾斜、视线、表情、手脚状态…），绘制器只读它来画。
-新增或替换形象只需要实现 `PetRenderer` 协议，并在 `SpeciesRegistry` 里注册，行为和特效自动可用。
-物种通过 `gestures` 声明自己会哪些整段动作，行为层只会让它做会的那些。
-以后要支持用户自定义形象，可以写一个读取描述文件（JSON）的通用 `PetRenderer`。
-
-### 性格
-
-`Personality` 里的数值和每个行为的权重决定性格。同一套行为，乘上不同权重就是不同的性格：
-Claude 温吞、好奇、爱社交；Codex 走得快、爱折腾、不容易困。
-
-## 已知事项
-
-- Claude：`Species/Clawd/ClawdSprites.swift` 是脚本从本机 Claude.app 提取生成的原版逐帧像素数据（25 套动画、1093 帧），
-  播放参数（起始帧、循环区间、帧率）照搬原版游戏，逐像素一致。这份数据属于原版素材，公开发布前需要替换
-- Codex：矢量重画，每帧原画对应一组骨架参数，帧序和每帧时长照搬 ChatGPT 桌面版；外形接近原版但不是逐像素一致。
-  鼠标在附近时，屏幕会在脑袋上滑向鼠标的方向（没有照搬原版的 16 方向转头）
-- 系统权限（辅助功能 / 输入监控 / 屏幕录制）申请入口已在菜单里，当前玩法都不依赖它们
-- `build.sh` 默认临时签名（ad-hoc），每次重新编译后系统会把它当成新 App，已授予的权限需要重新授权。
-  设置 `MACLINGS_SIGN_IDENTITY` 用固定证书签名可以避免
+<p align="center"><sub>Made for no particular reason.</sub></p>
