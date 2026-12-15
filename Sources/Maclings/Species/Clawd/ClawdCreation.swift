@@ -92,11 +92,20 @@ enum ClawdCreation {
 
     /// 前手：从肩膀（第 3 段前沿下面）往右伸，微微往上抬一格，小臂搭在膝盖上，过了膝盖手腕一格一格往下垂，最后是指头。
     /// short：小臂短几格（还没伸到头）；longer：指头再往前探几格
-    private static func limpArm(short s: Int = 0, longer: Int = 0) -> [R] {
-        [R(2, -11, 4, 2), R(6, -12, 6 - s, 2), R(12 - s, -11, 2, 1), R(14 - s, -10, 1, 1), R(15 - s, -9, 2 + longer, 1)]
+    /// raise（v5，只有 App 图标的对角线构图用）：手臂再往上抬一格（小臂离开膝盖，往右上方伸），手腕照样垂着
+    private static func limpArm(short s: Int = 0, longer: Int = 0, raise: Bool = false) -> [R] {
+        if raise {
+            return [R(2, -11, 4, 2), R(6, -12, 3, 2), R(9, -13, 3 - s, 2), R(12 - s, -12, 2, 1), R(14 - s, -11, 1, 1), R(15 - s, -10, 2 + longer, 1)]
+        }
+        return [R(2, -11, 4, 2), R(6, -12, 6 - s, 2), R(12 - s, -11, 2, 1), R(14 - s, -10, 1, 1), R(15 - s, -9, 2 + longer, 1)]
     }
 
-    static let recline: Timeline = {
+    static let recline = makeRecline(raise: false)
+    /// 手臂多抬一格的版本（pose.creationTilt > 0 时用，只有 App 图标）
+    static let reclineRaised = makeRecline(raise: true)
+
+    private static func makeRecline(raise: Bool) -> Timeline {
+        let rt: CGFloat = raise ? 1 : 0
         // 站着往下一蹲
         let squat = Frame(parts: [R(-8, -2, 2, 2), R(-4, -2, 2, 2), R(2, -2, 2, 2), R(6, -2, 2, 2),
                                   R(-12, -10, 4, 4), R(8, -10, 4, 4), R(-8, -14, 16, 12)],
@@ -119,27 +128,26 @@ enum ClawdCreation {
                           eyeL: (-11, -15), eyeR: (-3, -15),
                           tip: CGPoint(x: 12, y: -10.5), other: CGPoint(x: -18, y: -10), body: body, bank: bank)
         // 手慢慢往前伸，手腕垂下来
-        let half = Frame(parts: reclineBody(leanFull) + propArm + reclineLegs + limpArm(short: 2),
+        let half = Frame(parts: reclineBody(leanFull) + propArm + reclineLegs + limpArm(short: 2, raise: raise),
                          eyeL: (-11, -15), eyeR: (-3, -15),
-                         tip: CGPoint(x: 15, y: -8.5), other: CGPoint(x: -18, y: -10), body: body, bank: bank)
+                         tip: CGPoint(x: 15, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: body, bank: bank)
         // 伸到头：保持
-        let reach = Frame(parts: reclineBody(leanFull) + propArm + reclineLegs + limpArm(),
+        let reach = Frame(parts: reclineBody(leanFull) + propArm + reclineLegs + limpArm(raise: raise),
                           eyeL: (-11, -15), eyeR: (-3, -15),
-                          tip: CGPoint(x: 17, y: -8.5), other: CGPoint(x: -18, y: -10), body: body, bank: bank)
+                          tip: CGPoint(x: 17, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: body, bank: bank)
         // 呼一口气：脑袋那一段往下沉一格
         var breathe = reach
-        breathe.parts = reclineBody(leanFull, sink: 1) + propArm + reclineLegs + limpArm()
+        breathe.parts = reclineBody(leanFull, sink: 1) + propArm + reclineLegs + limpArm(raise: raise)
         breathe.eyeL = (-11, -14); breathe.eyeR = (-3, -14)
         // 指头往前探一下（快碰到了）
         var twitch = reach
-        twitch.parts = reclineBody(leanFull) + propArm + reclineLegs + limpArm(longer: 1)
-        twitch.tip = CGPoint(x: 18, y: -8.5)
-        // v4：指尖约定抬到 16.5 格（和原画一样两只的手在同一高度），整个人连同身下的坡一起抬高 8 格，躺在一个小土丘顶上
-        // （v4 起默认是 Codex 演亚当，Clawd 只在角色互换时躺）
+        twitch.parts = reclineBody(leanFull) + propArm + reclineLegs + limpArm(longer: 1, raise: raise)
+        twitch.tip = CGPoint(x: 18, y: -8.5 - rt)
+        // 指尖约定是 16.5 格（两只的手在同一高度），整个人连同身下的坡一起抬高 8 格，躺在一个小土丘顶上
         let up = lift(8)
         return Timeline(intro: [(0.1, squat), (0.14, up(sit)), (0.16, up(lean2)), (0.2, up(lean4)), (0.24, up(half))],
                         hold: [(1.5, up(reach)), (0.5, up(breathe)), (1.3, up(reach)), (0.35, up(twitch)), (0.9, up(reach))])
-    }()
+    }
 
     // MARK: 飞来伸手（上帝）
     //
@@ -270,9 +278,11 @@ enum ClawdCreation {
 
     /// 选帧：不是这两个意图就返回 nil
     static func pick(_ pose: PetPose, flip: Bool) -> ClaudeRenderer.Pick? {
-        guard case .intent(let i)? = pose.gesture, let tl = timelines[i] else { return nil }
+        guard case .intent(let i)? = pose.gesture, var tl = timelines[i] else { return nil }
+        let raised = i == .reclineReach && pose.creationTilt > 0.01
+        if raised { tl = reclineRaised }
         let (idx, f) = tl.frame(at: pose.gestureTime)
-        return ClaudeRenderer.Pick(clip: clip("\(i.rawValue)#\(idx)", f, eyes: ClawdParts.eyes(for: pose), outline: i == .flyReach),
+        return ClaudeRenderer.Pick(clip: clip("\(i.rawValue)\(raised ? "^" : "")#\(idx)", f, eyes: ClawdParts.eyes(for: pose), outline: i == .flyReach),
                                    frame: 0, flip: flip)
     }
 }

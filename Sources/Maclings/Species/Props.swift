@@ -1248,7 +1248,7 @@ private struct Scene {
         guard let first = seat.first, let last = seat.last else { return }
         let grow = min(1, max(0, CGFloat(pose.gestureTime) / 0.3))
         let k = grow * grow * (3 - 2 * grow)
-        let back = first.x - (last.x - first.x) * 0.15
+        let back = first.x - (last.x - first.x) * 0.35
         let top = seat.map { CGPoint(x: $0.x, y: $0.y * k) }
         let path = CGMutablePath()
         path.move(to: CGPoint(x: back, y: 0))
@@ -1276,10 +1276,10 @@ private struct Scene {
         let swell = k + (v > 0.6 && v < 1 ? sin((v - 0.6) / 0.4 * .pi) * 0.06 : 0)
         // 按身体框的比例再加一圈固定的余量：身子小而方的（Clawd）也能从背后、上面露出一大圈斗篷。
         // 中心只比身子稍微靠后、靠上，整团把身子和拖在后面的腿都兜在里面（原画里上帝整个人躺在斗篷里，只有伸出去的手臂露在外面）
-        // v4：照原画量的（上帝是 Clawd 时）：一大个横着的椭圆"贝壳"，中心在身子后面 0.34 个身宽、往下 0.45 个身高，
-        // 前沿在伸出去的手臂中段，底边和拖着的脚一样低，上帝躺在兜子前沿的下半部
-        let rx = b.width * 1.0 + 4, ry = b.height * 0.98 + 2
-        let c = CGPoint(x: b.midX - dir * b.width * 0.34, y: b.midY - b.height * 0.45)
+        // v5：一大个横着的椭圆"贝壳"，中心在身子后面 0.3 个身宽、往下 0.12 个身高，半径 0.8 个身宽 / 身高再加 6 点，
+        // 把横着飞的身子和拖着的腿兜在里面，伸出去的手臂从前沿伸出来（Codex 横过来以后身体框很大，比例比 v4 小）
+        let rx = b.width * 0.8 + 6, ry = b.height * 0.8 + 6
+        let c = CGPoint(x: b.midX - dir * b.width * 0.3, y: b.midY - b.height * 0.12)
         // 从背后那一点鼓出来
         let root = CGPoint(x: c.x - dir * rx * 0.75, y: c.y)
         ctx.saveGState()
@@ -1312,8 +1312,8 @@ private struct Scene {
         sash.move(to: CGPoint(x: -dir * rx * 0.1, y: -ry * 0.7))
         sash.addCurve(to: CGPoint(x: -dir * rx * 1.08, y: -ry * 1.02 + sin(t * 1.7) * 1.5),
                       control1: CGPoint(x: -dir * rx * 0.5, y: -ry * 1.05), control2: CGPoint(x: -dir * rx * 0.75, y: -ry * 0.7))
-        p.stroke(sash, Pal.outline, width: ry * 0.16 + (p.px ? p.s * 2 : 1.6))
-        p.stroke(sash, Pal.sash, width: ry * 0.16)
+        p.stroke(sash, Pal.outline, width: ry * 0.1 + (p.px ? p.s * 2 : 1.6))
+        p.stroke(sash, Pal.sash, width: ry * 0.1)
         p.fillStroke(shell, fill: Pal.cloak)
         // 衬里：里面一大块背光的深红（外面只留一圈亮红的边），身子不管什么颜色都压得住；再画几道布褶
         ctx.saveGState()

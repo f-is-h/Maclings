@@ -116,8 +116,8 @@ enum SpeciesRegistry {
                       "gesture.spark": 0.6, "gesture.confetti": 0.5, "gesture.turnAround": 0.6,
                       // 用腿做文章的小动作：偶尔来一下
                       "gesture.tapFoot": 0.6, "gesture.kick": 0.5, "gesture.march": 0.5, "gesture.tiptoe": 0.6, "gesture.paw": 0.3,
-                      // 《创造亚当》里更爱裹着斗篷飞过去伸手（演上帝，v4 起和 Codex 对调：横宽的方块身子正好像横着飞）
-                      "gesture.flyReach": 1.5]
+                      // 《创造亚当》里更爱懒懒地斜躺着伸手（演亚当；v4 曾和 Codex 对调，v5 换回来：蓝色的 Codex 配红斗篷演上帝）
+                      "gesture.reclineReach": 1.5]
         ),
         renderer: ClaudeRenderer(),
         // 圆润、软糯、偏低一点
@@ -141,8 +141,8 @@ enum SpeciesRegistry {
             weights: ["chaseCursor": 1.2,
                       // 爱抱着电脑干活、爱蹦，偶尔才抱头
                       "gesture.laptop": 1.4, "gesture.cheer": 1.3, "gesture.facepalm": 0.35,
-                      // 《创造亚当》里更爱懒懒地斜躺着伸手（演亚当，v4 起和 Clawd 对调：矢量画能按原画弯成斜躺的 V 字）
-                      "gesture.reclineReach": 1.5]
+                      // 《创造亚当》里更爱裹着红斗篷飞过去伸手（演上帝：蓝色和深红斗篷相配，矢量画能整个横过来飞）
+                      "gesture.flyReach": 1.5]
         ),
         renderer: CodexRenderer(),
         // 明亮、8bit 味、语速快
