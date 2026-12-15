@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maclings has taken over this computer</title>
+<meta name="description" content="Maclings: two tiny pets that move into your Mac desktop and do nothing useful. Free and open source, macOS 14+.">
+<meta property="og:title" content="Maclings has taken over this computer">
+<meta property="og:description" content="Two tiny pets that move into your Mac. They don’t do anything useful. That’s sort of the point.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#24184a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23ff7a59' stroke='%231d1530' stroke-width='1.2'%3E%3Ccircle cx='10' cy='12.5' r='4.2'/%3E%3Ccircle cx='4.3' cy='8' r='2'/%3E%3Ccircle cx='8' cy='4.6' r='2'/%3E%3Ccircle cx='12' cy='4.6' r='2'/%3E%3Ccircle cx='15.7' cy='8' r='2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 壁纸（低分辨率像素风）和涂鸦层 -->
+<canvas id="wallpaper" aria-hidden="true"></canvas>
+<canvas id="ink" aria-hidden="true"></canvas>
+
+<main id="desktop">
+  <!-- 桌面图标：产品信息伪装成文件，会被宠物踢来踢去。双击打开 -->
+  <div class="icon" data-icon="dmg" data-fx="0.86" data-link-open="download" title="Maclings.dmg">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <rect x="5" y="6" width="42" height="40" rx="8" fill="#fff8ec" stroke="#1d1530" stroke-width="3"/>
+      <rect x="5" y="32" width="42" height="14" rx="5" fill="#e6dcc8" stroke="#1d1530" stroke-width="3"/>
+      <circle cx="26" cy="21" r="6.5" fill="#ff7a59" stroke="#1d1530" stroke-width="2"/>
+      <circle cx="16.5" cy="14" r="3" fill="#ff7a59" stroke="#1d1530" stroke-width="1.5"/>
+      <circle cx="26" cy="10.5" r="3" fill="#ff7a59" stroke="#1d1530" stroke-width="1.5"/>
+      <circle cx="35.5" cy="14" r="3" fill="#ff7a59" stroke="#1d1530" stroke-width="1.5"/>
+      <rect x="20" y="37" width="12" height="4" rx="2" fill="#1d1530"/>
+    </svg>
+    <span data-i18n="icon.dmg">Maclings.dmg</span>
+  </div>
+  <div class="icon" data-icon="source" data-fx="0.95" data-link-open="source">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M4 14 q0-5 5-5 h11 l5 5 h18 q5 0 5 5 v22 q0 5-5 5 h-34 q-5 0-5-5z" fill="#7d93ff" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M19 25 l-6 5 6 5 M33 25 l6 5 -6 5 M29 22 l-6 17" fill="none" stroke="#fff8ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span data-i18n="icon.source">source on GitHub</span>
+  </div>
+  <div class="icon" data-icon="readme" data-fx="0.2" data-open="readme">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M10 4 h22 l10 10 v32 q0 2-2 2 h-30 q-2 0-2-2 v-40 q0-2 2-2z" fill="#fff8ec" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M32 4 v10 h10" fill="#e6dcc8" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M15 22 h20 M15 28 h20 M15 34 h13 M15 40 h17" stroke="#1d1530" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <span data-i18n="icon.readme">README.txt</span>
+  </div>
+  <div class="icon" data-icon="pets" data-fx="0.32" data-dy="-30" data-open="settings">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M4 14 q0-5 5-5 h11 l5 5 h18 q5 0 5 5 v22 q0 5-5 5 h-34 q-5 0-5-5z" fill="#ffb36b" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="26" cy="31" r="5" fill="#1d1530"/>
+      <circle cx="19" cy="25" r="2.4" fill="#1d1530"/><circle cx="26" cy="22.5" r="2.4" fill="#1d1530"/><circle cx="33" cy="25" r="2.4" fill="#1d1530"/>
+    </svg>
+    <span data-i18n="icon.pets">pets/ (bring your own)</span>
+  </div>
+
+  <!-- 窗口：位置、大小由 sim.js 的 layout 按视口算 -->
+  <section class="win readme" data-win="readme" aria-label="README">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.readme">README.txt</span></header>
+    <div class="body">
+      <h1 data-i18n="readme.h1">Maclings</h1>
+      <p data-i18n-html="readme.p1">Two tiny pets that move into your Mac.</p>
+      <p class="p2" data-i18n="readme.p2"></p>
+      <p class="meta" data-i18n="readme.meta">macOS 14+ · free · open source</p>
+      <p class="links"><a class="btn" data-link="download" target="_blank" rel="noopener" data-i18n="readme.dl">Download</a><a class="btn alt" data-link="source" target="_blank" rel="noopener" data-i18n="readme.gh">GitHub</a></p>
+      <p class="small" data-i18n="readme.small"></p>
+    </div>
+  </section>
+
+  <section class="win terminal" data-win="terminal" aria-label="Terminal">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.terminal">Terminal</span></header>
+    <div class="body"><div class="lines" id="termLines"></div><div class="prompt">~ % <span class="caret">&#9608;</span></div></div>
+  </section>
+
+  <section class="win bed" data-win="bed" aria-label="Bedtime">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.bed">Bedtime.app</span></header>
+    <div class="body">
+      <div class="bed-hint" data-i18n="bed.hint">throw them in here</div>
+      <div class="bed-count" id="bedCount"></div>
+    </div>
+    <div class="headboard left"></div><div class="headboard right"></div>
+    <div class="mattress"></div>
+  </section>
+
+  <section class="win sticky" data-win="sticky" aria-label="How to play">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button></span><span class="title" data-i18n="win.sticky">sticky.txt</span></header>
+    <div class="body">
+      <ol>
+        <li data-i18n-html="sticky.1"></li>
+        <li data-i18n-html="sticky.2"></li>
+        <li data-i18n-html="sticky.3"></li>
+      </ol>
+      <p data-i18n-html="sticky.p"></p>
+    </div>
+  </section>
+
+  <section class="win about" data-win="about" aria-label="About This Mac">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.about">About This Mac</span></header>
+    <div class="body">
+      <canvas class="about-pic" id="aboutPic" width="220" height="90" aria-hidden="true"></canvas>
+      <h2 data-i18n="about.model">Mac (Occupied)</h2>
+      <dl>
+        <dt data-i18n="about.cpu"></dt><dd id="aboutCpu"></dd>
+        <dt data-i18n="about.mem"></dt><dd data-i18n="about.memV"></dd>
+        <dt data-i18n="about.gpu"></dt><dd data-i18n="about.gpuV"></dd>
+        <dt data-i18n="about.disk"></dt><dd data-i18n="about.diskV"></dd>
+        <dt data-i18n="about.serial"></dt><dd id="aboutSerial"></dd>
+      </dl>
+      <p class="links"><a class="btn" data-link="download" target="_blank" rel="noopener" data-i18n="about.dl">Download</a></p>
+      <p class="os" data-i18n="about.os"></p>
+      <p class="fine" data-i18n="about.fine"></p>
+    </div>
+  </section>
+
+  <section class="win settings" data-win="settings" aria-label="System Settings">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title" data-i18n="win.settings">System Settings</span></header>
+    <div class="body">
+      <h3 data-i18n="settings.mischief">Mischief level</h3>
+      <div class="levels" id="levels">
+        <label><input type="radio" name="mischief" value="0"><b data-i18n="settings.m0"></b><small data-i18n="settings.m0d"></small></label>
+        <label><input type="radio" name="mischief" value="1"><b data-i18n="settings.m1"></b><small data-i18n="settings.m1d"></small></label>
+        <label><input type="radio" name="mischief" value="2"><b data-i18n="settings.m2"></b><small data-i18n="settings.m2d"></small></label>
+        <label><input type="radio" name="mischief" value="3"><b data-i18n="settings.m3"></b><small data-i18n="settings.m3d"></small></label>
+      </div>
+      <p class="note-s" data-i18n="settings.note"></p>
+    </div>
+  </section>
+
+  <nav class="win dock" data-win="dock" aria-label="Dock"><div class="dock-items" id="dockItems"></div></nav>
+</main>
+
+<div id="night" aria-hidden="true"></div>
+<canvas id="pets" aria-hidden="true"></canvas>
+<div id="marquee" hidden></div>
+
+<header id="menubar">
+  <div class="mb-left">
+    <button class="mb-item logo" data-menu="apple" aria-label="Menu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="12.5" r="4.2"/><circle cx="4.3" cy="8" r="2"/><circle cx="8" cy="4.6" r="2"/><circle cx="12" cy="4.6" r="2"/><circle cx="15.7" cy="8" r="2"/></svg></button>
+    <button class="mb-item mb-app" data-menu="app" data-i18n="menu.app">Maclings</button>
+    <button class="mb-item wide" data-menu="file" data-i18n="menu.file">File</button>
+    <button class="mb-item wide" data-menu="edit" data-i18n="menu.edit">Edit</button>
+    <button class="mb-item wide" data-menu="view" data-i18n="menu.view">View</button>
+    <button class="mb-item" data-menu="help" data-i18n="menu.help">Help</button>
+  </div>
+  <div class="mb-right">
+    <button id="mbLang" class="mb-item" aria-label="Language">EN</button>
+    <button id="mbSound" class="mb-item" aria-label="Sound"></button>
+    <span id="mbZzz"></span>
+    <span class="stab" title="system stability"><span class="stab-label" data-i18n="mb.stab">stability</span> <i class="bar"><i id="mbStab"></i></i></span>
+    <button id="mbClock" class="mb-item">--:--</button>
+  </div>
+</header>
+
+<div id="menu" role="menu" hidden></div>
+<div id="notes" aria-live="polite"></div>
+<div id="banner" aria-live="polite"></div>
+<div id="crt" aria-hidden="true"></div>
+
+<!-- 关机对话框：确定键会躲开光标 -->
+<div id="dialog" hidden>
+  <div class="dialog-box">
+    <div class="power" aria-hidden="true"></div>
+    <p class="big" data-i18n="dialog.shut"></p>
+    <p class="small" data-i18n="dialog.shutSmall"></p>
+    <div class="dialog-btns"><button id="dlgCancel" data-i18n="dialog.cancel">Cancel</button><button id="dlgOk" class="danger" data-i18n="dialog.ok">Shut Down</button></div>
+  </div>
+</div>
+
+<!-- 结局：全员睡着之后 -->
+<div id="ending" hidden>
+  <div class="ending-card">
+    <p class="e-title" data-i18n="ending.title">Shhh…</p>
+    <p class="e-sub" id="endingSub"></p>
+    <p class="e-body" id="endingBody"></p>
+    <p class="e-stats" id="endingStats"></p>
+    <p class="e-btns"><a class="btn" data-link="download" target="_blank" rel="noopener" data-i18n="ending.dl">Download</a><button class="btn alt" id="wakeBtn" data-i18n="ending.wake">Wake them up</button></p>
+    <p class="e-fine" data-i18n="ending.fine"></p>
+  </div>
+</div>
+
+<div id="panic" hidden>
+  <div class="panic-box">
+    <div class="power" aria-hidden="true"></div>
+    <p class="big" data-i18n="panic.big">Your computer has been adopted.</p>
+    <p data-i18n-html="panic.small"></p>
+    <p class="score" id="panicScore"></p>
+    <button id="restart" data-i18n="panic.restart">Restart</button>
+    <p class="small"><a data-link="download" target="_blank" rel="noopener" data-i18n="panic.dl">Download Maclings</a> &middot; <a data-link="source" target="_blank" rel="noopener">GitHub</a></p>
+  </div>
+</div>
+
+<div id="bootError" hidden></div>
+
+<script src="i18n.js"></script>
+<script src="audio.js"></script>
+<script src="petkit.js"></script>
+<script src="sim.js"></script>
+<script src="desktop.js"></script>
+</body>
+</html>

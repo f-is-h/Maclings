@@ -1,0 +1,15 @@
+{
+  "format" : "maclings-pets\/1",
+  "pets" : [
+    {
+      "id" : "claude",
+      "name" : "Claude",
+      "path" : "claude\/pet.json"
+    },
+    {
+      "id" : "codex",
+      "name" : "Codex",
+      "path" : "codex\/pet.json"
+    }
+  ]
+}
