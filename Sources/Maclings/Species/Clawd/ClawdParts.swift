@@ -14,9 +14,11 @@ enum ClawdParts {
     /// 画布 40×46 像素，脚底中心在 (20, 38)。脚线下面留 8 行给被背着时耷拉的腿
     static let W = 40, H = 46, AX = 20, AY = 38
 
-    /// 调色板：和原版一致（眼睛、阴影、身体），另加原版思考气泡的蓝色
-    enum Ink: UInt8 { case eye = 0, shade = 1, body = 2, blue = 3 }
-    static let palette: [UInt32] = [0x141413, 0xbe684d, 0xd97757, 0x699acb]
+    /// 调色板：和原版一致（眼睛、阴影、身体），另加原版思考气泡的蓝色；
+    /// 后面四个是电吉他（ClawdGuitar）的淡紫琴身、深紫阴影、琴颈和高光。
+    /// 琴颈不用眼睛的 0x141413：挂载点按颜色认眼睛，会把琴颈当成眼睛
+    enum Ink: UInt8 { case eye = 0, shade = 1, body = 2, blue = 3, guitar = 4, guitarShade = 5, neck = 6, shine = 7 }
+    static let palette: [UInt32] = [0x141413, 0xbe684d, 0xd97757, 0x699acb, 0xa597ea, 0x6f5fc9, 0x2a2540, 0xece8ff]
 
     /// 一个矩形部件
     struct R: CustomStringConvertible {
@@ -61,6 +63,11 @@ enum ClawdParts {
         var over: [R] = []
         /// 显式指定的前手位置（像素边坐标），手画在身上、自动算不出来时用
         var hand: (CGFloat, CGFloat)? = nil
+        /// 显式指定的另一只手（精灵左边那只，像素边坐标）。弹吉他扫弦的手画在身上，自动算不出来
+        var hand2: (CGFloat, CGFloat)? = nil
+        /// 拿在身前的器具（电吉他），盖在身体和眼睛上、`over` 下面。不参与挂载点计算：
+        /// 挂载点按不带它的样子算（身体框是身体色的最大实心矩形，琴盖在身上会把身体框切小）
+        var gear: [R] = []
 
         static let stdArms = [R(-4, 4, 4, 4), R(16, 4, 4, 4)]
         static let stdLegs = [R(0, 0, 2, 4), R(4, 0, 2, 4), R(10, 0, 2, 4), R(14, 0, 2, 4)]
@@ -76,11 +83,14 @@ enum ClawdParts {
             let head = "\(x)|\(ground)|\(w)x\(h)|\(body.rawValue)|\(eyes.rawValue)|\(eyesR?.rawValue ?? "-")"
             let eyePos = "|\(eyeL.0),\(eyeL.1),\(eyeR.0),\(eyeR.1),\(look.0),\(look.1)"
             let handKey = hand.map { "\($0.0),\($0.1)" } ?? "-"
+            let hand2Key = hand2.map { "\($0.0),\($0.1)" } ?? "-"
             return head + eyePos + "|" + list(arms) + "|" + list(legs) + "|" + list(over) + "|" + handKey
+                + "|" + hand2Key + "|" + list(gear)
         }
     }
 
-    /// 把字符图案变成 1×1 的部件：B 身体、S 阴影、E 眼睛色、L 蓝色，其余透明
+    /// 把字符图案变成 1×1 的部件：B 身体、S 阴影、E 眼睛色、L 蓝色；
+    /// 吉他：G 淡紫琴身、D 深紫阴影、N 琴颈、W 高光；其余透明
     static func pattern(_ rows: [String], _ x: Int, _ y: Int) -> [R] {
         var out: [R] = []
         for (dy, row) in rows.enumerated() {
@@ -91,6 +101,10 @@ enum ClawdParts {
                 case "S": ink = .shade
                 case "E": ink = .eye
                 case "L": ink = .blue
+                case "G": ink = .guitar
+                case "D": ink = .guitarShade
+                case "N": ink = .neck
+                case "W": ink = .shine
                 default: ink = nil
                 }
                 if let ink { out.append(R(x + dx, y + dy, 1, 1, ink)) }
@@ -134,11 +148,22 @@ enum ClawdParts {
             let style = i == 0 ? f.eyes : (f.eyesR ?? f.eyes)
             for r in eye(style, left: i == 0) { put(r, tx + ex + f.look.0, ty + ey + f.look.1) }
         }
+        // 器具（吉他）：挂载点按不带它的样子算，所以先另外算一份
+        var bare: ClawdSprites.FrameAnchors?
+        if !f.gear.isEmpty {
+            var g = f
+            g.gear = []
+            bare = clip(g).anchors.first
+            for r in f.gear { put(r, tx, ty) }
+        }
         for r in f.over { put(r, tx, ty) }
 
         let hand = f.hand.map { CGPoint(x: CGFloat(tx) + $0.0, y: CGFloat(ty) + $0.1) }
+        let hand2 = f.hand2.map { CGPoint(x: CGFloat(tx) + $0.0, y: CGFloat(ty) + $0.1) }
         let c = ClawdSprites.Clip(name: "parts", w: W, h: H, ax: AX, ay: AY, palette: palette, frames: [px]) { a in
+            if let bare { a = bare }
             if let hand { a.handR = hand }
+            if let hand2 { a.handL = hand2 }
         }
         cache[key] = c
         return c

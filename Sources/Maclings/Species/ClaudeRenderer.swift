@@ -88,6 +88,8 @@ struct ClaudeRenderer: PetRenderer {
         }
         // 《创造亚当》的半躺伸手、飞来伸手（ClawdCreation）
         for (i, d) in ClawdCreation.durations { out[.intent(i)] = d }
+        // 弹电吉他（ClawdGuitar，节拍见 GuitarRiff）
+        out[GuitarRiff.gesture] = GuitarRiff.durations
         return out
     }
 
@@ -205,6 +207,7 @@ struct ClaudeRenderer: PetRenderer {
 
         // 《创造亚当》：自己的画布和手动挂载点（ClawdCreation），在部件查表之前
         if let k = ClawdCreation.pick(pose, flip: flip) { return k }
+        if pose.gesture == GuitarRiff.gesture { return parts(ClawdGuitar.fig(pose)) }
         if case .special(let n)? = pose.gesture, let a = ClawdParts.legSpecials[n] {
             return parts(a.fig(at: pose.gestureTime))
         }

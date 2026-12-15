@@ -117,7 +117,9 @@ enum SpeciesRegistry {
                       // 用腿做文章的小动作：偶尔来一下
                       "gesture.tapFoot": 0.6, "gesture.kick": 0.5, "gesture.march": 0.5, "gesture.tiptoe": 0.6, "gesture.paw": 0.3,
                       // 《创造亚当》里更爱懒懒地斜躺着伸手（演亚当；v4 曾和 Codex 对调，v5 换回来：蓝色的 Codex 配红斗篷演上帝）
-                      "gesture.reclineReach": 1.5]
+                      "gesture.reclineReach": 1.5,
+                      // 弹电吉他：偶尔来一段（安静模式不弹，见 Behaviors.pickGesture 的 calm）
+                      "gesture.guitar": 0.45]
         ),
         renderer: ClaudeRenderer(),
         // 圆润、软糯、偏低一点
@@ -142,7 +144,9 @@ enum SpeciesRegistry {
                       // 爱抱着电脑干活、爱蹦，偶尔才抱头
                       "gesture.laptop": 1.4, "gesture.cheer": 1.3, "gesture.facepalm": 0.35,
                       // 《创造亚当》里更爱裹着红斗篷飞过去伸手（演上帝：蓝色和深红斗篷相配，矢量画能整个横过来飞）
-                      "gesture.flyReach": 1.5]
+                      "gesture.flyReach": 1.5,
+                      // 弹电吉他：爱玩的 Codex 比 Clawd 稍微常弹一点，也只是偶尔
+                      "gesture.guitar": 0.6]
         ),
         renderer: CodexRenderer(),
         // 明亮、8bit 味、语速快

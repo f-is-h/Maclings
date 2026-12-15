@@ -383,6 +383,14 @@ extension AppDelegate {
             }
             CreationSession(plan, initiator: a).begin(key: "creation", ctx)
         }
+        add("弹电吉他") { a, _, ctx in
+            // 主演弹一段（一圈 5 秒，按 GuitarRiff 的节拍）；不会弹的物种什么都不做
+            guard a.species.renderer.gestures[GuitarRiff.gesture] != nil else { return }
+            if !a.onGround { a.place(at: CGPoint(x: a.pos.x, y: ctx.world.visibleFrame(near: a.pos).minY + 5)) }
+            a.session?.end()
+            if a.isSleeping { a.brain.cancel(a) }
+            a.brain.force(GestureAction(GuitarRiff.gesture), a, ctx)
+        }
         add("站到对方头上") { a, b, _ in
             guard b.isGrounded else { return }
             a.place(at: CGPoint(x: b.pos.x, y: b.headTopWorld.y + 80))

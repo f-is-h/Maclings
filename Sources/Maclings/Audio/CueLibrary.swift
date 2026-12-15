@@ -405,6 +405,34 @@ enum CueLibrary {
             n.append(ding)
             fx.peak = 0.7
             fx.echoMix *= 0.5
+
+        case .guitar:
+            // 电吉他的一小句"锵、锵、锵～锵——"：三下短促的闷音扫弦，再一下放开的长音带颤音。
+            // 每下是一个强力和弦（根音 + 五度 + 八度，方波味、滤波压着），开头一点噪声当拨片刮弦的声音。
+            // intensity 选段落：< 0.4 groove（低）、< 0.7 solo（高四度、最后一下往上推弦）、其余 rock（高五度、更响）
+            let shift: Double = intensity < 0.4 ? 0 : (intensity < 0.7 ? 5 : 7)
+            let root = -17 + shift
+            let hits: [(Double, Double)] = [(0, 0.09), (0.14, 0.09), (0.28, 0.09), (0.42, 0.5)]
+            for (k, (t0, d)) in hits.enumerated() {
+                let last = k == hits.count - 1
+                for (iv, amp) in [(0.0, 1.0), (7.0, 0.7), (12.0, 0.45)] {
+                    let bend = last && intensity >= 0.4 && intensity < 0.7 ? 2.0 : 0
+                    var a = Note(t0, d, st(root + iv), st(root + iv + bend))
+                    a.glideShape = 2.5
+                    a.attack = 0.003; a.decay = last ? 0.12 : 0.03; a.sustain = last ? 0.6 : 0.4; a.release = last ? 0.22 : 0.03
+                    a.brightOverride = 0.85; a.stepped = false
+                    a.cut0 = st(root) * 9; a.cut1 = st(root) * (last ? 4 : 6); a.reso = 1.3
+                    if last { a.vibCents = 25; a.vibRate = 6; a.vibDelay = 0.15 }
+                    a.amp = amp * (last ? 0.9 : 0.7)
+                    n.append(a)
+                }
+                var pick = Note(t0, 0.02, f)
+                pick.noise = 1; pick.noiseBand = true; pick.noiseCut0 = 3500; pick.noiseCut1 = 2200
+                pick.attack = 0.001; pick.release = 0.012; pick.amp = 0.25
+                n.append(pick)
+            }
+            fx.peak = intensity >= 0.7 ? 0.72 : 0.62
+            fx.echoMix *= 0.7
         }
 
         return CueScore(notes: n, fx: fx)

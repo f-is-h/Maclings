@@ -1023,7 +1023,14 @@ final class Pet {
         }
         tilt.step(dt)
 
-        if gesture != nil { gestureTime += dtD }
+        if gesture != nil {
+            let t0 = gestureTime
+            gestureTime += dtD
+            // 弹电吉他：每段开头放一小句扫弦（和画面同一套拍子，见 GuitarRiff）
+            if gesture == GuitarRiff.gesture, !gestureDone, let s = GuitarRiff.sectionStart(from: t0, to: gestureTime) {
+                sound(.guitar, intensity: s.section == .groove ? 0.3 : (s.section == .solo ? 0.55 : 0.85))
+            }
+        }
         // 走着走着动作放完了：清掉，换回走路的样子（walk 里也清，这里管"边走边放、放完还在走"）
         if gesture != nil && gestureDone && walkTarget != nil { gesture = nil }
         sinceLanded += dtD

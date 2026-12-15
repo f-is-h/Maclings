@@ -215,6 +215,8 @@
 3. 不用改行为层：`pickGesture` 会自动把它算进候选。想调整出现频率，在性格里加 `"gesture.<名字>": 倍数`。
 4. 想在特定场景触发（比如打招呼挥手），在对应行为里调用 `pet.playGesture(.intent(.xxx))`。返回 `false` 表示这个物种不会，要准备退路。
 
+**两个物种都会、要对拍子的特写**（1.0.0 的弹电吉他 `.special("guitar")`）：节拍写在共用的 `Species/GuitarRiff.swift`（一格 1/12 秒、一拍 5 格、三段各 4 拍，一圈 5 秒：groove 睁眼头顶冒音符 → solo 闭眼一拍扫两下、弦上迸火花 → rock 琴头扬起 ^ ^）。两个绘制器、道具层的火花音符、扫弦声都按 `gestureTime` 查这张表，不判断物种。挂载点约定：`hand` 按琴颈，`otherHand` 扫弦（火花从这里迸出），音符从 `headTop` 飘。性格权重 Clawd `gesture.guitar` 0.45、Codex 0.6；不在安静模式的 `calm` 里。
+
 **Clawd 加动作**：在 `ClaudeRenderer.specs` 里加一行 `Spec`，填精灵名、起始帧、结束帧或循环区间、帧率。
 用 `MACLINGS_CLIPS` 生成动画总览图来查帧号。
 
@@ -329,6 +331,8 @@
 - **腿部件**（0.4.0，`Clawd/ClawdLegs.swift`）：新姿势里的腿用 `ClawdParts.Leg` 描述每条腿在干什么（`down` 着地、`up` 抬起、`kickFront` / `kickBack` 踢），`ClawdParts.legs([...])` 生成矩形，不要再直接写腿的矩形。身体离地高度 `ground` 要和着地的腿一样长。用腿做文章的 Clawd 特写放在 `legSpecials`：点脚 `tapFoot`、踢一脚 `kick`、原地踏步 `march`、踮脚张望 `tiptoe`、刨地 `paw`，闲着时按性格权重偶尔出现（`gesture.tapFoot` 0.6、`kick` 0.5、`march` 0.5、`tiptoe` 0.6、`paw` 0.3）；开会时也用 `tiptoe` 蹑手蹑脚。害怕（`.scared`）时中间两条腿发软、抖得离地。调试模式下右键菜单的"做动作（调试）"可以让这一只直接做任意动作。原版 25 套动画不受影响。
 - **爬窗口边**（0.4.0）：窗口侧边和屏幕边缘用同一套攀岩姿势（`ClawdTerrain.climbPose`，四条腿交替），以前"抱着边往上蹭"的 `hugCycle` / `hugStill` 不再用。`pose.climbHug` 现在只表示"爬的是窗口边"：手越过墙线伸进窗口那一侧（`climbGrip(reach:)`，近处的手露出两格，远处的手露出一个指尖）。
 
+- **弹电吉他**（1.0.0，`Clawd/ClawdGuitar.swift`）：部件拼的原创画法。微侧身（身子右边两列阴影色、眼睛在 (2,2)、(9,2)），淡紫琴身、深色琴颈的电吉他斜抱在身前，琴头朝右上；rock 段换成更陡的琴颈。调色板在末尾追加了 4 种吉他色（琴颈用 0x2a2540，不用眼睛的黑，挂载点按颜色认眼睛）。吉他放在 `Fig.gear` 里：盖在身体和眼睛上、`over` 下面，**不参与挂载点计算**（`ClawdParts.clip` 先按不带它的样子算一份挂载点再整份换上，否则琴盖在身上会把身体框切小）；扫弦的手用 `Fig.hand2` 指定（画在身上，自动算不出来）。
+
 ### 7.2 Codex（`CodexRenderer`）
 
 - **腿的统一画法**（0.4.0）：所有姿势的腿都走 `drawLeg(hip:foot:knee:)`。胯固定在身体底下（`hipX` 83 / 109，`hipY` 176），腿是顺着胯→脚方向的圆角长条（宽 18、圆角 8），自然长度 `legLength` = 23（原版站姿 176 → 199）。胯到脚比自然长度短时膝盖弯成两段（`knee` 指定往哪边顶），比 `legReach` 远时脚被拉回，所以哪个姿势的腿都不会忽长忽短。竖直的腿直接按原版矩形画，站姿和改动前逐像素一致（改腿之后用快照逐像素对比确认）。新姿势只需要给脚的位置，不要再单独写腿的长度。
@@ -381,6 +385,8 @@
   - 半躺（v4 起的画法；v5 起 Clawd 默认演亚当，Codex 只在角色互换时躺）：照原画"斜躺的 V 字"，关节点按原画量（原画 1 像素 ≈ 0.42 点）。v5 起原点在屁股正下方的地上（v4 在伸直那条腿的脚尖，躺下的 0.7 秒里整个人会往后滑 54 点），脚尖在 `adamFoot` = 54。屁股坐在身后的坡上（`seat`），上身往后靠 0.3 弧度，大脑袋再往后仰；后手胳膊肘撑在坡上；前手的肩膀挪到脑袋右后方（`Rig.shoulderR`），手臂几乎水平地伸到指尖 (44, 49.5)，手腕垂着；远腿膝盖曲起、顶在手臂下面，近腿顺着坡往右下伸直。腿用 `Legs.chain`。
   - 伸出去的手：`Rig.wristR`（手腕耷拉下去的那一段）+ 比手臂粗一圈的拳头 + `Rig.fingerR`（一根食指）。先画完描边再填色。挂载点 `hand` 是食指尖的外沿（`pointerTip`），不是手的圆心。手尖位置都是先按最终坐标（指尖外沿 → 食指 → 拳头 → 手腕）倒推，再用 `pin` / `refPoint` 换回骨架坐标，所以手尖一定落在约定的高度上。
 
+- **弹电吉他**（1.0.0，`guitarRig` / `drawGuitar`）：屏幕往左偏 7（微侧身），电吉他是几个椭圆拼的双切角琴身（上亮下暗的淡紫）+ 深色琴颈、琴头、拾音器，在琴自己的坐标里写再转过去，整体放大 `guitarScale` 1.5。按琴颈的手臂在琴后面（`.abs`），手掌用 `gripFront` 盖在琴颈上；扫弦的手是新的 `Arm.front`（绝对位置、画在身前）。solo 段脑袋左右歪、rock 段跟着重音点头。
+
 ### 7.3 道具层和对话气泡（`Props.swift`、`Props/SpeechBubble.swift`）
 
 - 只按 `PetAnchors` 定位，不判断物种。`.pixel(s)` 时先画到"1 格 = 1 像素"的小位图再最近邻放大，和 Clawd 的格子对齐；`.smooth` 时平滑、细深色描边。
@@ -391,6 +397,7 @@
     - v4 起颜色是深暗红（`Pal.cloak` 0x9c2f27，衬里 0x5e1813），底下拖一条青绿飘带（`Pal.sash`）。v6 的大小：中心在身子后面 0.2 个身宽、往下 0.1 个身高，半径 0.66 个身宽 / 0.78 个身高再加 6 点（上帝身子拉长以后身体框更宽）。
   - **指尖电光**（`zap` / `zapTo`，盖在最上面）：从这一只的手尖劈到 `zapTo`（另一只的手尖，本地坐标，会话每帧按挂载点算好）。锯齿形的小闪电（橙边、亮黄芯，什么背景上都看得见），中间一小团光晕、几根火花往外蹦，每 0.05 秒换一个形状。只由一只画：会话按画风挑（平滑 / 像素感细的那只，和打架烟尘一样不判断物种），Clawd 3 点一格画出来的电光太粗。
   - 两个都是临时外观：会话的 `end()` 里收，`Pet.settleTransientProps` 里兜底（不在 `CreationSession` 里就把斗篷收起、电光很快消掉）。
+- 1.0.0 弹电吉他的特效（`Scene.guitarFx`，`pose.gesture` 是吉他时画，不是开关道具）：火花是黄色小折线（垫一格橙色），从扫弦的手 `otherHand` 往朝向那边张开，从身体框外沿开始飞、0.36 秒没了，不钻到地底下；音符是黄色 ♪ ♫，最近三拍各一个从 `headTop` 上方往上飘；groove 段身前低处还有一个灰色的。像素风一格按物种格子（Clawd 3 点），像素感的 Codex 1 点格时用 2 点的块。只看 `gestureTime`，快照和网站导出里也有。
 - 0.4.0 新增：扇子、天线（`HeldItem.fan` / `.antenna(found:)`）；剪刀手的手指（`.peace` 时画，颜色取 `props.handColor`，由 Pet 按物种的 `limbColor` 填）；雨伞（`umbrellaUp`，只在站着 / 走着、手空着、没在做整段动作时举；0.5.0 起固定拿在朝前的手上，走路时手不跟着摆：Codex 举伞那只手臂抬到胸口不动，Clawd 原版走路帧里手的端点每帧跳，改用站着时的手位、只跟着身体上下起伏。逐帧快照 `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=umbrella`）、墨镜、围巾、身边飘的雪花、雪人（`snowman` 0→1 从下往上堆起来，位置 `snowmanDX`）；打架烟尘里伸出来的双方手脚（`fightLimbs`，取各自绘制器的 `limbColor`）和往外飞的零食、袜子、螺母、骨头（`flyingJunk`）。
 - **草裙兜风**（0.4.0，`skirtCanopy`）：Clawd 的降落工具 `FallGear.skirt` 改成把草裙脱下来举过头顶：腰带在头顶拱成一道弧连着两只手，草叶被风兜得往上翻、鼓成一团。
 - **戴上 / 收起的过程**（0.4.0，`Pet.animateWear` + `Scene.putOn` / `Scene.pop`）：睡帽、墨镜、围巾、伞的开关（`nightcap`、`sunglasses`、`scarf`、`umbrellaUp`）一变，东西不是一下子出现的。
@@ -431,6 +438,7 @@
 - 27 个音效的乐谱在 `CueLibrary.swift`，音高写成相对声线的半音数。
 - 1.0.0 新增 `zap`（《创造亚当》指尖放电，"滋啦、滋啦～叮"）：两小段电流嗡嗡（方波 + 55 Hz 的振幅颤动，一段比一段高、尾巴往下掉，滤波压在 2.6 kHz 以下）、每段撒 5 个极短的带通噪声当噼啪声（固定种子，每次一样）、最后一声小小的正弦"叮"。噼啪声比嗡嗡声轻（归一化按最响的那一下算，噼啪太响整段就显得小声），峰值 0.7、回声减半。导出量过：Codex 嗓子 0.58 秒、RMS 0.12，和 `splash`（0.10）、`punch`（0.17）差不多。只让画电光的那只出声，两只一起放会叠响。
 - `speak(bytes)`：字节 → 五声音阶上的音节，情绪改变语调。
+- 1.0.0 新增 `guitar`（弹电吉他）：三下闷音扫弦 + 一下带颤音的长音，每下是强力和弦（根音、五度、八度）加一点拨片噪声。`Pet.update` 在吉他每段开头放一次（一圈三次），intensity 选段落：groove 原调、solo 高四度且最后一下推弦、rock 高五度更响。导出量过约 1 秒、平均 −17 dB，和 `zap` 差不多。
 - 没有声卡、引擎失败时静默；空闲 3 秒停引擎；同时最多 6 个声音。菜单里可以关声音、调音量。
 
 ### 8.4 其他
@@ -739,6 +747,8 @@
 - 运行日志（`RunLog`，写 `~/Library/Logs/Maclings/`）不是调试功能，release 照常写。
 - 所以下面这些用法**必须用 debug 版**：`.build/debug/Maclings`，或 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app`（`scripts/install.sh` 不加 `--release` 时也是 debug 版）。对 release 版加这些变量会被静默忽略，**它会当成普通启动：真的开窗口、读写正式数据目录**。尤其是 `MACLINGS_DATA_DIR`：在 release 上不生效，测试数据会直接写进用户的正式记忆。
 - 网站、README、DMG、App 图标用的素材（`MACLINGS_EXPORT_SPRITES`、`MACLINGS_DMG_BG`、`MACLINGS_REEL`、`MACLINGS_ICON`）同样只能用 debug 二进制导出。
+  - `MACLINGS_EXPORT_SPRITES` 会删掉目标目录下每个物种的整个 `anims/` 再全部重画、重写 `pet.json`。只想加一个动画时导到临时目录，把那张图拷进 `Website/pets/<id>/anims` 和 `Website/site/pets/<id>/anims`，在两份 `pet.json` 里各插一条（两份要一致）。带 `MACLINGS_PIXEL=1`。
+  - 弹电吉他导出成循环的 `guitar`（不带 `gesture.` 前缀，60 帧一整圈，从第二圈取帧，首尾接得上），不进网站的随机动作池。
 
 | 工具 | 用法 | 用途 |
 |---|---|---|
@@ -750,6 +760,7 @@
 | 0.2.0 姿态 | `MACLINGS_SNAPSHOT_SET=v2 MACLINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
 | 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
 | 《创造亚当》 | `MACLINGS_SNAPSHOT_SET=creation MACLINGS_PIXEL=1 MACLINGS_SNAPSHOT=out.png` | 两个姿势的进度帧、斗篷展开收起、四种搭配按站位摆在一起和指尖放大图（1.0.0，见 8.8） |
+| 弹电吉他 | `MACLINGS_SNAPSHOT_SET=guitar MACLINGS_PIXEL=1 MACLINGS_SNAPSHOT=out.png` | 每个物种三段各一拍的逐格、三个重拍、朝左、墨镜、睡帽、眨眼；红点 hand、蓝点 otherHand、绿点 headTop（1.0.0） |
 | App 图标 | `MACLINGS_PIXEL=1 MACLINGS_ICON=<目录>`（可选 `MACLINGS_ICON_SCALE`、`MACLINGS_ICON_FOCUS=x,y`）；做成 `.icns`：`scripts/make-icns.sh <1024 PNG> [输出]` | 三种配色的 1024 图标 + 各尺寸对比图 `compare.png`（1.0.0，见 8.8） |
 | 攀爬分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_CLIMB_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 一下攀爬往上、往下各拆成 12 帧，看脚有没有空蹬（0.4.0） |
 | 走路分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 走路一圈拆成帧（朝右、朝左、跑），地上刻度跟着世界挪，看着地的脚滑不滑（0.4.0） |

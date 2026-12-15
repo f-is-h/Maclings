@@ -79,7 +79,8 @@ enum SnapshotAssets {
         add("sitEdge", frames: 24) { p, t in p.stance = .sitEdge; p.look = CGVector(dx: 0.3 * sin(t), dy: -0.8) }
         add("peekOver", frames: 24) { p, _ in p.stance = .peekOver; p.facing = 1 }
         // 这个物种会的所有整段动作，各放一遍
-        let gs = s.renderer.gestures.keys.sorted { $0.name < $1.name }
+        // 弹电吉他单独导出成循环的 "guitar"（一整圈三段，见下面），不进 gesture.* 这一组
+        let gs = s.renderer.gestures.keys.filter { $0 != GuitarRiff.gesture }.sorted { $0.name < $1.name }
         for g in gs {
             let d = min(4, s.renderer.gestures[g]!.lowerBound)
             let n = max(6, min(48, Int((d * 12).rounded())))
@@ -92,6 +93,17 @@ enum SnapshotAssets {
                 case .intent(.angry): p.props.anger = 1
                 default: break
                 }
+            }
+        }
+        // 弹电吉他：一整圈（groove 睁眼 → solo 闭眼迸火花 → rock 琴头扬起），按 GuitarRiff 的 12fps 格子采样，首尾接得上，
+        // 网站循环播放。名字就叫 "guitar"（不带 gesture. 前缀：网站不会把它混进随机动作里，由网站自己决定什么时候弹）
+        if s.renderer.gestures[GuitarRiff.gesture] != nil {
+            let n = GuitarRiff.loopFrames
+            add("guitar", fps: 1 / GuitarRiff.frame, frames: n) { p, t in
+                p.gesture = GuitarRiff.gesture
+                // 取第二圈（上一圈还没飘完的音符、火花接着画，首尾才接得上），每格取中间的时刻（不压在格子边上）
+                p.gestureTime = GuitarRiff.loop + t + GuitarRiff.frame / 2
+                p.gestureDuration = GuitarRiff.loop * 3
             }
         }
         return out

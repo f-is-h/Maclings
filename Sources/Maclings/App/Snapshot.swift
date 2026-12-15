@@ -52,6 +52,11 @@ enum Snapshot {
             SnapshotCreation.render(to: path)
             return true
         }
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "guitar" {
+            // 弹电吉他：三段各一拍的逐格、朝左、戴东西，带挂载点
+            SnapshotGuitar.render(to: path)
+            return true
+        }
         if DevEnv["MACLINGS_SNAPSHOT_SET"] == "v2" {
             // 0.2.0 的新姿态、意图、道具、对话气泡，每格带名字
             render(SnapshotV2.poses, species: SpeciesRegistry.all, cols: 8, to: path, cell: 170, labels: true)

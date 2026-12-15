@@ -455,6 +455,14 @@
       "frames" : 20,
       "loop" : false,
       "name" : "gesture.yawn"
+    },
+    {
+      "cols" : 12,
+      "file" : "anims\/guitar.png",
+      "fps" : 12,
+      "frames" : 60,
+      "loop" : true,
+      "name" : "guitar"
     }
   ],
   "body" : {

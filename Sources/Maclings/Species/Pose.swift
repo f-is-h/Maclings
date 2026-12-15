@@ -121,6 +121,7 @@ enum Gesture: Hashable {
             "hula": "草裙舞", "laptop": "敲笔记本", "meditate": "打坐", "point": "指一指",
             "spark": "冒火花", "sway": "摇摆", "turnAround": "转身",
             "tapFoot": "不耐烦地点脚", "kick": "踢一脚", "march": "踏步", "tiptoe": "踮脚张望", "paw": "刨地",
+            "guitar": "弹电吉他",
         ]
         return names[name] ?? name
     }
