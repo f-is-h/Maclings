@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crayon World · Maclings</title>
+<meta name="description" content="Draw a line. The Maclings will walk on it.">
+<link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter>
+</svg>
+
+<canvas id="paper" aria-label="A sheet of paper. Draw lines with your mouse or finger; the pets walk, climb and hang on them."></canvas>
+
+<header id="title">
+  <h1>Crayon World</h1>
+  <p>Maclings live on your Mac’s desktop.<br>Here they live on <em>your</em> doodles.</p>
+  <nav><a href="#">get Maclings for Mac ↗</a><a href="#">GitHub ↗</a></nav>
+</header>
+
+<aside id="hud" aria-live="polite">
+  <div class="tape"></div>
+  <div><b id="snacks">0</b> snacks</div>
+  <div class="small">this one: <span id="round">0</span> crayon</div>
+  <div class="small">total: <span id="used">0</span> crayon</div>
+  <div class="tiny">fewer crayon = more bragging</div>
+</aside>
+
+<div id="box" style="--ink:1">
+  <div class="crayons">
+    <button class="crayon sel" data-kind="walk" title="walk crayon (1): plain ground"><span class="wrap">walk</span></button>
+    <button class="crayon" data-kind="ice" title="zoom crayon (2): slippery, they run"><span class="wrap">zoom</span></button>
+    <button class="crayon" data-kind="boing" title="boing crayon (3): bouncy"><span class="wrap">boing</span></button>
+  </div>
+  <div class="front">
+    <b>crayons</b>
+    <small>1 2 3 · E rubs out</small>
+  </div>
+</div>
+
+<aside id="roster-wrap">
+  <div class="hint">tap a friend to drop one in · drag pets to toss them</div>
+  <div id="roster"></div>
+</aside>
+
+<div id="loading">sharpening crayons…</div>
+
+<script src="js/pets.js?v=6"></script>
+<script src="js/world.js?v=6"></script>
+<script src="js/render.js?v=6"></script>
+<script src="js/game.js?v=6"></script>
+</body>
+</html>

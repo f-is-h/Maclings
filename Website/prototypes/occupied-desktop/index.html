@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maclings has taken over this computer</title>
+<meta name="description" content="Maclings: tiny pets that move into your Mac desktop and do nothing useful.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 壁纸（低分辨率像素风）和涂鸦层 -->
+<canvas id="wallpaper" aria-hidden="true"></canvas>
+<canvas id="ink" aria-hidden="true"></canvas>
+
+<main id="desktop">
+  <!-- 桌面图标：产品信息伪装成文件，会被宠物踢来踢去。双击打开 -->
+  <div class="icon" data-icon="Maclings.dmg" data-fx="0.86" data-href="#" data-note="Download goes here (placeholder link).">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <rect x="5" y="6" width="42" height="40" rx="8" fill="#fff8ec" stroke="#1d1530" stroke-width="3"/>
+      <rect x="5" y="32" width="42" height="14" rx="5" fill="#e6dcc8" stroke="#1d1530" stroke-width="3"/>
+      <circle cx="26" cy="21" r="6.5" fill="#ff7a59" stroke="#1d1530" stroke-width="2"/>
+      <circle cx="16.5" cy="14" r="3" fill="#ff7a59" stroke="#1d1530" stroke-width="1.5"/>
+      <circle cx="26" cy="10.5" r="3" fill="#ff7a59" stroke="#1d1530" stroke-width="1.5"/>
+      <circle cx="35.5" cy="14" r="3" fill="#ff7a59" stroke="#1d1530" stroke-width="1.5"/>
+      <rect x="20" y="37" width="12" height="4" rx="2" fill="#1d1530"/>
+    </svg>
+    <span>Maclings.dmg</span>
+  </div>
+  <div class="icon" data-icon="source-code" data-fx="0.95" data-href="#" data-note="GitHub link goes here (placeholder).">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M4 14 q0-5 5-5 h11 l5 5 h18 q5 0 5 5 v22 q0 5-5 5 h-34 q-5 0-5-5z" fill="#7d93ff" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M19 25 l-6 5 6 5 M33 25 l6 5 -6 5 M29 22 l-6 17" fill="none" stroke="#fff8ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>source on GitHub</span>
+  </div>
+  <div class="icon" data-icon="README.txt" data-fx="0.2" data-open="readme">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M10 4 h22 l10 10 v32 q0 2-2 2 h-30 q-2 0-2-2 v-40 q0-2 2-2z" fill="#fff8ec" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M32 4 v10 h10" fill="#e6dcc8" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M15 22 h20 M15 28 h20 M15 34 h13 M15 40 h17" stroke="#1d1530" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <span>README.txt</span>
+  </div>
+  <div class="icon" data-icon="pets" data-fx="0.32" data-dy="-30" data-note="Every pet here is loaded from pets.json. Drop in another pet.json and it moves in too.">
+    <svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M4 14 q0-5 5-5 h11 l5 5 h18 q5 0 5 5 v22 q0 5-5 5 h-34 q-5 0-5-5z" fill="#ffb36b" stroke="#1d1530" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="26" cy="31" r="5" fill="#1d1530"/>
+      <circle cx="19" cy="25" r="2.4" fill="#1d1530"/><circle cx="26" cy="22.5" r="2.4" fill="#1d1530"/><circle cx="33" cy="25" r="2.4" fill="#1d1530"/>
+    </svg>
+    <span>pets/ (bring your own)</span>
+  </div>
+
+  <!-- 窗口：位置、大小由 desktop.js 按视口布局 -->
+  <section class="win readme" data-win="readme" aria-label="README">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title">README.txt — read-only (they ate the keyboard)</span></header>
+    <div class="body">
+      <h1>Maclings</h1>
+      <p>Tiny pets that move into your Mac desktop. They climb your windows, nap on the Dock, hang off the menu bar and kick your icons around. They do <em>absolutely nothing useful</em>.</p>
+      <p class="meta">macOS 14+ &middot; free &middot; open source &middot; 0% productivity</p>
+      <p class="links"><a class="btn" href="#">Download</a><a class="btn alt" href="#">GitHub</a></p>
+      <p class="small">psst: the real Maclings.dmg is on your desktop. Somewhere. Probably mid-air.</p>
+    </div>
+  </section>
+
+  <section class="win terminal" data-win="terminal" aria-label="Terminal">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title">Terminal — tail -f pets.log</span></header>
+    <div class="body"><div class="lines" id="termLines"></div><div class="prompt">~ % <span class="caret">&#9608;</span></div></div>
+  </section>
+
+  <section class="win bed" data-win="bed" aria-label="Bedtime">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button><button class="l-min" aria-label="minimize"></button><button class="l-zoom" aria-label="zoom"></button></span><span class="title">Bedtime.app</span></header>
+    <div class="body">
+      <div class="bed-hint">throw them in here</div>
+      <div class="bed-count" id="bedCount">0 / 0 asleep</div>
+    </div>
+    <div class="headboard left"></div><div class="headboard right"></div>
+    <div class="mattress"></div>
+  </section>
+
+  <section class="win sticky" data-win="sticky" aria-label="How to play">
+    <header class="titlebar"><span class="lights"><button class="l-close" aria-label="close"></button></span><span class="title">sticky.txt</span></header>
+    <div class="body">
+      <ol>
+        <li><b>grab</b> a Macling</li>
+        <li><b>throw</b> it into Bedtime.app</li>
+        <li>get <b>everyone</b> asleep at once</li>
+      </ol>
+      <p>drag empty desktop = instant ledge<br>drag a window = straighten it</p>
+    </div>
+  </section>
+
+  <nav class="win dock" data-win="dock" aria-label="Dock"><div class="dock-items" id="dockItems"></div></nav>
+</main>
+
+<canvas id="pets" aria-hidden="true"></canvas>
+<div id="marquee" hidden></div>
+
+<header id="menubar">
+  <div class="mb-left">
+    <span class="logo" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="12.5" r="4.2"/><circle cx="4.3" cy="8" r="2"/><circle cx="8" cy="4.6" r="2"/><circle cx="12" cy="4.6" r="2"/><circle cx="15.7" cy="8" r="2"/></svg></span>
+    <b class="mb-app">Maclings</b>
+    <span class="mb-item" data-quip="File: there are no files here. Only pets.">File</span>
+    <span class="mb-item" data-quip="Edit: undo is not available. They took it.">Edit</span>
+    <span class="mb-item" data-quip="View: you are viewing a pet-occupied desktop.">View</span>
+    <span class="mb-item" data-quip="Pets: click a pet in the Dock to open another one.">Pets</span>
+    <span class="mb-item" data-help>Help</span>
+  </div>
+  <div class="mb-right">
+    <span id="mbSound" class="mb-item" title="sound">snd on</span>
+    <span id="mbRound">round 1</span>
+    <span id="mbZzz">zzz 0/0</span>
+    <span class="stab" title="system stability">stability <i class="bar"><i id="mbStab"></i></i></span>
+    <span id="mbClock">--:--</span>
+  </div>
+</header>
+
+<div id="notes" aria-live="polite"></div>
+<div id="banner" aria-live="polite"></div>
+<div id="crt" aria-hidden="true"></div>
+
+<div id="panic" hidden>
+  <div class="panic-box">
+    <div class="power" aria-hidden="true"></div>
+    <p class="big">Your computer has been adopted.</p>
+    <p>Votre ordinateur a été adopté. Ihr Computer wurde adoptiert.<br>あなたのコンピュータは引き取られました。Tu computadora fue adoptada.</p>
+    <p class="score" id="panicScore"></p>
+    <button id="restart">Restart (they'll still be here)</button>
+    <p class="small"><a href="#">Download Maclings</a> &middot; <a href="#">GitHub</a></p>
+  </div>
+</div>
+
+<div id="bootError" hidden></div>
+
+<script src="petkit.js"></script>
+<script src="sim.js"></script>
+<script src="desktop.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maclings · Snot Bubble Cosmos</title>
+<meta name="description" content="Tiny desktop pets, very big snot bubbles. Keep them asleep. Keep them floating.">
+<meta name="theme-color" content="#140f33">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" aria-label="A dream sky with sleeping pets floating under snot bubbles"></canvas>
+
+<!-- 标题：入睡前 -->
+<section id="title" class="layer show">
+  <h1 class="bubbly" aria-label="maclings">
+    <span>m</span><span>a</span><span>c</span><span>l</span><span>i</span><span>n</span><span>g</span><span>s</span>
+  </h1>
+  <p class="tag">tiny desktop pets &middot; very big snot bubbles</p>
+  <p class="hint pulse">click anywhere to fall asleep</p>
+  <p class="rules">your cursor is <b>sharp</b>. your breath is <i>soft</i>.</p>
+  <p class="psst">psst: poke a sleeper</p>
+</section>
+
+<!-- 醒来：结算 -->
+<section id="morning" class="layer">
+  <h2 class="bubbly small"><span>g</span><span>o</span><span>o</span><span>d</span>&nbsp;<span>m</span><span>o</span><span>r</span><span>n</span><span>i</span><span>n</span><span>g</span></h2>
+  <p class="result" id="result"></p>
+  <p class="hint pulse">click to nap again</p>
+</section>
+
+<!-- 飞行中的读数 -->
+<div id="hud" aria-live="polite">
+  <div class="alt"><b id="alt">0</b><span>m</span><em id="band">The Dock</em></div>
+  <div class="sheep"><span>sheep counted</span><b id="sheep">0</b></div>
+</div>
+<p id="tips">move = wind &middot; click = puff &middot; never let the <b>tip</b> touch a bubble</p>
+
+<nav id="corner">
+  <a href="#" title="Download Maclings for macOS">get the pets</a>
+  <a href="#" title="Source code">source</a>
+  <button id="mute" type="button" aria-pressed="false">sound: on</button>
+</nav>
+
+<noscript><p class="noscript">This dream needs JavaScript to fall asleep.</p></noscript>
+
+<script src="pets.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
