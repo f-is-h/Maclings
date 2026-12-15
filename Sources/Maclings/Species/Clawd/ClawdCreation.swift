@@ -95,7 +95,7 @@ enum ClawdCreation {
     ///   把身子、两条腿之间原来空着的那块填上（不再悬在身子底下留一个洞）；屈腿大腿底下的空当也用阴影色填上，大腿比小腿粗
     private static let iconLegs = [R(6, -8, 4, 2, .shade), R(9, -9, 2, 2, .shade), R(8, -6, 2, 1, .shade),
                                    R(10, -7, 2, 2, .shade), R(11, -5, 1, 1, .shade),
-                                   R(6, -5, 5, 2), R(11, -4, 3, 2), R(14, -3, 3, 2), R(17, -2, 3, 2)]
+                                   R(6, -4, 5, 2), R(11, -3, 3, 2), R(14, -2, 3, 2), R(17, -1, 3, 2)]
     /// 图标抬手版本身下的坡面：屁股底下，再贴着伸直那条腿的底边往下走
     private static let iconBank = [CGPoint(x: -24, y: -9.5), CGPoint(x: -18, y: -9), CGPoint(x: -12, y: -10), CGPoint(x: -6, y: -4),
                                    CGPoint(x: 6, y: -3.2), CGPoint(x: 10.5, y: -3), CGPoint(x: 13.5, y: -2), CGPoint(x: 16.5, y: -1),
