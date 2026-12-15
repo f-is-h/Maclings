@@ -1247,9 +1247,10 @@ private struct Scene {
         let b = a.body
         let k = smoothV(v)
         let swell = k + (v > 0.6 && v < 1 ? sin((v - 0.6) / 0.4 * .pi) * 0.06 : 0)
-        // 按身体框的比例再加一圈固定的余量：身子小而方的（Clawd）也能从背后、上面露出一大圈斗篷
-        let rx = b.width * 0.72 + 14, ry = b.height * 0.44 + 11
-        let c = CGPoint(x: b.midX - dir * b.width * 0.3, y: b.midY + b.height * 0.2)
+        // 按身体框的比例再加一圈固定的余量：身子小而方的（Clawd）也能从背后、上面露出一大圈斗篷。
+        // 中心只比身子稍微靠后、靠上，整团把身子和拖在后面的腿都兜在里面（原画里上帝整个人躺在斗篷里，只有伸出去的手臂露在外面）
+        let rx = b.width * 0.62 + 12, ry = b.height * 0.5 + 11
+        let c = CGPoint(x: b.midX - dir * b.width * 0.2, y: b.midY + b.height * 0.12)
         // 从背后那一点鼓出来
         let root = CGPoint(x: c.x - dir * rx * 0.75, y: c.y)
         ctx.saveGState()
@@ -1258,7 +1259,7 @@ private struct Scene {
         ctx.translateBy(x: -root.x, y: -root.y)
         // 整团往前下方压一点
         ctx.translateBy(x: c.x, y: c.y)
-        ctx.rotate(by: -dir * 0.14)
+        ctx.rotate(by: -dir * 0.08)
         // 外沿：一圈鼓包（背上和顶上鼓得多，底边平一些），被风吹得慢慢起伏
         let shell = CGMutablePath()
         let n = 72
@@ -1272,7 +1273,7 @@ private struct Scene {
             let lobes = bump * bump * (0.04 + 0.1 * max(back, top))
             let flutter = (1 - k) * 0.08 * sin(th * 5 + t * 9)
             let r = 1 + lobes + flutter
-            let flat: CGFloat = sin(th) < 0 ? 0.72 : 1
+            let flat: CGFloat = sin(th) < 0 ? 0.86 : 1
             let pt = CGPoint(x: dir * rx * r * cos(th), y: ry * r * sin(th) * flat)
             if i == 0 { shell.move(to: pt) } else { shell.addLine(to: pt) }
         }
@@ -1315,6 +1316,15 @@ private struct Scene {
             ctx.restoreGState()
         }
         ctx.restoreGState()
+        // 后手搂着的那个（原画里上帝的左臂搂着斗篷里的人）：大一点，画在另一只手的下面，手臂由物种画在它上面
+        if k > 0.5 {
+            ctx.saveGState()
+            ctx.setAlpha(min(1, (k - 0.5) * 2.5))
+            let cr = (p.px ? max(3.2, p.s * 1.6) : 3.4) * 1.35
+            let h = a.otherHand
+            cherub(CGPoint(x: h.x + dir * cr * 0.2, y: h.y - cr * 0.9 + sin(t * 2.2) * 0.5), r: cr, flip: dir < 0)
+            ctx.restoreGState()
+        }
     }
 
     /// 一个小天使：圆圆的脸、两只眼睛、腮红，背上一对小翅膀。格子粗的像素风（Clawd 3 点一格）画不下这么多细节，

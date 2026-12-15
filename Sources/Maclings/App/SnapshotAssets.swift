@@ -265,9 +265,9 @@ enum SnapshotAssets {
     /// 图标网格：1024 画布，824 × 824 的圆角方块，四边留 100，圆角约 185
     static let iconCanvas: CGFloat = 1024
     static let iconTile = CGRect(x: 100, y: 100, width: 824, height: 824)
-    /// 宠物 1 点画成几个图标像素。3.5：两只都完整（斗篷最后面一点被圆角方块裁掉），32 像素下也认得出两个小家伙；
-    /// 3 是整幅都放得下的最大整数倍，但小尺寸下太小。MACLINGS_ICON_SCALE 可以临时改（试构图用）
-    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3.5)
+    /// 宠物 1 点画成几个图标像素。3.25：亚当撑地的胳膊肘和上帝整团斗篷都在圆角方块里，32 像素下也认得出两个小家伙
+    /// （v2 的两个姿势比 v1 舒展，3.5 会把两头裁掉）。MACLINGS_ICON_SCALE 可以临时改（试构图用）
+    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3.25)
     /// 两个指尖之间那道缝的中点在图标里的位置（MACLINGS_ICON_FOCUS=x,y 临时改）
     static let iconFocus: CGPoint = {
         let v = (DevEnv["MACLINGS_ICON_FOCUS"] ?? "").split(separator: ",").compactMap { Double($0) }
@@ -377,12 +377,13 @@ enum SnapshotAssets {
                               colors: [Pal.rgb(st.glow, 0.85), Pal.rgb(st.glow, 0)] as CFArray, locations: [0, 1])!
         ctx.drawRadialGradient(glow, startCenter: glowC, startRadius: 0, endCenter: glowC, endRadius: 330, options: [])
 
-        // 山坡：左边高、坡顶平（亚当靠在上面），往右下方落下去；坡顶一道亮边
+        // 山坡：像原画一样，亚当身后的坡往左上方鼓起来（他往后靠在坡上、胳膊肘撑在坡脚），
+        // 屁股和腿下面是一小块平地，过了脚尖往右下方落下去；坡顶一道亮边
         let hill = CGMutablePath()
         hill.move(to: CGPoint(x: tile.minX - 10, y: tile.minY - 10))
-        hill.addLine(to: CGPoint(x: tile.minX - 10, y: ay + 60))
-        hill.addCurve(to: CGPoint(x: ax + 40, y: ay - 2), control1: CGPoint(x: tile.minX + 60, y: ay + 40), control2: CGPoint(x: ax - 90, y: ay - 2))
-        hill.addCurve(to: CGPoint(x: 700, y: tile.minY - 10), control1: CGPoint(x: ax + 210, y: ay - 2), control2: CGPoint(x: 560, y: tile.minY + 120))
+        hill.addLine(to: CGPoint(x: tile.minX - 10, y: ay + 76 * S))
+        hill.addCurve(to: CGPoint(x: ax - 28 * S, y: ay - 2), control1: CGPoint(x: ax - 62 * S, y: ay + 66 * S), control2: CGPoint(x: ax - 48 * S, y: ay + 4 * S))
+        hill.addCurve(to: CGPoint(x: 700, y: tile.minY - 10), control1: CGPoint(x: ax + 70 * S, y: ay - 2), control2: CGPoint(x: 560, y: tile.minY + 120))
         hill.closeSubpath()
         ctx.addPath(hill); ctx.setFillColor(Pal.rgb(st.hill)); ctx.fillPath()
         ctx.saveGState()
@@ -404,7 +405,8 @@ enum SnapshotAssets {
         ctx.restoreGState()
         gp.props.cloak = true
         gp.castsShadow = false
-        gp.props.zap = 1
+        // 电光不画：原画的焦点就是两个指尖之间那道空着的缝，电光会把它填上（缝底下垫的那团暖光照样标出焦点）
+        gp.props.zap = 0
         gp.props.zapTo = CGPoint(x: (ax + at.x * S - gx) / S, y: (ay + at.y * S - gy) / S)
         ctx.saveGState()
         ctx.translateBy(x: gx, y: gy)

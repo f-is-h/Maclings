@@ -1072,9 +1072,11 @@ struct CodexRenderer: PetRenderer {
         return (end, CGPoint(x: end.x - d.dx * finger * k, y: end.y - d.dy * finger * k))
     }
 
-    /// 飞来伸手（上帝）：身体绕脖子往前倒（几乎横着），两条腿往后拖着轻轻扑腾；大脑袋转回来差不多立着、
-    /// 往后让一点，稍微低头看着前下方；前手（骨架右手）从脑袋下面使劲往前伸直，攥着拳头伸出食指，
-    /// 指着前方偏下，指尖外沿落在 (38, flyTipHeight)；后手搂在脑袋后面。
+    /// 飞来伸手（上帝）：照原画摆成往前飞扑的样子。身体绕脖子往前倒（斜横着），脖子退到后面，躯干和两条往后拖直、
+    /// 一上一下扑腾的腿从大脑袋后下方露出来；大脑袋跟着往前探（只转回来一部分），俯身看着前下方；
+    /// 前手（骨架右手）从肩膀笔直地往前伸、比脑袋前沿远出一大截，攥着拳头伸出食指，几乎水平地指着亚当，
+    /// 指尖外沿落在 (38, flyTipHeight)；后手往后上方张开，搂着斗篷里的小天使。
+    /// v1 的问题：脑袋转回来立着、正挡在躯干和腿前面，手臂像从下巴底下长出来的一根短棍，看不出在飞。
     /// 0～0.3 秒蹲一下，0.3～0.9 秒蹿起来、倒下去、手伸出去，之后保持（悬着轻轻上下浮）
     private func flyReachRig(_ pose: PetPose) -> (Rig, Bool) {
         let f: CGFloat = pose.facing >= 0 ? 1 : -1
@@ -1084,37 +1086,56 @@ struct CodexRenderer: PetRenderer {
         let u = smooth(CGFloat((t - 0.3) / 0.6))
         var r = Rig(squat: 6 * crouch)
         // 身体绕脖子往前倒 alpha（几乎横着），脖子挪到前上方；飞到位以后轻轻上下浮
-        let alpha: CGFloat = 1.3 * u
+        let alpha: CGFloat = Self.flyAlpha * u
         let bob = CGFloat(sin(pose.time * 2.1)) * 0.6 * u
         let neck0 = P(96, 140)
-        let neck = CGPoint(x: lerp(neck0.x, 0, u), y: lerp(neck0.y, 40, u) + bob)
+        let neck = CGPoint(x: lerp(neck0.x, Self.flyNeck.x, u), y: lerp(neck0.y, Self.flyNeck.y, u) + bob)
         let local = CGAffineTransform(translationX: -neck0.x, y: -neck0.y)
             .concatenating(CGAffineTransform(rotationAngle: -alpha))
             .concatenating(CGAffineTransform(translationX: neck.x, y: neck.y))
         r.pre = facingPre(local, f)
-        // 脑袋转回来差不多立着、往后让一点（拳头在前面领着），稍微低头看前下方（伸出去的那只手）
-        r.headTilt = alpha - 0.16 * u
-        r.headDX = -14 * u
+        // 脑袋不再转回来立着：跟着身子一起往前探（只转回来一部分），像原画里上帝俯身朝着亚当；
+        // 再顺着身子往前推一点，让躯干和拖在后面的腿从脑袋后下方露出来
+        r.headTilt = alpha - Self.flyHeadLean * u
+        r.headDY = Self.flyHeadPush * u
+        r.headDX = Self.flyHeadLift * u
         r.look = CGVector(dx: 0.8 * u, dy: -0.3 * u)
         // 飞到位以后两眼 | | 直直地盯着那根手指（对称的脸，朝左镜像也不会变成 _< 眨眼）
         r.face = pose.eyeOpen < 0.5 ? .blink : (u < 0.5 ? .happy : .bars)
         if let e = expressionFace(pose.expression), pose.expression != .normal { r.face = e }
-        r.legs = .dangle(CGFloat(pose.time) * 1.3 * u)
         // 前手：指尖 → 食指 → 拳头，按最终坐标定好再换回骨架坐标（pin / refPoint 都要先设好 pre）
         let mirror = f < 0
         let w = { (p: CGPoint) in CGPoint(x: f * p.x, y: p.y) }
+        // 腿：起飞时垂着，飞到位以后顺着身子往后拖直（原画里上帝的腿在斗篷里往后伸），一上一下轻轻扑腾
+        let kick = CGFloat(sin(pose.time * 3.2)) * 1.4 * u
+        let trail = [refPoint(w(CGPoint(x: -31, y: 31 + kick)), pose, r, mirror: mirror),
+                     refPoint(w(CGPoint(x: -29, y: 24 - kick)), pose, r, mirror: mirror)]
+        let hang = [CGPoint(x: Self.hipX[0], y: 199), CGPoint(x: Self.hipX[1], y: 199)]
+        // 镜像时骨架里的左右腿对调，保证"上面那条"始终是同一条
+        let (fa, fb) = mirror ? (trail[1], trail[0]) : (trail[0], trail[1])
+        r.legs = .feet(lerp(hang[0], fa, u), lerp(hang[1], fb, u), front: false)
         let o = max(3, pose.pixelCell * 1.05 / k)
-        let chain = pointerChain(tip: CGPoint(x: 38, y: Intent.flyTipHeight + bob), dir: CGVector(dx: 0.97, dy: -0.24), finger: 20, o: o)
+        let chain = pointerChain(tip: CGPoint(x: 38, y: Intent.flyTipHeight + bob), dir: Self.flyFingerDir, finger: 20, o: o)
         // 起飞前手垂在身边，飞到位时伸直；食指在后半段才伸出来
         let fist = lerp(CGPoint(x: 13.7 * (1 - u), y: 8.7), chain.fist, u)
         r.armR = pin(w(fist), pose, r, mirror: mirror)
         let g = smooth((u - 0.5) / 0.5)
         let a = refPoint(w(fist), pose, r, mirror: mirror), b = refPoint(w(chain.fingerEnd), pose, r, mirror: mirror)
         r.fingerR = CGVector(dx: (b.x - a.x) * g, dy: (b.y - a.y) * g)
-        // 后手：搂在脑袋后面
-        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), CGPoint(x: -24, y: 40), u)), pose, r, mirror: mirror)
+        // 后手：往后上方张开，搂着斗篷里的小天使（斗篷按挂载点 otherHand 把一个小天使画在这只手底下）
+        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), Self.flyBackHand, u)), pose, r, mirror: mirror)
         return (r, mirror)
     }
+
+    /// 飞来伸手的几个参数（朝右写，点 / 参考像素）：身子往前倒多少、脖子到哪里、脑袋往前探多少、
+    /// 脑袋顺着身子往前推多少、往上提多少、食指的方向、后手搂到哪里
+    private static let flyAlpha: CGFloat = 1.1
+    private static let flyNeck = CGPoint(x: -8, y: 38)
+    private static let flyHeadLean: CGFloat = 0.25
+    private static let flyHeadPush: CGFloat = 4
+    private static let flyHeadLift: CGFloat = -10
+    private static let flyFingerDir = CGVector(dx: 0.985, dy: -0.17)
+    private static let flyBackHand = CGPoint(x: -42, y: 60)
 
     /// 半躺伸手（亚当）：坐到地上，整个人绕屁股后沿往后仰（绕脚底原点转的话，身子后半截会沉进地里），
     /// 后手（骨架左手）往后撑在地上；骨架右腿膝盖曲起来，左腿往前伸；前手（骨架右手）懒懒地往前抬，
