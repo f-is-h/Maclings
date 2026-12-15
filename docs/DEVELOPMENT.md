@@ -686,8 +686,8 @@
   - 下半部分：四种搭配（默认、角色互换、各自左右镜像）按 `CreationLayout` 摆在一起，带电光，右边是两个指尖的 7 倍放大图。改了这两个姿势或道具，看一眼四种搭配的缝是不是都还在、电光是不是连着两个指尖。
 - **App 图标**（`SnapshotAssets.exportIcons`）：`MACLINGS_PIXEL=1 MACLINGS_ICON=<目录> .build/debug/Maclings`。
   - 用真实绘制器 `PetView.drawPet` 画 1024 × 1024：macOS 图标网格（824 × 824 的圆角方块，四边留 100，圆角 185，带轻投影）。v5 是对角线构图：左下是绿色山丘从左边鼓起来托住 Clawd（亚当），坡面照着他姿势的 `seat` 走，过了脚尖圆圆地往右下落；右上是 Codex（上帝）横着飞、裹着深红斗篷。两只的手臂都朝对方额外倾斜（`PetPose.creationTilt`，只有图标用：亚当 `iconAdamTilt` > 0 时换成手臂明显往右上伸的版本（v6：每 3 格抬 1 行，比平时长 3 格、高 5 行，手腕只垂一格），上帝 `iconGodTilt` 斜着往左下指），两个指尖沿 `iconGapAngle` 的斜线隔开 `CreationLayout.gap`，缝的中点在 `iconFocus`（中间偏左、偏上）。缝里不画电光，只垫一小团暖光；上帝身后一大团柔光。App 里的场景不倾斜，两只指尖照约定在同一高度。
-  - 宠物 1 点画成 `iconScale` 3 个图标像素（v6：比 v5 小一点、焦点往左下挪到 (470, 470)，两只连同山丘和斗篷沿对角线摆平衡）。亚当的原点按指尖倒推，上帝的原点对齐到 Codex 像素感的格子（像素感不用再挪，手尖和挂载点一致）。图标里不画姿势自带的那道小坡（`seatHidden`），改画整片山丘。
-  - 三种配色：壁画米色（默认）、天空蓝、暖色黄昏，各出一张 `icon-<名字>.png`。再出一张 `compare.png`，每种一行 256、128、64、32、16，都从 1024 那张一半一半缩下来（和 `iconutil` / `sips` 做 `.icns` 时一样，不按小倍率重画）。
+  - 上帝按 `iconScale` 2.8 个图标像素画，亚当再放大 `iconAdamScale` 1.45 倍（v7：躺在山坡上被挤得太小，放大到和 Codex 的比例感差不多、略大），两指之间的缝按两只缩放的平均算。缝的中点在 (540, 470)。亚当的抬手版本（`creationTilt` > 0）上身少躺平一点（靠一半的身子）。上帝的原点对齐到 Codex 像素感的格子。图标里不画姿势自带的那道小坡（`seatHidden`），改画整片山丘。
+  - v7 只留"神性夜空"一种配色（从 v6 的暖色黄昏出发）：深蓝紫的夜空，像素星点，几组星座连成电路走线（横平竖直、45° 斜切、方焊点，淡青色）；上帝身后一团暖光加 18 道放射光；上帝整只带一圈暖色辉光（斗篷边缘发光）；山丘深绿，坡沿一道青色微光；两指之间的缝一团白金色光芒，叠一颗像素十字星。按 `IconStyle.divine` 的强度出三张：`icon-divine.png`（主版本，1）、`icon-divine-soft.png`（0.6）、`icon-divine-strong.png`（1.45）。再出一张 `compare.png`（导出程序自带的各尺寸对比），每种一行 256、128、64、32、16，都从 1024 那张一半一半缩下来。
   - 一定带 `MACLINGS_PIXEL=1`，不然像素感的格子大小取决于调试菜单存过的设置。
   - `MACLINGS_ICON_SCALE`、`MACLINGS_ICON_FOCUS=x,y` 可以临时改缩放和焦点位置，试构图用。
 - **做成 `.icns`**：`scripts/make-icns.sh <选定的 1024 PNG> [输出]`（默认 `build/Maclings.icns`）。用 `sips` 缩出 16、32、128、256、512 的 1x、2x，再 `iconutil` 打包。还没接进 `build.sh`，选定以后再接，Info.plist 也要加 `CFBundleIconFile`。
