@@ -139,7 +139,7 @@ enum SnapshotCreation {
         ctx.fill(CGRect(x: -width / 2, y: -8, width: width, height: 8))
     }
 
-    /// 挂载点：hand 红点、otherHand 蓝点；指尖高度的约定（半躺 19.5、飞来 22.5）画两道短横线
+    /// 挂载点：hand 红点、otherHand 蓝点；指尖高度的约定（Intent.reclineTipHeight / flyTipHeight）画两道短横线
     private static func marks(_ ctx: CGContext, _ s: PetSpecies, _ p: PetPose) {
         let a = s.renderer.anchors(for: p, metrics: s.metrics)
         ctx.saveGState()

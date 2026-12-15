@@ -116,7 +116,10 @@ final class CreationSession: PairSession {
             let sep = CreationLayout.godX(adam: adam.species, god: god.species, dir: dir)
             let target = adam.pos.x + sep
             let gr = god.walkableRange(w), ar = adam.walkableRange(w)
-            let room = adam.metrics.bodyWidth * 0.9
+            // 身后要留的地方：至少 0.9 个身宽；半躺姿势身后有坡（挂载点 seat）或撑地的手伸得更远时，按最远的那一点留
+            let ra = adam.species.renderer.anchors(for: CreationLayout.holdPose(.reclineReach, facing: 1), metrics: adam.metrics)
+            let back = ((ra.seat ?? []) + [ra.otherHand, CGPoint(x: ra.body.minX, y: 0)]).map(\.x).min() ?? 0
+            let room = max(adam.metrics.bodyWidth * 0.9, -back)
             guard gr.contains(target), gr.contains(target + dir * approachRoom),
                   ar.contains(adam.pos.x - dir * room) || show else { continue }
             // 不是表演时还要"隔着合适的距离"：差不多就是站位要的距离，不用走一大段

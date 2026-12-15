@@ -141,7 +141,12 @@ struct ClaudeRenderer: PetRenderer {
             other = CGPoint(x: s.otherHand.x, y: s.otherHand.y + (body.maxY - s.body.maxY))
         }
         let head = pt(a.headTop)
-        return PetAnchors(headTop: head, face: pt(a.face), mouth: pt(a.mouth), hand: hand, otherHand: other, back: head, body: body)
+        var out = PetAnchors(headTop: head, face: pt(a.face), mouth: pt(a.mouth), hand: hand, otherHand: other, back: head, body: body)
+        // 《创造亚当》半躺：身子靠着的坡面（格 → 点，朝左镜像）
+        if k.clip.name == "creation", let bank = ClawdCreation.bank(pose) {
+            out.seat = bank.map { CGPoint(x: (k.flip ? -$0.x : $0.x) * p, y: -$0.y * p) }
+        }
+        return out
     }
 
     /// 根据姿态挑动画和帧

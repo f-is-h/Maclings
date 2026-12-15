@@ -1089,7 +1089,7 @@ struct CodexRenderer: PetRenderer {
         let alpha: CGFloat = Self.flyAlpha * u
         let bob = CGFloat(sin(pose.time * 2.1)) * 0.6 * u
         let neck0 = P(96, 140)
-        let neck = CGPoint(x: lerp(neck0.x, Self.flyNeck.x, u), y: lerp(neck0.y, Self.flyNeck.y, u) + bob)
+        let neck = CGPoint(x: lerp(neck0.x, Self.flyNeck.x, u), y: lerp(neck0.y, Self.flyNeck.y + Self.flyRise, u) + bob)
         let local = CGAffineTransform(translationX: -neck0.x, y: -neck0.y)
             .concatenating(CGAffineTransform(rotationAngle: -alpha))
             .concatenating(CGAffineTransform(translationX: neck.x, y: neck.y))
@@ -1108,8 +1108,8 @@ struct CodexRenderer: PetRenderer {
         let w = { (p: CGPoint) in CGPoint(x: f * p.x, y: p.y) }
         // 腿：起飞时垂着，飞到位以后顺着身子往后拖直（原画里上帝的腿在斗篷里往后伸），一上一下轻轻扑腾
         let kick = CGFloat(sin(pose.time * 3.2)) * 1.4 * u
-        let trail = [refPoint(w(CGPoint(x: -31, y: 31 + kick)), pose, r, mirror: mirror),
-                     refPoint(w(CGPoint(x: -29, y: 24 - kick)), pose, r, mirror: mirror)]
+        let trail = [refPoint(w(CGPoint(x: -31, y: 31 + Self.flyRise + kick)), pose, r, mirror: mirror),
+                     refPoint(w(CGPoint(x: -29, y: 24 + Self.flyRise - kick)), pose, r, mirror: mirror)]
         let hang = [CGPoint(x: Self.hipX[0], y: 199), CGPoint(x: Self.hipX[1], y: 199)]
         // 镜像时骨架里的左右腿对调，保证"上面那条"始终是同一条
         let (fa, fb) = mirror ? (trail[1], trail[0]) : (trail[0], trail[1])
@@ -1123,7 +1123,7 @@ struct CodexRenderer: PetRenderer {
         let a = refPoint(w(fist), pose, r, mirror: mirror), b = refPoint(w(chain.fingerEnd), pose, r, mirror: mirror)
         r.fingerR = CGVector(dx: (b.x - a.x) * g, dy: (b.y - a.y) * g)
         // 后手：往后上方张开，搂着斗篷里的小天使（斗篷按挂载点 otherHand 把一个小天使画在这只手底下）
-        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), Self.flyBackHand, u)), pose, r, mirror: mirror)
+        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), CGPoint(x: Self.flyBackHand.x, y: Self.flyBackHand.y + Self.flyRise), u)), pose, r, mirror: mirror)
         return (r, mirror)
     }
 
@@ -1136,6 +1136,8 @@ struct CodexRenderer: PetRenderer {
     private static let flyHeadLift: CGFloat = -10
     private static let flyFingerDir = CGVector(dx: 0.985, dy: -0.17)
     private static let flyBackHand = CGPoint(x: -42, y: 60)
+    /// 上面这些位置是按指尖 22.5 点摆的；v3 指尖约定抬高以后，整个人跟着往上挪同样多
+    private static let flyRise: CGFloat = Intent.flyTipHeight - 22.5
 
     /// 半躺伸手（亚当）：坐到地上，整个人绕屁股后沿往后仰（绕脚底原点转的话，身子后半截会沉进地里），
     /// 后手（骨架左手）往后撑在地上；骨架右腿膝盖曲起来，左腿往前伸；前手（骨架右手）懒懒地往前抬，

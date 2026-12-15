@@ -249,17 +249,19 @@ enum SnapshotAssets {
         let sky: [(UInt32, CGFloat)]
         let hill: UInt32, hillTop: UInt32, hillShade: UInt32
         let glow: UInt32
+        /// 低低的一线远山（偏冷）
+        let far: UInt32
         var stars = false
     }
 
     static let iconStyles: [IconStyle] = [
         IconStyle(name: "fresco", title: "壁画米色", sky: [(0xdcc497, 0), (0xf4e8cc, 1)],
-                  hill: 0x8e9a5e, hillTop: 0xa9b274, hillShade: 0x75804b, glow: 0xfffaea),
+                  hill: 0x8f8a5c, hillTop: 0xa3a96e, hillShade: 0x6e6544, glow: 0xfffaea, far: 0xc9cfc8),
         IconStyle(name: "sky", title: "天空蓝", sky: [(0xdff2ff, 0), (0x76bff2, 1)],
-                  hill: 0x69ab57, hillTop: 0x8cc96c, hillShade: 0x548f45, glow: 0xffffff),
+                  hill: 0x7f9a55, hillTop: 0x9cba6a, hillShade: 0x5f7140, glow: 0xffffff, far: 0xb7d3e3),
         // 黄昏：地平线一道橙光，往上很快变成紫蓝（橙色的 Clawd 衬在紫色上才看得清，整片暖色会把它吃掉）
         IconStyle(name: "dusk", title: "暖色黄昏", sky: [(0xffb27a, 0), (0xe08a92, 0.28), (0x7a5aa8, 0.6), (0x3b3478, 1)],
-                  hill: 0x4f5c39, hillTop: 0x6d7849, hillShade: 0x3f4a2d, glow: 0xffd9a8, stars: true),
+                  hill: 0x4f5c39, hillTop: 0x6d7849, hillShade: 0x3f4a2d, glow: 0xffd9a8, far: 0x8a6f9a, stars: true),
     ]
 
     /// 图标网格：1024 画布，824 × 824 的圆角方块，四边留 100，圆角约 185
@@ -377,23 +379,58 @@ enum SnapshotAssets {
                               colors: [Pal.rgb(st.glow, 0.85), Pal.rgb(st.glow, 0)] as CFArray, locations: [0, 1])!
         ctx.drawRadialGradient(glow, startCenter: glowC, startRadius: 0, endCenter: glowC, endRadius: 330, options: [])
 
-        // 山坡：像原画一样，亚当身后的坡往左上方鼓起来（他往后靠在坡上、胳膊肘撑在坡脚），
-        // 屁股和腿下面是一小块平地，过了脚尖往右下方落下去；坡顶一道亮边
+        // 远景：很低的一道偏冷的地平线（原画里亚当的坡后面、上帝底下是一大片空着的天，远处只有一线淡淡的远山）
+        let far = CGMutablePath()
+        far.move(to: CGPoint(x: tile.minX - 10, y: tile.minY - 10))
+        far.addLine(to: CGPoint(x: tile.minX - 10, y: tile.minY + 110))
+        far.addCurve(to: CGPoint(x: tile.maxX + 10, y: tile.minY + 96),
+                     control1: CGPoint(x: tile.minX + 300, y: tile.minY + 150), control2: CGPoint(x: tile.maxX - 220, y: tile.minY + 80))
+        far.addLine(to: CGPoint(x: tile.maxX + 10, y: tile.minY - 10))
+        far.closeSubpath()
+        ctx.addPath(far); ctx.setFillColor(Pal.rgb(st.far)); ctx.fillPath()
+
+        // 山坡：照原画，亚当身下是一道从左上往右下落的土坡，坡面就是半躺姿势的挂载点 seat（和 App 里那道小土坡同一条线，
+        // 胳膊肘、屁股、伸直的那条腿都搭在坡面上）；坡顶在亚当肩背的左上方、出了画面，
+        // 坡的右边沿在亚当脚下面往下断开，右边一大片是空着的天（上帝在天上）
+        let seat = (adam.renderer.anchors(for: ap, metrics: adam.metrics).seat ?? [CGPoint(x: -60, y: 24), CGPoint(x: 54, y: 0)])
+            .map { CGPoint(x: ax + $0.x * S, y: ay + $0.y * S) }
+        let s0 = seat[0], s1 = seat[seat.count - 1]
         let hill = CGMutablePath()
         hill.move(to: CGPoint(x: tile.minX - 10, y: tile.minY - 10))
-        hill.addLine(to: CGPoint(x: tile.minX - 10, y: ay + 76 * S))
-        hill.addCurve(to: CGPoint(x: ax - 28 * S, y: ay - 2), control1: CGPoint(x: ax - 62 * S, y: ay + 66 * S), control2: CGPoint(x: ax - 48 * S, y: ay + 4 * S))
-        hill.addCurve(to: CGPoint(x: 700, y: tile.minY - 10), control1: CGPoint(x: ax + 70 * S, y: ay - 2), control2: CGPoint(x: 560, y: tile.minY + 120))
+        // 坡顶：从画面左边很高的地方，顺着坡的斜度落到胳膊肘底下
+        hill.addLine(to: CGPoint(x: tile.minX - 10, y: s0.y + (s0.x - tile.minX + 10) * 0.9 + 20))
+        hill.addQuadCurve(to: s0, control: CGPoint(x: s0.x - 40, y: s0.y + 26))
+        for q in seat.dropFirst() { hill.addLine(to: q) }
+        // 坡的右边沿：过了脚尖一点，往下断开（参差的岩壁），往左下收进去，右下让给天空
+        hill.addLine(to: CGPoint(x: s1.x + 14, y: s1.y - 6))
+        hill.addLine(to: CGPoint(x: s1.x - 4, y: s1.y - 46))
+        hill.addLine(to: CGPoint(x: s1.x - 2, y: s1.y - 90))
+        hill.addLine(to: CGPoint(x: s1.x - 50, y: s1.y - 150))
+        hill.addLine(to: CGPoint(x: s1.x - 70, y: s1.y - 230))
+        hill.addLine(to: CGPoint(x: s1.x - 150, y: tile.minY - 10))
         hill.closeSubpath()
         ctx.addPath(hill); ctx.setFillColor(Pal.rgb(st.hill)); ctx.fillPath()
         ctx.saveGState()
         ctx.addPath(hill); ctx.clip()
-        ctx.addPath(hill); ctx.setStrokeColor(Pal.rgb(st.hillTop)); ctx.setLineWidth(18); ctx.strokePath()
+        // 岩壁那一面背光：沿右边沿一条深色
+        let cliff = CGMutablePath()
+        cliff.move(to: CGPoint(x: s1.x - 26, y: s1.y - 8))
+        cliff.addLine(to: CGPoint(x: s1.x + 40, y: s1.y - 8))
+        cliff.addLine(to: CGPoint(x: s1.x - 110, y: tile.minY - 10))
+        cliff.addLine(to: CGPoint(x: s1.x - 210, y: tile.minY - 10))
+        cliff.closeSubpath()
+        ctx.addPath(cliff); ctx.setFillColor(Pal.rgb(st.hillShade, 0.7)); ctx.fillPath()
+        // 坡面一道亮边（草）
+        let rim = CGMutablePath()
+        rim.move(to: CGPoint(x: tile.minX - 10, y: s0.y + (s0.x - tile.minX + 10) * 0.9 + 20))
+        rim.addQuadCurve(to: s0, control: CGPoint(x: s0.x - 40, y: s0.y + 26))
+        for q in seat.dropFirst() { rim.addLine(to: q) }
+        rim.addLine(to: CGPoint(x: s1.x + 14, y: s1.y - 6))
+        ctx.addPath(rim); ctx.setStrokeColor(Pal.rgb(st.hillTop)); ctx.setLineWidth(16); ctx.strokePath()
         // 坡下面一块深一点的阴影
         ctx.setFillColor(Pal.rgb(st.hillShade, 0.6))
-        ctx.fillEllipse(in: CGRect(x: tile.minX - 80, y: tile.minY - 140, width: 520, height: 300))
+        ctx.fillEllipse(in: CGRect(x: tile.minX - 120, y: tile.minY - 160, width: 520, height: 300))
         ctx.restoreGState()
-
         // 两只（缝中间先垫一小团暖光：小尺寸下也看得出那里是焦点）
         let spark = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                colors: [Pal.rgb(0xfff6c0, 0.95), Pal.rgb(0xffe680, 0)] as CFArray, locations: [0, 1])!
@@ -401,6 +438,9 @@ enum SnapshotAssets {
         ctx.saveGState()
         ctx.translateBy(x: ax, y: ay)
         ctx.scaleBy(x: S, y: S)
+        // 整片山坡上面画过了：不再画姿势自带的那道小土坡，脚下也不画影子（他躺在坡上，不是站在地上）
+        ap.props.seatHidden = true
+        ap.castsShadow = false
         PetView.drawPet(in: ctx, species: adam, pose: ap, particles: [])
         ctx.restoreGState()
         gp.props.cloak = true

@@ -12,9 +12,12 @@ enum PropsRenderer {
                            pose: PetPose, metrics: PetMetrics) {
         guard props.dirt > 0.2 || props.bathFoam > 0.05 || props.wet > 0.5 || props.parachute > 0.01
                 || !pose.climbHolds.isEmpty || props.level(props.umbrellaUp, props.umbrellaOn) > 0.01 || props.snowman > 0.01
-                || props.doodle > 0.01 || props.level(props.cloak, props.cloakOn) > 0.01 else { return }
+                || props.doodle > 0.01 || props.level(props.cloak, props.cloakOn) > 0.01
+                || (anchors.seat != nil && !props.seatHidden) else { return }
         PropPainter.paint(ctx, style: style, metrics: metrics) { p in
             let s = Scene(p: p, a: anchors, pose: pose, m: metrics)
+            // 《创造亚当》v3：半躺的身子靠着的那道土坡
+            if let seat = anchors.seat, !props.seatHidden { s.bank(seat) }
             // 《创造亚当》的红斗篷：在一切后面，像贝壳一样从背后包住身子
             let ck = props.level(props.cloak, props.cloakOn)
             if ck > 0.01 { s.cloak(ck) }
@@ -1237,6 +1240,30 @@ private struct Scene {
         ctx.restoreGState()
     }
 
+    // MARK: 土坡（1.0.0《创造亚当》v3）
+
+    /// 亚当身后那道土坡：顶面就是挂载点 seat（胳膊肘下面最高，经过屁股底下，顺着腿落到脚尖的地上），
+    /// 后面圆圆地落回地面。褐色的土、坡面一道草绿的边。开头摆姿势时从地里慢慢拱起来
+    func bank(_ seat: [CGPoint]) {
+        guard let first = seat.first, let last = seat.last else { return }
+        let grow = min(1, max(0, CGFloat(pose.gestureTime) / 0.3))
+        let k = grow * grow * (3 - 2 * grow)
+        let back = first.x - (last.x - first.x) * 0.3
+        let top = seat.map { CGPoint(x: $0.x, y: $0.y * k) }
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: back, y: 0))
+        path.addQuadCurve(to: top[0], control: CGPoint(x: (back + top[0].x) / 2, y: top[0].y))
+        for q in top.dropFirst() { path.addLine(to: q) }
+        path.addLine(to: CGPoint(x: last.x, y: 0))
+        path.closeSubpath()
+        p.fillStroke(path, fill: Pal.bank)
+        // 坡面一道草绿
+        let grass = CGMutablePath()
+        grass.move(to: top[0])
+        for q in top.dropFirst() { grass.addLine(to: q) }
+        p.stroke(grass, Pal.bankTop, width: p.px ? p.s : 1.6, cap: .butt)
+    }
+
     // MARK: 红斗篷（1.0.0《创造亚当》）
 
     /// 鼓起来的一大团红斗篷，像贝壳（也像原画里那个"大脑"）一样在身子的后上方兜着：只按身体框和朝向摆。
@@ -1574,6 +1601,8 @@ enum Pal {
     static let holdPink = rgb(0xee7fa6)
     /// 《创造亚当》：红斗篷、衬里、布褶、小天使的脸和腮红，指尖的电光
     static let cloak = rgb(0xd5483c)
+    static let bank = rgb(0x9a8358)
+    static let bankTop = rgb(0x7f9a4e)
     static let cloakDark = rgb(0x9a2c25)
     static let cloakFold = rgb(0x7a1f1a)
     static let cherub = rgb(0xf9d3b4)

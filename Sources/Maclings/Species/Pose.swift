@@ -70,8 +70,9 @@ enum Intent: String, CaseIterable {
     // 1.0.0：致敬米开朗基罗《创造亚当》的两个角色（双宠场景 CreationSession 用，见 Brain/Creation.swift）。
     // 两只站在同一块平台上，行为层只能左右挪，所以伸出去那只手的指尖高度是跨物种的约定，
     // 新物种照这个数做，两只才能指尖对指尖（Clawd 按 3 点一格取整，正好落在格子中间）：
-    // - reclineReach：指尖 hand 在脚底原点上方 reclineTipHeight（19.5 点），朝 facing 那边伸出去
-    // - flyReach：指尖在 flyTipHeight（22.5 点），比半躺的高 3 点（原画里上帝的手略高于亚当的手）
+    // - reclineReach：指尖 hand 在脚底原点上方 reclineTipHeight（25.5 点），朝 facing 那边伸出去。
+    //   v3 起亚当是顺着一道坡斜躺的（脚在前面的地上、屁股和胳膊肘在坡上），坡按挂载点 seat 由道具层画；没有 seat 的物种就坐在平地上
+    // - flyReach：指尖在 flyTipHeight（28.5 点），比半躺的高 3 点（原画里上帝的手略高于亚当的手）
     // 两个都是"摆好就一直保持"：开头一小段动画摆姿势，之后循环保持动作（呼吸、眨眼），放完了也照样保持，由行为层 stopGesture 收。
     /// 亚当：往后半躺、一只胳膊肘撑着地、一条腿曲起膝盖，朝 facing 那边懒懒地伸出一只手，手腕软软地垂着
     case reclineReach
@@ -87,8 +88,8 @@ enum Intent: String, CaseIterable {
     }
 
     /// 《创造亚当》的两个指尖高度约定（点，脚底原点往上），见上面 reclineReach / flyReach 的说明
-    static let reclineTipHeight: CGFloat = 19.5
-    static let flyTipHeight: CGFloat = 22.5
+    static let reclineTipHeight: CGFloat = 25.5
+    static let flyTipHeight: CGFloat = 28.5
 }
 
 /// 有名字的整段动作 = 通用意图，或者某个物种独有的特写（草裙舞、敲电脑……）。
@@ -150,6 +151,8 @@ struct PetAnchors {
     var back: CGPoint
     /// 身体主体的矩形
     var body: CGRect
+    /// 1.0.0《创造亚当》v3：半躺时身子靠着的坡面，从后往前一串点（脚底原点、y 向上）。道具层按它在身后画一道土坡；nil = 没有坡
+    var seat: [CGPoint]? = nil
 }
 
 /// 手里拿着的东西
@@ -218,6 +221,8 @@ struct PropState {
     /// 按挂载点的身体框和朝向画在身体后面，开口朝 facing。cloakOn 是展开的过程（0 收着 … 1 鼓满），由 Pet 按开关慢慢推；nil 直接按开关画
     var cloak = false
     var cloakOn: CGFloat?
+    /// 《创造亚当》v3：半躺时身后那道土坡（按挂载点 seat 画）不画。App 图标自己画整片山坡时用
+    var seatHidden = false
     /// 指尖之间放电（1.0.0）：0 没有 … 1 最亮。从这一只的 hand 一直劈到 zapTo（本地坐标，行为层按另一只的指尖算好）。
     /// 只由两只里的一只来画，由会话每帧维持，没人维持就在 Pet.settleTransientProps 里很快消掉
     var zap: CGFloat = 0
