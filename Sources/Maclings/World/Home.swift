@@ -376,8 +376,10 @@ final class Home {
     /// 刚添的那件闪一闪（出门的时候给大家看）
     func showOff(_ d: HomeDecor) { sparkle = (d, 0) }
 
+    #if DEBUG
     /// 调试：直接添一件（表演用）
     func debugAddNext() -> HomeDecor? { decorate(by: id) { _ in 1 } }
+    #endif
 
     // MARK: 每帧
 

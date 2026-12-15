@@ -1,44 +1,53 @@
+#if DEBUG
 import AppKit
 
 /// 调试用：把每个物种的各种姿态画到一张 PNG 上，方便检查外形，不用盯着桌面看。
 /// 用法：MACLINGS_SNAPSHOT=/path/out.png Maclings
 enum Snapshot {
     static func renderIfRequested() -> Bool {
-        if let path = ProcessInfo.processInfo.environment["MACLINGS_CLIPS"] {
-            renderClawdClips(to: path, step: Int(ProcessInfo.processInfo.environment["MACLINGS_CLIPS_STEP"] ?? "") ?? 3)
+        if let path = DevEnv["MACLINGS_CLIPS"] {
+            renderClawdClips(to: path, step: Int(DevEnv["MACLINGS_CLIPS_STEP"] ?? "") ?? 3)
             return true
         }
-        if let path = ProcessInfo.processInfo.environment["MACLINGS_REEL"] {
+        if let dir = DevEnv["MACLINGS_EXPORT_SPRITES"] {
+            SnapshotAssets.exportSprites(to: dir)
+            return true
+        }
+        if let path = DevEnv["MACLINGS_DMG_BG"] {
+            SnapshotAssets.renderDMG(to: path)
+            return true
+        }
+        if let path = DevEnv["MACLINGS_REEL"] {
             SnapshotReel.render(to: path)
             return true
         }
-        guard let path = ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT"] else { return false }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "v3" {
+        guard let path = DevEnv["MACLINGS_SNAPSHOT"] else { return false }
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "v3" {
             SnapshotV3.render(to: path)
             return true
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "pixelwalk" {
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "pixelwalk" {
             SnapshotPixelWalk.render(to: path)
             return true
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "home" {
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "home" {
             SnapshotHome.render(to: path)
             return true
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "tiredpuff" {
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "tiredpuff" {
             SnapshotTiredPuff.render(to: path)
             return true
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "scenes" {
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "scenes" {
             SnapshotScenes.render(to: path)
             return true
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_SET"] == "v2" {
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "v2" {
             // 0.2.0 的新姿态、意图、道具、对话气泡，每格带名字
             render(SnapshotV2.poses, species: SpeciesRegistry.all, cols: 8, to: path, cell: 170, labels: true)
             return true
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_SNAPSHOT_LOOK"] != nil {
+        if DevEnv["MACLINGS_SNAPSHOT_LOOK"] != nil {
             // Codex 的 16 个转头方向，顺序和原版精灵图第 10、11 行一致（从正上方顺时针）
             let looks = (0..<16).map { i -> (String, PetPose) in
                 var p = PetPose(); p.watching = true
@@ -147,3 +156,4 @@ enum Snapshot {
         }
     }
 }
+#endif

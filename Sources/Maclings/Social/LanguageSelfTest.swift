@@ -1,10 +1,11 @@
+#if DEBUG
 import Foundation
 
 /// 调试模式：MACLINGS_LANG_TEST=1 跑语言系统的自检（编码往返、容错、翻译、示例对话），打印结果后退出。
 /// 不启动 App，不读写长期记忆。
 enum LanguageSelfTest {
     static func runIfRequested() -> Bool {
-        let env = ProcessInfo.processInfo.environment
+        let env = DevEnv.all
         guard env["MACLINGS_LANG_TEST"] != nil || env["DESKPETS_LANG_TEST"] != nil else { return false }
         run()
         return true
@@ -283,3 +284,4 @@ enum LanguageSelfTest {
         }
     }
 }
+#endif

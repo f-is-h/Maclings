@@ -109,7 +109,7 @@ final class DesktopIcons {
     /// 每一步都在主线程改掉记住的位置（站在上面的宠物跟着走）。done(成功) 在主线程回调；成功的记账，delay 秒后推回去
     func kick(_ name: String, path: [CGPoint], interval: Double, restoreAfter delay: Double,
               ignoreMischief: Bool = false, done: @escaping (Bool) -> Void) {
-        let dry = DebugMode.enabled && ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1"
+        let dry = Self.kickDryRun
         guard dry || ((ignoreMischief || Mischief.allows(3)) && canMove) else { done(false); return }
         queue.async { [weak self] in
             guard let self else { return }
@@ -149,8 +149,17 @@ final class DesktopIcons {
         icons = icons.map { $0.name == name ? Icon(id: $0.id, name: $0.name, frame: $0.frame.offsetBy(dx: dx, dy: -finderDY)) : $0 }
         movedAt = Date()
         lastRead = .distantPast
-        if DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_KICK_DRYRUN"] == "1" { holdUntil = Date().addingTimeInterval(8) }
+        if Self.kickDryRun { holdUntil = Date().addingTimeInterval(8) }
     }
+
+    /// 调试（debug 编译）：MACLINGS_KICK_DRYRUN=1 只打日志、不真的挪图标；release 恒为 false
+    private static let kickDryRun: Bool = {
+        #if DEBUG
+        return DevEnv["MACLINGS_KICK_DRYRUN"] == "1"
+        #else
+        return false
+        #endif
+    }()
 
     /// 把推开的图标推回去（还在推开的位置上才推）
     func restore(_ name: String? = nil) {

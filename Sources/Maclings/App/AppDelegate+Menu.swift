@@ -7,7 +7,7 @@ enum Props {
 }
 
 extension AppDelegate {
-    // MARK: - 每只宠物的右键菜单：照顾、档案、日记（调试模式下还有摸头、睡觉、做动作）
+    // MARK: - 每只宠物的右键菜单：照顾、档案、日记（debug 编译里还有摸头、睡觉、做动作、表演）
 
     func petMenu(_ pet: Pet) -> NSMenu {
         let m = NSMenu()
@@ -51,7 +51,8 @@ extension AppDelegate {
             guard let pet else { return }
             self?.showDiary(pet)
         })
-        if DebugMode.enabled {
+        #if DEBUG
+        do {
             m.addItem(.separator())
             m.addItem(ClosureMenuItem(title: "摸摸头（调试）") { [weak pet] in pet?.react(.petted, 1.6); pet?.pettedAccum += 1.6 })
             m.addItem(ClosureMenuItem(title: "去睡觉吧（调试）") { [weak self, weak pet] in
@@ -72,6 +73,7 @@ extension AppDelegate {
                 m.addItem(show)
             }
         }
+        #endif
         m.addItem(.separator())
         m.addItem(ClosureMenuItem(title: "送 \(pet.name) 回家") { [weak pet] in
             guard let pet else { return }
@@ -80,6 +82,7 @@ extension AppDelegate {
         return m
     }
 
+    #if DEBUG
     /// 调试：让这一只做某个整段动作（这个物种会的全部列出来，通用动作在前、独有特写在后）
     private func gestureMenu(_ pet: Pet) -> NSMenuItem {
         let item = NSMenuItem(title: "做动作（调试）", action: nil, keyEquivalent: "")
@@ -102,6 +105,7 @@ extension AppDelegate {
         item.submenu = sm
         return item
     }
+    #endif
 
     /// 照顾：宠物站稳了才能吃喝洗澡；正在和同伴做事时先打断
     func care(_ pet: Pet, _ action: PetAction) {
@@ -199,7 +203,8 @@ extension AppDelegate {
 
     // MARK: - 外观
 
-    /// Codex 的像素感：格子多大（关 / 细 / 中 / 粗）
+    #if DEBUG
+    /// Codex 的像素感：格子多大（关 / 细 / 中 / 粗）。只在 debug 编译里有，release 固定默认格子
     func pixelArtMenu() -> NSMenuItem {
         let item = NSMenuItem(title: "Codex 像素感", action: nil, keyEquivalent: "")
         let m = NSMenu()
@@ -211,6 +216,7 @@ extension AppDelegate {
         item.submenu = m
         return item
     }
+    #endif
 
     // MARK: - 小组件之家
 
@@ -243,7 +249,9 @@ extension AppDelegate {
         return it
     }
 
-    // MARK: - 表演：直接触发各种场景（看效果、调试用）
+    // MARK: - 表演：直接触发各种场景（看效果、调试用，只在 debug 编译里有）
+
+    #if DEBUG
 
     func showOffMenu() -> NSMenuItem {
         let item = NSMenuItem(title: "表演", action: nil, keyEquivalent: "")
@@ -306,19 +314,19 @@ extension AppDelegate {
 
     /// 调试模式 MACLINGS_DEMO=1：每隔一段时间自动表演下一个场景
     func startDemoIfRequested() {
-        guard DebugMode.enabled, ProcessInfo.processInfo.environment["MACLINGS_DEMO"] != nil else { return }
+        guard DevEnv.has("MACLINGS_DEMO") else { return }
         var scenes = showOffScenes().map(\.0)
-        if let only = ProcessInfo.processInfo.environment["MACLINGS_DEMO_SCENES"] {
+        if let only = DevEnv["MACLINGS_DEMO_SCENES"] {
             let want = only.split(separator: ",").map(String.init)
             scenes = scenes.filter { want.contains($0) }
         }
         var i = 0
-        let interval = Double(ProcessInfo.processInfo.environment["MACLINGS_DEMO_INTERVAL"] ?? "") ?? 22
+        let interval = Double(DevEnv["MACLINGS_DEMO_INTERVAL"] ?? "") ?? 22
         // MACLINGS_DEMO_ONCE=1：只表演一次（盯一个场景的完整过程时用）
-        let once = ProcessInfo.processInfo.environment["MACLINGS_DEMO_ONCE"] != nil
+        let once = DevEnv["MACLINGS_DEMO_ONCE"] != nil
         Timer.scheduledTimer(withTimeInterval: interval, repeats: !once) { [weak self] _ in
             // MACLINGS_DEMO_LEAD=codex：指定主演（物种 id），不给就是第一只
-            let lead = ProcessInfo.processInfo.environment["MACLINGS_DEMO_LEAD"].flatMap { id in self?.pets.first { $0.species.id == id } }
+            let lead = DevEnv["MACLINGS_DEMO_LEAD"].flatMap { id in self?.pets.first { $0.species.id == id } }
             self?.perform(scene: scenes[i % scenes.count], lead: lead)
             i += 1
         }
@@ -427,7 +435,7 @@ extension AppDelegate {
                 }
                 if purpose == .sleep { a.needs.energy = min(a.needs.energy, 0.3) }
                 // 家被窗口挡着就不表演（和真实情况一致）；MACLINGS_HOME_FORCE=1 时照样回家（自测用）
-                let force = ProcessInfo.processInfo.environment["MACLINGS_HOME_FORCE"] == "1"
+                let force = DevEnv["MACLINGS_HOME_FORCE"] == "1"
                 guard force || home.visible(ctx.world) else {
                     if Brain.logging { print("    家被窗口挡着，不表演（挪开窗口再试）"); fflush(stdout) }
                     return
@@ -590,6 +598,7 @@ extension AppDelegate {
         }
         return list
     }
+    #endif
 }
 
 // MARK: - 天气菜单（菜单栏里的全局项）
@@ -649,6 +658,8 @@ extension AppDelegate {
     }
 }
 
+#if DEBUG
 /// 表演「踢图标」已经把宠物放到图标上重试过一次
 private var kickShowRetried = false
 private var nudgeShowRetried = false
+#endif

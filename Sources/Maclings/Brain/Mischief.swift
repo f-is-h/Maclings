@@ -14,10 +14,12 @@ enum Mischief {
         (3, "大闹", "还会推桌面图标，推完推回去（需要 Finder 自动化权限）"),
     ]
 
-    /// 现在的等级。`MACLINGS_MISCHIEF=3` 可以临时覆盖
+    /// 现在的等级。debug 编译里 `MACLINGS_MISCHIEF=3` 可以临时覆盖
     static var level: Int {
         get {
-            if let e = ProcessInfo.processInfo.environment["MACLINGS_MISCHIEF"], let v = Int(e) { return v }
+            #if DEBUG
+            if let e = DevEnv["MACLINGS_MISCHIEF"], let v = Int(e) { return v }
+            #endif
             guard UserDefaults.standard.object(forKey: defaultsKey) != nil else { return defaultLevel }
             return UserDefaults.standard.integer(forKey: defaultsKey)
         }

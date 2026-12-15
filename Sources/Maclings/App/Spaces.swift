@@ -129,7 +129,9 @@ final class Spaces {
             self?.spaceChanged()
         }
         identify()
-        if ProcessInfo.processInfo.environment["MACLINGS_SPACES_TEST"] != nil { runSelfTest() }
+        #if DEBUG
+        if DevEnv.has("MACLINGS_SPACES_TEST") { runSelfTest() }
+        #endif
         if Brain.logging {
             print("    多桌面：\(SystemSpaces.mainDisplay() != nil ? "用系统空间编号" : "系统接口不可用，用标记窗口")，现在在 \(label(current))")
             fflush(stdout)
@@ -467,7 +469,8 @@ final class Spaces {
     }
 }
 
-// MARK: 自测（MACLINGS_SPACES_TEST=1）
+#if DEBUG
+// MARK: 自测（MACLINGS_SPACES_TEST=1，只在 debug 编译里有）
 // 不真的切空间：假装宠物原来住在一个看不见的桌面 #-1（在当前空间上给它备一个舞台），
 // 先完整走一遍"探身子 → 缩回去"，再走一遍"探身子 → 你切走了 → 退回去走回来"，打印窗口状态。
 
@@ -515,6 +518,7 @@ extension Spaces {
         }
     }
 }
+#endif
 
 /// 串门：从屏幕左右边缘探出半个身子，东张西望，然后走进来住下，或者缩回去（回原来的桌面）
 final class VisitSpaceAction: PetAction {

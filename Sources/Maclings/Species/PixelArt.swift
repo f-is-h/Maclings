@@ -14,14 +14,18 @@ enum PixelArt {
     static let defaultsKey = "pixelArt.size"
     /// 默认格子大小（点）
     static let defaultSize: CGFloat = 1
-    /// 菜单里的几档
+    #if DEBUG
+    /// 菜单里的几档（只在 debug 编译里能调）
     static let presets: [(name: String, size: CGFloat)] = [("关", 0), ("细（1 点）", 1), ("中（1.5 点）", 1.5), ("粗（2 点）", 2)]
+    #endif
 
-    private static let envOverride: CGFloat? = ProcessInfo.processInfo.environment["MACLINGS_PIXEL"].flatMap(Double.init).map { CGFloat($0) }
+    #if DEBUG
+    private static let envOverride: CGFloat? = DevEnv.double("MACLINGS_PIXEL").map { CGFloat($0) }
     /// 测试用：`MACLINGS_PIXEL_NOCOMP=1` 不告诉绘制器身体挪了多少（着地的脚不补偿），自测里用来对照
-    static let noCompensation = ProcessInfo.processInfo.environment["MACLINGS_PIXEL_NOCOMP"] != nil
+    static let noCompensation = DevEnv.has("MACLINGS_PIXEL_NOCOMP")
 
-    /// 现在的格子大小（点），0 表示关。`MACLINGS_PIXEL=1.5` 可以临时覆盖（快照对比用）
+    /// 现在的格子大小（点），0 表示关。只在 debug 编译里能调：菜单"Codex 像素感"选（存在 UserDefaults），
+    /// `MACLINGS_PIXEL=1.5` 可以临时覆盖（快照对比用）
     static var size: CGFloat {
         get {
             if let v = envOverride { return v }
@@ -30,6 +34,11 @@ enum PixelArt {
         }
         set { UserDefaults.standard.set(Double(newValue), forKey: defaultsKey) }
     }
+    #else
+    static let noCompensation = false
+    /// release 固定用默认格子，不读之前存的偏好，菜单里也没有调整项
+    static var size: CGFloat { defaultSize }
+    #endif
 
     /// 最大画布（点，原点在脚底中心）：够放头顶的伞、倒挂、降落伞，又不会每帧分配太大的图
     private static let maxBox = CGRect(x: -170, y: -120, width: 340, height: 360)

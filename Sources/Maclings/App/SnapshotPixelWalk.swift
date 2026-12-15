@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// 像素感走路自测：MACLINGS_SNAPSHOT_SET=pixelwalk。
@@ -8,7 +9,7 @@ enum SnapshotPixelWalk {
     static func render(to path: String) {
         let s = SpeciesRegistry.codex
         // 速度和起点故意不对齐格子（每帧走的不是整格、起点带小数），身体对齐和脚的补偿才会真的用上
-        let env = ProcessInfo.processInfo.environment
+        let env = DevEnv.all
         let speed = CGFloat(Double(env["MACLINGS_PW_SPEED"] ?? "") ?? 47), dt: CGFloat = 1 / 60, frames = 36
         let rowH: CGFloat = 6, width: CGFloat = 150
         let scale: CGFloat = 2
@@ -47,3 +48,4 @@ enum SnapshotPixelWalk {
         print("像素感走路自测 → \(path)")
     }
 }
+#endif

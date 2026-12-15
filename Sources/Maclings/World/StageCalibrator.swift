@@ -99,12 +99,14 @@ final class StageCalibrator {
                   contentFilter: SCContentFilter(display: display, excludingWindows: own), configuration: cfg),
               let bg = try? await SCScreenshotManager.captureImage(
                   contentFilter: SCContentFilter(display: display, including: wallpaper), configuration: cfg) else { return nil }
-        if let dir = ProcessInfo.processInfo.environment["MACLINGS_STAGE_DUMP"] {
+        #if DEBUG
+        if let dir = DevEnv["MACLINGS_STAGE_DUMP"] {
             for (img, tag) in [(shot, "shot"), (bg, "bg")] {
                 let url = URL(fileURLWithPath: dir).appendingPathComponent("stage-\(key(cgRect.size))-\(tag).png")
                 if let d = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) { try? d.write(to: url) }
             }
         }
+        #endif
         return analyze(shot: shot, background: bg, scale: scale, frame: cgRect.size)
     }
 

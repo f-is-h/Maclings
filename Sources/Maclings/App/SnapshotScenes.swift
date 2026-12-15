@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// 两只宠物的组合场景快照：MACLINGS_SNAPSHOT_SET=scenes。用来检查挂载点对不对齐（站头顶、被背着）。
@@ -71,3 +72,4 @@ enum SnapshotScenes {
         }
     }
 }
+#endif

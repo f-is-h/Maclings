@@ -234,10 +234,12 @@ final class Pet {
         panel.contentView = view
         view.pet = self
         panel.orderFrontRegardless()
+        #if DEBUG
         // 调试：MACLINGS_STAMINA=-1 让宠物一出来就累（负数表示要歇更久才缓过来），看冒汗、喘气用
-        if DebugMode.enabled, let s = ProcessInfo.processInfo.environment["MACLINGS_STAMINA"].flatMap(Double.init) { stamina = s }
+        if let s = DevEnv.double("MACLINGS_STAMINA") { stamina = s }
         // 调试：MACLINGS_ENERGY=0.2 让宠物一出来就困（看会不会自己去睡觉 / 回家睡）
-        if DebugMode.enabled, let e = ProcessInfo.processInfo.environment["MACLINGS_ENERGY"].flatMap(Double.init) { needs.energy = e }
+        if let e = DevEnv.double("MACLINGS_ENERGY") { needs.energy = e }
+        #endif
     }
 
     func remove() {

@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// 累了喘气的白雾逐帧自测：MACLINGS_SNAPSHOT_SET=tiredpuff。
@@ -17,7 +18,7 @@ enum SnapshotTiredPuff {
         ctx.scaleBy(x: scale, y: scale)
         ctx.setFillColor(CGColor(gray: 0.55, alpha: 1))
         ctx.fill(CGRect(origin: .zero, size: size))
-        let env = ProcessInfo.processInfo.environment
+        let env = DevEnv.all
         let t0 = Double(env["MACLINGS_PUFF_T0"] ?? "") ?? 10
         // 模拟真实运行：在地上恢复体力时"累"每帧减一点（1/720），从 0.9 开始
         let dk = CGFloat(Double(env["MACLINGS_PUFF_DK"] ?? "") ?? 0)
@@ -47,3 +48,4 @@ enum SnapshotTiredPuff {
         print("白雾逐帧自测 → \(path)")
     }
 }
+#endif

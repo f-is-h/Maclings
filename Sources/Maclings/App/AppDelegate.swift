@@ -10,8 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTick = CACurrentMediaTime()
     private var worldRefreshCountdown = 0.0
     var quietMode = false
+    #if DEBUG
     /// 上一次表演的主角（场景需要等落地再重试时沿用）
     weak var lastLead: Pet?
+    #endif
     /// 长期记忆：所有宠物的身份、统计、成长、关系
     let store = MemoryStore(root: MemoryStore.defaultRoot())
     private var saveCountdown = 30.0
@@ -48,7 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         restoreRoster()
         Spaces.shared.afterRestore()
         handleTermination()
+        #if DEBUG
         startDemoIfRequested()
+        #endif
 
         let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -249,10 +253,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hint.isEnabled = false
         menu.addItem(hint)
         menu.addItem(ClosureMenuItem(title: "翻译器…") { [weak self] in self?.showTranslator() })
-        if DebugMode.enabled && pets.count >= 2 { menu.addItem(showOffMenu()) }
+        #if DEBUG
+        if pets.count >= 2 { menu.addItem(showOffMenu()) }
+        #endif
         menu.addItem(soundMenu())
         menu.addItem(mischiefMenu())
+        #if DEBUG
         menu.addItem(pixelArtMenu())
+        #endif
         menu.addItem(homeMenuItem())
         menu.addItem(stageMenuItem())
         menu.addItem(.separator())

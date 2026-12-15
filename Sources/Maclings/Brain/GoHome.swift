@@ -27,8 +27,10 @@ final class GoHomeAction: PetAction {
     init(purpose: Purpose) {
         self.purpose = purpose
         stay = purpose == .sleep ? 0 : .random(in: 40...110)
+        #if DEBUG
         // 调试：MACLINGS_HOME_STAY=8 在家只待几秒（看完整进出用）
-        if DebugMode.enabled, let s = ProcessInfo.processInfo.environment["MACLINGS_HOME_STAY"].flatMap(Double.init) { stay = s }
+        if let s = DevEnv.double("MACLINGS_HOME_STAY") { stay = s }
+        #endif
     }
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
@@ -122,7 +124,11 @@ final class GoHomeAction: PetAction {
             // 一开始站在地上、梯子那一列到地面都空着：有时顺着绳梯爬下来；否则从门里跳下去
             let floorY = ctx.world.groundY(atX: x, near: CGPoint(x: x, y: door - 1))
             if let d = newDecor { home.showOff(d) }
-            let ladderChance = Double(ProcessInfo.processInfo.environment["MACLINGS_HOME_LADDER"] ?? "") ?? 0.35
+            var ladderChance = 0.35
+            #if DEBUG
+            // 调试：MACLINGS_HOME_LADDER=1 出门总爬梯子（0 总跳）
+            if let v = DevEnv.double("MACLINGS_HOME_LADDER") { ladderChance = v }
+            #endif
             if startedOnFloor && Double.random(in: 0...1) < ladderChance {
                 home.lowerRope(for: pet.id, bottom: floorY, spacing: pet.metrics.climbStride, origin: door - pet.metrics.climbStride * 3)
                 phase = .ladderDown

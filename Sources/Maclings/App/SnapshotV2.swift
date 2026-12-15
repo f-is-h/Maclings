@@ -1,3 +1,4 @@
+#if DEBUG
 import CoreGraphics
 
 /// 0.2.0 新增的姿态、意图、道具和对话气泡，给快照模式 DESKPETS_SNAPSHOT_SET=v2 用。
@@ -62,3 +63,4 @@ enum SnapshotV2 {
         return out
     }
 }
+#endif

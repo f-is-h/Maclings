@@ -5,7 +5,7 @@ import CoreGraphics
 // - 按下截图快捷键（⌘⇧3 / ⌘⇧4 / ⌘⇧5，加不加 ⌃ 都算）→ 通知宠物比剪刀手；
 // - 打字节奏：只数最近几秒按了几下，**不记录按了哪个键**。
 // 用只读（listenOnly）的事件监听，不拦截、不修改任何按键。
-// 调试：MACLINGS_FAKE_TYPING=1 假装一直在打字。
+// 调试（debug 编译）：MACLINGS_FAKE_TYPING=1 假装一直在打字。
 
 final class InputWatcher {
     static let shared = InputWatcher()
@@ -34,7 +34,9 @@ final class InputWatcher {
     }
 
     func start() {
-        if ProcessInfo.processInfo.environment["MACLINGS_FAKE_TYPING"] == "1" { fakeTyping = true }
+        #if DEBUG
+        if DevEnv["MACLINGS_FAKE_TYPING"] == "1" { fakeTyping = true }
+        #endif
         install()
         // 用户可能之后才在系统设置里给权限：每 10 秒看一次，装上为止
         retry = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] t in

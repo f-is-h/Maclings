@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 /// 调试模式：MACLINGS_MEMORY_TEST=<临时目录> 在这个目录里跑记忆系统的自检
@@ -6,7 +7,7 @@ import Foundation
 /// 绝不碰正式数据目录：所有 MemoryStore 都用 <临时目录>/memtest 下的子目录。
 enum MemorySelfTest {
     static func runIfRequested() -> Bool {
-        guard let dir = ProcessInfo.processInfo.environment["MACLINGS_MEMORY_TEST"] else { return false }
+        guard let dir = DevEnv["MACLINGS_MEMORY_TEST"] else { return false }
         guard !dir.trimmingCharacters(in: .whitespaces).isEmpty else {
             print("错误：MACLINGS_MEMORY_TEST 必须是一个临时目录路径，不能为空")
             exit(2)
@@ -472,3 +473,4 @@ enum MemorySelfTest {
         }
     }
 }
+#endif

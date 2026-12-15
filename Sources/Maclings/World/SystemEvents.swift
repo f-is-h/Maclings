@@ -49,9 +49,11 @@ final class SystemEvents {
     private(set) var locked = SystemEvents.screenLocked
     /// 多久没碰鼠标键盘就当你走开了（秒）：宠物就地睡下，等你一动再醒。
     /// 不然屏幕一直亮着、没锁的时候（比如整夜开着），它们困了小睡几十秒就醒，整晚在空桌面上跑来跑去。
-    /// 调试：MACLINGS_IDLE_AWAY=秒 改短
+    /// 调试（debug 编译）：MACLINGS_IDLE_AWAY=秒 改短
     static let idleAwayAfter: Double = {
-        if DebugMode.enabled, let v = ProcessInfo.processInfo.environment["MACLINGS_IDLE_AWAY"].flatMap(Double.init), v > 0 { return v }
+        #if DEBUG
+        if let v = DevEnv.double("MACLINGS_IDLE_AWAY"), v > 0 { return v }
+        #endif
         return 15 * 60
     }()
     /// 这次"走开"是不是按空闲时间算的（这种情况你一碰鼠标键盘就算回来）
@@ -75,20 +77,24 @@ final class SystemEvents {
     private(set) var lastDark: Bool?
 
     private init() {
-        let env = ProcessInfo.processInfo.environment
+        #if DEBUG
+        let env = DevEnv.all
         fakeLowBattery = env["MACLINGS_FAKE_LOWBATT"].map { $0 != "0" }
         fakeLateNight = env["MACLINGS_FAKE_NIGHT"].map { $0 != "0" }
         fakeMeeting = env["MACLINGS_FAKE_MEETING"].map { $0 != "0" }
+        #endif
     }
 
-    /// 调试：MACLINGS_FAKE_EVENTS=userBack,dark,light,plug,loud 从第 5 秒起每 7 秒触发一个
+    /// 调试（debug 编译）：MACLINGS_FAKE_EVENTS=userBack,dark,light,plug,loud 从第 5 秒起每 7 秒触发一个
     private func scheduleFakeEvents() {
-        guard DebugMode.enabled, let list = ProcessInfo.processInfo.environment["MACLINGS_FAKE_EVENTS"] else { return }
+        #if DEBUG
+        guard let list = DevEnv["MACLINGS_FAKE_EVENTS"] else { return }
         let map: [String: Event] = ["away": .userAway, "userBack": .userBack, "dark": .darkMode(true), "light": .darkMode(false), "plug": .pluggedIn, "loud": .loud, "screenshot": .screenshot]
         for (i, name) in list.split(separator: ",").enumerated() {
             guard let e = map[String(name)] else { continue }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5 + Double(i) * 7) { [weak self] in self?.fire(e) }
         }
+        #endif
     }
 
     func start() {

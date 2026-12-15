@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import AVFoundation
 
@@ -280,7 +281,7 @@ enum SnapshotReel {
 
     static func render(to path: String) {
         var list = clips
-        if let only = ProcessInfo.processInfo.environment["MACLINGS_REEL_ONLY"] {
+        if let only = DevEnv["MACLINGS_REEL_ONLY"] {
             let keys = only.split(separator: ",").map { $0.lowercased() }
             list = list.filter { c in keys.contains { c.name.lowercased().contains($0) || c.chapter.contains($0) } }
         }
@@ -402,3 +403,4 @@ enum SnapshotReel {
         }
     }
 }
+#endif

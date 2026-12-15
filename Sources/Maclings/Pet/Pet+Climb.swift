@@ -217,8 +217,12 @@ extension Pet {
         }
     }
 
-    /// MACLINGS_CLIMB_TRACE=1：每爬一下打一行日志
-    static let climbTrace = ProcessInfo.processInfo.environment["MACLINGS_CLIMB_TRACE"] != nil
+    /// MACLINGS_CLIMB_TRACE=1：每爬一下打一行日志（只在 debug 编译里认）
+    #if DEBUG
+    static let climbTrace = DevEnv.has("MACLINGS_CLIMB_TRACE")
+    #else
+    static let climbTrace = false
+    #endif
 
     private func smoothstep(_ x: Double) -> Double {
         let u = min(1, max(0, x))

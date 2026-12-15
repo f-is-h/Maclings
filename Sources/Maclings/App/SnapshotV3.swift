@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// 0.3.0 的新站姿和道具：MACLINGS_SNAPSHOT_SET=v3。每格画了参考线（墙、天花板、窗口边），检查原点约定对不对。
@@ -17,7 +18,7 @@ enum SnapshotV3 {
             p.stance = .climb; p.facing = facing; p.grounded = false
             p.climbPhase = phase; p.climbStep = step; p.climbDir = dir
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_CLIMB_SEQ"] != nil {
+        if DevEnv["MACLINGS_CLIMB_SEQ"] != nil {
             // 调试：一下攀爬拆成 12 帧（看脚有没有空蹬）
             for i in 0..<12 { let ph = CGFloat(i) / 12
                 add(String(format: "上 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph) } }
@@ -25,7 +26,7 @@ enum SnapshotV3 {
                 add(String(format: "下 %.2f", ph), .wall) { climb(&$0, facing: 1, phase: ph, dir: -1) } }
             return out
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] == "umbrella" {
+        if DevEnv["MACLINGS_WALK_SEQ"] == "umbrella" {
             // 调试：举着伞走 / 跑一圈拆成帧，伞应该稳稳地在同一只手上，只跟着身体上下起伏
             // （Clawd 走路按 moveTime 选帧、Codex 按 gaitPhase，两个一起推）
             for (facing, speed, n) in [(CGFloat(1), CGFloat(60), 8), (-1, 60, 4), (1, 108, 8)] {
@@ -36,7 +37,7 @@ enum SnapshotV3 {
             }
             return out
         }
-        if ProcessInfo.processInfo.environment["MACLINGS_WALK_SEQ"] != nil {
+        if DevEnv["MACLINGS_WALK_SEQ"] != nil {
             // 调试：走路一圈拆成帧，地上的刻度跟着世界走（身体往前走了多远，刻度就往后挪多远），
             // 着地的脚应该一直压在同一个刻度上
             for (facing, speed, n) in [(CGFloat(1), CGFloat(60), 12), (-1, 60, 6), (1, 108, 6)] {
@@ -193,3 +194,4 @@ enum SnapshotV3 {
         }
     }
 }
+#endif

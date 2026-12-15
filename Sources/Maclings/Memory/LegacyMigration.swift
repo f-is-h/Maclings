@@ -3,7 +3,7 @@ import Foundation
 /// 从旧名字 Bytelings 搬家到 Maclings（0.3.0 改名）。
 ///
 /// 只复制、不删除：旧目录和旧偏好原样留着，新位置已经有东西就什么都不做（绝不覆盖）。
-/// 用 `MACLINGS_DATA_DIR` 指定数据目录时（开发测试）不搬数据。
+/// debug 编译里用 `MACLINGS_DATA_DIR` 指定数据目录时（开发测试）不搬数据。
 enum LegacyMigration {
     static let oldDirName = "Bytelings"
     /// 旧偏好所在的域：改名前的 Bytelings，和改名后短暂用过的 io.github.f-is-h.Maclings（新的优先）

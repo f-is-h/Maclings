@@ -2,14 +2,16 @@ import AppKit
 import Darwin
 
 /// 运行日志：宠物自己莫名其妙退出时，事后能查到是怎么退出的。
-/// - 写在 `~/Library/Logs/Maclings/maclings.log`（不进长期记忆目录）；设了 MACLINGS_DATA_DIR（测试）就写在那个目录里。超过 1 MB 换成 .1 留一份。
+/// - 写在 `~/Library/Logs/Maclings/maclings.log`（不进长期记忆目录）；debug 编译里设了 MACLINGS_DATA_DIR（测试）就写在那个目录里。超过 1 MB 换成 .1 留一份。
 /// - 记：启动（版本、进程号）、退出方式（菜单、系统要求退出时谁发的、收到 SIGTERM / SIGINT / SIGHUP 时谁发的）、
 ///   睡眠 / 唤醒 / 关机、每 10 分钟一次心跳（内存占用、这 10 分钟用了多少 CPU）。
 /// - "正在运行"标记（run.state）每分钟更新一次，正常退出时删掉。启动时标记还在、那个进程也不在了：
 ///   上次是被直接杀掉的（SIGKILL、断电、崩溃），日志里记下它最后一次心跳的时间。
 enum RunLog {
     private static let dir: URL = {
-        if let d = ProcessInfo.processInfo.environment["MACLINGS_DATA_DIR"] { return URL(fileURLWithPath: d) }
+        #if DEBUG
+        if let d = DevEnv["MACLINGS_DATA_DIR"] { return URL(fileURLWithPath: d) }
+        #endif
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Maclings")
     }()
     private static var logURL: URL { dir.appendingPathComponent("maclings.log") }
@@ -17,9 +19,11 @@ enum RunLog {
     private static let started = Date()
     private static var lastCPU = cpuSeconds()
     private static var beatIn = beatInterval
-    /// 心跳间隔：平时 10 分钟；调试时 MACLINGS_HEARTBEAT=秒 改短（量内存涨得快不快）
+    /// 心跳间隔：平时 10 分钟；debug 编译里 MACLINGS_HEARTBEAT=秒 改短（量内存涨得快不快）
     private static let beatInterval: Double = {
-        if DebugMode.enabled, let v = ProcessInfo.processInfo.environment["MACLINGS_HEARTBEAT"].flatMap(Double.init), v > 0 { return v }
+        #if DEBUG
+        if let v = DevEnv.double("MACLINGS_HEARTBEAT"), v > 0 { return v }
+        #endif
         return 600
     }()
     private static var stateIn = 0.0

@@ -5,7 +5,7 @@ import Network
 /// 电脑状态：CPU 有多忙、内存紧不紧、有没有网。都不需要权限。
 ///
 /// 每 2 秒采样一次；CPU 用最近约 20 秒的平均，免得编译一下就热得扇扇子。
-/// 调试：环境变量 `MACLINGS_FAKE_CPU=0.95`、`MACLINGS_FAKE_MEM=2`（0 正常 / 1 偏紧 / 2 很紧）、`MACLINGS_FAKE_OFFLINE=1`，
+/// 调试（只在 debug 编译里有）：环境变量 `MACLINGS_FAKE_CPU=0.95`、`MACLINGS_FAKE_MEM=2`（0 正常 / 1 偏紧 / 2 很紧）、`MACLINGS_FAKE_OFFLINE=1`，
 /// 或者调试菜单里的"假装电脑……"开关，覆盖真实值。
 final class SystemMonitor {
     static let shared = SystemMonitor()
@@ -31,10 +31,12 @@ final class SystemMonitor {
     private var realOnline = true
 
     private init() {
-        let env = ProcessInfo.processInfo.environment
+        #if DEBUG
+        let env = DevEnv.all
         fakeCPU = env["MACLINGS_FAKE_CPU"].flatMap(Double.init)
         fakeMemory = env["MACLINGS_FAKE_MEM"].flatMap { Int($0) }
         fakeOffline = env["MACLINGS_FAKE_OFFLINE"].map { $0 != "0" }
+        #endif
     }
 
     func start() {

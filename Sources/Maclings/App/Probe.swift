@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import ApplicationServices
 
@@ -6,7 +7,7 @@ import ApplicationServices
 /// 辅助功能权限按可执行文件算：要用装好的 /Applications/Maclings.app 里的那份跑，才有权限。
 enum Probe {
     static func runIfRequested() -> Bool {
-        guard ProcessInfo.processInfo.environment["MACLINGS_PROBE"] == "desktop" else { return false }
+        guard DevEnv["MACLINGS_PROBE"] == "desktop" else { return false }
         _ = NSApplication.shared
         print("== 屏幕")
         for s in NSScreen.screens { print("  frame \(s.frame)  visible \(s.visibleFrame)") }
@@ -103,3 +104,4 @@ enum Probe {
         return CGRect(origin: pt, size: sz)
     }
 }
+#endif

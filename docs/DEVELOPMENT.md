@@ -343,6 +343,7 @@
   - **身体整体对齐到格子**：往左挪 0～1 格，落在格线上，所以移动时按整格跳，形状每帧一样，脸上的字不会闪。挪了多少写进 `PetPose.pixelShiftX`，走路着地的脚往右补回来（`gait` 里，朝左时反过来），在屏幕上位置不变，栅格化也就不变。
   - **道具跟着变**：开着像素感时 `drawPet` 给道具层传 `.pixel(格子)`，道具用 Clawd 那套像素画法，格子一样大。平滑画法会强制打开抗锯齿，伞绳之类的细线在低分辨率里还会断。
   - 影子、特效、对话气泡不过这一遍。Clawd 本来就是逐像素画的，不过（`pixelated` 默认 false）。
+  - 菜单栏"Codex 像素感"选格子大小，只在 debug 版出现；release 固定默认 1 点，也不读之前存的 `pixelArt.size` 偏好。
   - 调试：`MACLINGS_PIXEL=1.5` 临时改格子大小（0 关），快照、舞台窗口都走同一个 `drawPet`。`MACLINGS_SNAPSHOT_SET=pixelwalk` 按真实屏幕位置连续画 36 帧走路（默认 47 点/秒、起点带小数，每帧走的不是整格，对齐和补偿才会真的用上；`MACLINGS_PW_SPEED` 可改），只截脚底那一条、一帧一行。着地的脚只能单调地慢慢变（腿的圆头随腿的角度转，矢量版也这样），不能来回跳一格。加 `MACLINGS_PIXEL_NOCOMP=1` 关掉补偿对照，会看到来回跳。
 
 - **参考**：ChatGPT.app 里 `codex-spritesheet-v6.*.webp`（8 列 × 11 行，每格 192×208），只作参考，不内嵌。
@@ -544,11 +545,11 @@
 #### 菜单重组
 
 - **每只宠物的操作都在右键菜单**（`AppDelegate.petMenu`，`PetView.rightMouseDown` 直接用它）：第一行是加粗的名字（同一个物种有好几只时靠它分辨），然后是状态、喂零食、喂水、洗澡、成长档案、日记、送回家。调试模式下还有摸摸头、去睡觉吧、"做动作（调试）"（这个物种会的全部整段动作，通用意图在前、物种特写在后，名字取 `Gesture.displayName` 的中文），以及"表演（调试，某某主演）"：指定这一只当主角表演场景（`perform(scene:lead:)`，需要等落地再重试的场景用 `lastLead` 沿用主角）。
-- **菜单栏只留全局项**：给大家分零食、提示"右键点宠物可以喂它……"、召回所有宠物（到这个桌面）、翻译器、表演（调试）、声音、天气、安静模式、只住在一个桌面、权限等。
+- **菜单栏只留全局项**：给大家分零食、提示"右键点宠物可以喂它……"、召回所有宠物（到这个桌面）、翻译器、表演（调试）、声音、天气、安静模式、只住在一个桌面、权限等。"表演"和"Codex 像素感"只在 debug 编译里有（`#if DEBUG`），release 里不编译进去。
 
 #### 0.4.0 的调试方法
 
-- 环境变量（都覆盖真实值）：
+- 环境变量（都覆盖真实值，只在 debug 版生效）：
 
   | 变量 | 作用 |
   |---|---|
@@ -566,7 +567,7 @@
 
 ### 8.7 0.5.0：动外部的东西
 
-- **活泼等级**（`Brain/Mischief.swift`）：菜单栏"活泼等级"选，存在 `UserDefaults` 的 `mischief.level`，默认 1。`MACLINGS_MISCHIEF=3` 临时覆盖。
+- **活泼等级**（`Brain/Mischief.swift`）：菜单栏"活泼等级"选，存在 `UserDefaults` 的 `mischief.level`，默认 1。debug 版可以用 `MACLINGS_MISCHIEF=3` 临时覆盖。
   - 0 乖巧：不恶作剧（连两只之间推下窗口都不做）。
   - 1 调皮：抓光标、涂鸦、推下窗口。都不碰你的东西。
   - 2 捣蛋：再加推窗口 2 点，需要辅助功能权限。
@@ -616,7 +617,7 @@
   - 权限：`AEDeterminePermissionToAutomateTarget` 带 `askUserIfNeeded = false` 只查不问；菜单里选"大闹"时才带 `true` 申请。`Info.plist` 有 `NSAppleEventsUsageDescription`。
   - **账本**：每次挪动记在 `UserDefaults` 的 `desktopIcons.ledger`（名字、原位置、推到哪）。到时间、`SIGTERM`、正常退出时推回去，下次启动时也会把上次没推回去的推回去。推回之前看图标还在不在推开的位置上（你挪过的不动）。权限被收回时不推（发 Apple 事件会弹框），账留着。
 - **废纸篓**：没做。`~/.Trash` 受隐私保护，没有完全磁盘访问权限读不到（探针实测），不值得为它要这个权限。
-- **探针**（`App/Probe.swift`）：`MACLINGS_PROBE=desktop` 打印屏幕、Dock 实际范围、Finder 自动化权限、非普通层的窗口（按 App 分组）、Finder 桌面和 Dock 的辅助功能树、废纸篓能不能读，然后退出，不发 Apple 事件。辅助功能权限按启动它的进程算：从终端或 Claude Code 跑，算的是终端的权限；要看 App 自己的权限，用 `open -n --env MACLINGS_PROBE=desktop --stdout 文件 -a /Applications/Maclings.app`。
+- **探针**（`App/Probe.swift`）：`MACLINGS_PROBE=desktop` 打印屏幕、Dock 实际范围、Finder 自动化权限、非普通层的窗口（按 App 分组）、Finder 桌面和 Dock 的辅助功能树、废纸篓能不能读，然后退出，不发 Apple 事件。辅助功能权限按启动它的进程算：从终端或 Claude Code 跑，算的是终端的权限；要看 App 自己的权限，用 `open -n --env MACLINGS_PROBE=desktop --stdout 文件 -a /Applications/Maclings.app`（装的必须是 debug 版，release 里没有探针）。
 
 ## 9. 关键参数
 
@@ -657,9 +658,17 @@
 
 ## 10. 调试工具
 
+**本节所有调试工具只在 debug 编译里有**（1.0.0 起）。发布用的 release 编译（`swift build -c release`，`scripts/build.sh` 默认就是 release）里：
+
+- `DebugMode.enabled` 恒为 `false`，没有任何运行时开关能打开它（`MACLINGS_DEBUG` 已经去掉）。
+- 所有 `MACLINGS_` 环境变量都不读，包括 `MACLINGS_DATA_DIR` 和 `MACLINGS_LOG`。读取入口 `DevEnv`（`App/DebugMode.swift`）只在 `#if DEBUG` 下存在，release 里漏包一处就编译不过；快照、动作片、素材导出、探针、音效导出、语言 / 记忆自检这些文件整个包在 `#if DEBUG` 里，变量名和调试菜单文字都不进发布的二进制。
+- 运行日志（`RunLog`，写 `~/Library/Logs/Maclings/`）不是调试功能，release 照常写。
+- 所以下面这些用法**必须用 debug 版**：`.build/debug/Maclings`，或 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app`（`scripts/install.sh` 不加 `--release` 时也是 debug 版）。对 release 版加这些变量会被静默忽略，**它会当成普通启动：真的开窗口、读写正式数据目录**。尤其是 `MACLINGS_DATA_DIR`：在 release 上不生效，测试数据会直接写进用户的正式记忆。
+- 网站、README、DMG 用的素材（`MACLINGS_EXPORT_SPRITES`、`MACLINGS_DMG_BG`、`MACLINGS_REEL`）同样只能用 debug 二进制导出。
+
 | 工具 | 用法 | 用途 |
 |---|---|---|
-| 运行日志 | `~/Library/Logs/Maclings/maclings.log`（设了 `MACLINGS_DATA_DIR` 就在那个目录里）；调试时 `MACLINGS_HEARTBEAT=60` 每分钟一次心跳 | 启动、退出方式（菜单 / Apple 事件发送方 / 信号发送方）、上次被直接杀掉、睡眠唤醒、心跳（内存、CPU、安静占比、看不见占比）、屏幕睡了 / 亮了、锁屏 / 解锁、按空闲时间算的走开 / 回来（0.5.0） |
+| 运行日志 | `~/Library/Logs/Maclings/maclings.log`（release 也写；debug 版设了 `MACLINGS_DATA_DIR` 就在那个目录里）；debug 版 `MACLINGS_HEARTBEAT=60` 每分钟一次心跳 | 启动、退出方式（菜单 / Apple 事件发送方 / 信号发送方）、上次被直接杀掉、睡眠唤醒、心跳（内存、CPU、安静占比、看不见占比）、屏幕睡了 / 亮了、锁屏 / 解锁、按空闲时间算的走开 / 回来（0.5.0） |
 | 姿态快照 | `MACLINGS_SNAPSHOT=out.png <App 可执行文件>` | 把每个物种的各种姿态画到一张图上，然后退出。改外形后先看它 |
 | Codex 转头快照 | 再加 `MACLINGS_SNAPSHOT_LOOK=1` | 只画 Codex 的 16 个视线方向 |
 | 动作片（视频） | `MACLINGS_REEL=out.mp4 <可执行文件>`（要在沙盒外跑，沙盒里找不到视频编码器）；`MACLINGS_REEL_ONLY=挥手,攀岩` 只出名字或章节含这些字的片段 | 两只并排逐帧播放：基本动作、所有整段动作（按绘制器的 `gestures` 自动列出，不会的写"不会"）、被动状态和地形、降落、道具和天气。旁边写同名 `.txt` 章节表。只模拟姿态，不跑行为和物理（0.5.0） |
@@ -668,7 +677,7 @@
 | 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
 | 攀爬分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_CLIMB_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 一下攀爬往上、往下各拆成 12 帧，看脚有没有空蹬（0.4.0） |
 | 走路分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 走路一圈拆成帧（朝右、朝左、跑），地上刻度跟着世界挪，看着地的脚滑不滑（0.4.0） |
-| 像素感 | `MACLINGS_PIXEL=1.5`（0 关）；`MACLINGS_SNAPSHOT_SET=pixelwalk MACLINGS_SNAPSHOT=out.png` | 临时改 Codex 的像素格大小；连续走路帧的脚底条，看着地的脚抖不抖（0.5.0） |
+| 像素感 | 菜单栏"Codex 像素感"（只在 debug 版有）；`MACLINGS_PIXEL=1.5`（0 关）；`MACLINGS_SNAPSHOT_SET=pixelwalk MACLINGS_SNAPSHOT=out.png` | 改 Codex 的像素格大小；连续走路帧的脚底条，看着地的脚抖不抖（0.5.0）。release 固定默认 1 点，不读存过的偏好 |
 | 活泼等级 | `MACLINGS_MISCHIEF=0…3` | 临时改活泼等级（0.5.0） |
 | 累了 | `MACLINGS_STAMINA=-1`（调试模式） | 一出来就累（负数表示要歇更久才缓过来），看冒汗、喘气（0.5.0） |
 | 喘气白雾逐帧 | `MACLINGS_SNAPSHOT_SET=tiredpuff MACLINGS_SNAPSHOT=out.png`；加 `MACLINGS_PUFF_T0=900 MACLINGS_PUFF_DK=0.0013889` 模拟跑了一刻钟、正在恢复体力，`MACLINGS_PUFF_OLD=1` 用旧算法对照 | Codex 站着累了，每 1/60 秒一帧画 60 帧，看白雾是不是一口一口平滑地变大、变淡（0.5.0） |
@@ -676,23 +685,23 @@
 | 演示主演 | `MACLINGS_DEMO_LEAD=codex`（配合 `MACLINGS_DEMO`） | 指定演示场景由哪只主演（物种 id），不给就是第一只（0.5.0） |
 | 桌面探针 | `MACLINGS_PROBE=desktop`（要看 App 自己的权限就用 `open -n --env … --stdout …`） | 小组件、桌面图标、Dock、废纸篓能拿到什么（0.5.0） |
 | 行为日志 | `MACLINGS_LOG=1 <可执行文件>` | 每次选中行为时打印 `时间 物种 行为 [动作 时长]`；还会打印每句话（原文 → 翻译）和会话结束原因 |
-| 调试模式 | debug 编译自动打开；release 包加 `MACLINGS_DEBUG=1` | 显示菜单栏的"表演"菜单（场景、假装开关、假装事件），右键菜单里的"摸摸头""去睡觉吧""做动作""表演（某某主演）"这类直接下命令的菜单项。给别人用的版本里不出现（直接下命令会让人很快玩腻） |
+| 调试模式 | 只看编译配置：debug 编译恒开，release 编译恒关（1.0.0 起没有 `MACLINGS_DEBUG`） | 菜单栏的"表演"菜单（场景、假装开关、假装事件）、"Codex 像素感"，右键菜单里的"摸摸头""去睡觉吧""做动作""表演（某某主演）"这类直接下命令的菜单项。这些都用 `#if DEBUG` 包着，release 里根本不编译进去（直接下命令会让人很快玩腻） |
 | 假装真实世界 | `MACLINGS_FAKE_*`（见 8.6） | 不用真的等 CPU 热、下雪、深夜、开会，也不用真按截图键 |
 | 自动表演 | 再加 `MACLINGS_DEMO=1`（可选 `MACLINGS_DEMO_SCENES=背人,打架`） | 每 22 秒自动表演"表演"菜单里的下一个场景，配合日志和探针验证 |
-| 临时数据目录 | `MACLINGS_DATA_DIR=<目录>` | 测试时用，不碰用户的正式记忆 |
+| 临时数据目录 | `MACLINGS_DATA_DIR=<目录>`（只有 debug 版认） | 测试时用，不碰用户的正式记忆。release 版不认，会写正式数据 |
 | 音效导出 | `MACLINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
 | 语言自检 | `MACLINGS_LANG_TEST=1` | 编码往返、损坏检测、翻译、模拟对话 |
 | 记忆自检 | `MACLINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟 |
 | 探针 | `swiftc -O -o .build/probe scripts/probe.swift`，然后 `.build/probe [秒数]` | 每 2 秒打印每只宠物的位置和脚下的窗口，不看屏幕也能确认没卡住 |
 
-可执行文件在 `build/Maclings.app/Contents/MacOS/Maclings`（打包后），或者 `.build/debug/Maclings`（`swift build` 后）。
+可执行文件用 `.build/debug/Maclings`（`swift build` 后），或者 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app/Contents/MacOS/Maclings`。`scripts/build.sh` 默认打的是 release，上面的环境变量对它都不起作用。
 快照和动画总览不会和正在运行的 App 冲突，它们画完就退出。
 
 **改完代码的验证流程**
 
 1. `swift build --disable-sandbox` 编译。
 2. 动了外形的话，跑快照看图。
-3. `scripts/build.sh` 打包，停掉旧进程（`pkill -x Maclings`），重新启动。
+3. `MACLINGS_CONFIG=debug scripts/build.sh` 打包（或 `scripts/install.sh`，默认装 debug 版），停掉旧进程（`pkill -x Maclings`），重新启动。发版前再用 release 编一次，确认 `#if DEBUG` 没包多也没包少。
 4. 动了行为的话，加 `MACLINGS_LOG=1` 启动，看日志确认行为真的被选中、正常结束。双宠互动用 `MACLINGS_DEMO=1` 自动触发，并且一定加 `MACLINGS_DATA_DIR` 指向临时目录。
 5. 动了物理或平台的话，跑探针。
 
@@ -739,7 +748,7 @@
 - **屏幕亮着、没锁时宠物整夜在跑（0.5.0 从运行日志查出来）**：原来只有锁屏、屏幕睡了才算你走开。屏幕整夜亮着时，两只困了只小睡几十秒（睡 35 秒精力就回满）就醒，接着在空桌面上玩一整夜，CPU 一直 20%～30%，心跳里"安静"几乎是 0%。现在 15 分钟没碰鼠标键盘也算走开，就地睡到你回来。屏幕睡了 / 锁着（`Pacing.unseen`）时宠物和家的装饰都不画，主循环每 3 帧才跑一次。
 - **站在窗口上每帧问一次窗口位置很贵**：`CGWindowListCopyWindowInfo` 要跨进程等窗口服务器回话，醒着时主线程七成的时间耗在这里（算在 WindowServer 头上）。现在 `liveFrame` 平时 0.1 秒问一次；按着鼠标（可能在拖窗口）或窗口刚动过的半秒内每帧问，拖窗口时照样跟得紧。程序挪窗口、分屏快捷键这种第一下最多慢 0.1 秒。
 - **原地不动时每秒画 30 次**：宠物窗口位置没变时隔一帧画一次（原版动画本身最多每秒十几帧）；窗口一挪就每帧画，因为像素感的格子按屏幕对齐，不重画身子会和窗口错开半格抖。
-- **怎么查内存和 CPU**：`open -n --env MACLINGS_DATA_DIR=临时目录 --env MACLINGS_HEARTBEAT=60 --env MallocStackLogging=1 build/Maclings.app`（用 `open` 启动，权限才算 App 自己的），隔几分钟各跑一次 `heap <pid> -sortBySize` 按类型对比涨了什么，`malloc_history <pid> <地址>` 看分配栈；CPU 用 `sample <pid> 8` 看主线程。开着 MallocStackLogging 时 CPU 数不准。调试版和发布版 CPU 差不多（主要花在系统绘图和窗口合成上）。
+- **怎么查内存和 CPU**：`open -n --env MACLINGS_DATA_DIR=临时目录 --env MACLINGS_HEARTBEAT=60 --env MallocStackLogging=1 build/Maclings.app`（用 `open` 启动，权限才算 App 自己的；`build/Maclings.app` 必须是 `MACLINGS_CONFIG=debug` 打的，release 版不认这两个变量，会写正式数据），隔几分钟各跑一次 `heap <pid> -sortBySize` 按类型对比涨了什么，`malloc_history <pid> <地址>` 看分配栈；CPU 用 `sample <pid> 8` 看主线程。开着 MallocStackLogging 时 CPU 数不准。调试版和发布版 CPU 差不多（主要花在系统绘图和窗口合成上）。
 - **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Maclings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 
 ---

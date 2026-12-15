@@ -10,7 +10,8 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 - 整段动作 `Gesture` 分两类：`.intent(Intent)` 是行为层按含义调用的通用意图（挥手、出拳、吃东西……）；`.special("名字")` 是物种独有的特写（草裙舞、敲电脑……）。绘制器在 `gestures` 里声明会哪些，行为层通过 `pet.playGesture` 调用，并处理"这个物种不会"的情况。
 - 被动状态（`Stance` 里的 dragged / air / carried / floating）是用户或同伴强加的，每个物种都必须能画。
 - 道具、对话气泡、被背的同伴都按挂载点 `PetAnchors` 放，不要在道具代码里判断物种。
-- 不让用户直接给宠物下命令：直接触发行为的入口（"表演"菜单、"摸摸头""去睡觉吧"之类）只在调试模式（`DebugMode.enabled`）出现。照顾类（喂食、喂水、洗澡）和查看类（档案、日记、翻译器）可以正常给。
+- 不让用户直接给宠物下命令：直接触发行为的入口（"表演"菜单、"摸摸头""去睡觉吧"之类）只在调试模式出现，用 `#if DEBUG` 包住，不要用运行时的 `if DebugMode.enabled`（那样菜单文字还会进发布的二进制）。照顾类（喂食、喂水、洗澡）和查看类（档案、日记、翻译器）可以正常给。
+- 调试模式只看编译配置：debug 编译恒开，release 编译恒关，没有运行时开关。开发用的 `MACLINGS_` 环境变量一律通过 `DevEnv` 读（只在 `#if DEBUG` 下存在），新加的读取处也要包在 `#if DEBUG` 里，只给调试用的整个文件也包起来；release 编译不过就说明漏了。
 - 性格差异用 `Personality.weights` 表达（`"行为key"` 或 `"gesture.<名字>"`），不要在行为里判断物种。
 - `Sources/Maclings/Species/Clawd/ClawdSprites.swift` 是生成文件，**不要手改**，用 `python3 scripts/extract-clawd.py` 重新生成。
 - Clawd 的原版 25 套动画保持逐像素一致（不缩放、不任意角度旋转），选帧参数照搬原版游戏。原版没有的新姿势用方块部件按同样的格子拼；贴墙、倒挂允许 90° / 180° 旋转；挤压按整格变化。
@@ -20,6 +21,7 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 
 - 数据在 `~/Library/Application Support/Maclings/`，是用户的宠物成长记录，**不要删除或覆盖**。
 - 开发测试时用环境变量 `MACLINGS_DATA_DIR` 指向临时目录。快照、动画总览等调试模式不读写数据。
+- **所有 `MACLINGS_` 环境变量只对 debug 版有效**（`.build/debug/Maclings`、`MACLINGS_CONFIG=debug scripts/build.sh`）。release 版（`scripts/build.sh` 默认）不认，加了快照变量也会当普通启动、写正式数据目录。
 
 ## 构建与验证
 
@@ -27,12 +29,13 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 
 ```bash
 swift build --disable-sandbox                                   # 编译
-MACLINGS_SNAPSHOT=$TMPDIR/s.png .build/debug/Maclings           # 姿态快照，改外形后必看
+swift build -c release --disable-sandbox                        # 发布配置编译（检查 #if DEBUG 有没有包错）
+MACLINGS_SNAPSHOT=$TMPDIR/s.png .build/debug/Maclings           # 姿态快照，改外形后必看（只有 debug 版有）
 scripts/build.sh                                                # 打包到 build/Maclings.app
 scripts/install.sh                                              # 打包、装到 /Applications 并重启（日常用这个，系统权限认这一份）
 pkill -x Maclings                                               # 停掉旧进程
 build/Maclings.app/Contents/MacOS/Maclings                      # 启动（后台运行）
-MACLINGS_LOG=1 build/Maclings.app/Contents/MacOS/Maclings       # 带行为日志启动
+MACLINGS_LOG=1 build/Maclings.app/Contents/MacOS/Maclings       # 带行为日志启动（要 MACLINGS_CONFIG=debug 打的包）
 swiftc -O -o .build/probe scripts/probe.swift && .build/probe   # 探针：位置和脚下的窗口
 ```
 

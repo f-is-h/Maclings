@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// 小组件之家快照：MACLINGS_SNAPSHOT_SET=home。三格：白天挂满 12 样装饰；晚上有人在家睡觉（门缝透光、挂 Zz 牌子）；
@@ -63,3 +64,4 @@ enum SnapshotHome {
         print("小组件之家快照 → \(path)")
     }
 }
+#endif

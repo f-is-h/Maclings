@@ -36,11 +36,13 @@ struct Relationship: Codable, Equatable {
 }
 
 final class MemoryStore {
-    /// 数据目录。环境变量 MACLINGS_DATA_DIR 可以改（开发测试时用，避免写进正式数据）
+    /// 数据目录。debug 编译里环境变量 MACLINGS_DATA_DIR 可以改（开发测试时用，避免写进正式数据）；release 里不认
     static func defaultRoot() -> URL {
-        if let custom = ProcessInfo.processInfo.environment["MACLINGS_DATA_DIR"] {
+        #if DEBUG
+        if let custom = DevEnv["MACLINGS_DATA_DIR"] {
             return URL(fileURLWithPath: custom, isDirectory: true)
         }
+        #endif
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Maclings", isDirectory: true)
     }

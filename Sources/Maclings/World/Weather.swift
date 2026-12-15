@@ -2,7 +2,7 @@ import Foundation
 
 // 真实天气：用免费、不要 Key 的 Open-Meteo，城市在菜单里手动选（默认东京），不申请定位权限。
 // 每 30 分钟取一次；取不到就保持上一次的结果，一直取不到就当作没有天气（不换装）。
-// 调试：MACLINGS_FAKE_WEATHER=rain|snow|hot|cold|clear 直接假装，不联网。
+// 调试（debug 编译）：MACLINGS_FAKE_WEATHER=rain|snow|hot|cold|clear 直接假装，不联网。
 
 final class Weather {
     static let shared = Weather()
@@ -63,10 +63,12 @@ final class Weather {
     private var timer: Timer?
 
     func start() {
-        if let f = ProcessInfo.processInfo.environment["MACLINGS_FAKE_WEATHER"], let n = Self.fakeNow(f) {
+        #if DEBUG
+        if let f = DevEnv["MACLINGS_FAKE_WEATHER"], let n = Self.fakeNow(f) {
             fake = n
             return
         }
+        #endif
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in self?.refresh() }
     }

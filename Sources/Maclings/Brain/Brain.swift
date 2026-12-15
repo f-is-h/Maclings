@@ -117,6 +117,10 @@ final class Brain {
         }
     }
 
-    /// MACLINGS_LOG=1 时把每次选中的行为打印出来，调试用
-    static let logging = ProcessInfo.processInfo.environment["MACLINGS_LOG"] != nil
+    /// MACLINGS_LOG=1 时把每次选中的行为打印出来，调试用（只在 debug 编译里认；运行日志 RunLog 不受影响）
+    #if DEBUG
+    static let logging = DevEnv.has("MACLINGS_LOG")
+    #else
+    static let logging = false
+    #endif
 }
