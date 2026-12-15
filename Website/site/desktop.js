@@ -1013,10 +1013,43 @@
     sfx('shake');
   }
 
+  /* 彩蛋：序列号可以点。每点一次乱码一阵，"解密"出下一句；最后一句出来就开派对 */
+  var serialBase = '', serialStep = 0, serialTimer = 0;
+  var SERIAL_EGGS = ['N0T-Y0UR-MAC-ANYM0RE', 'ST0P-P0K1NG-TH4T', 'F33D-M3-SN4CKS', 'Z2Z-Z2Z-Z2Z-Z2Z', '4D0PT-US-PL3AS3'];
+  function serialEgg() {
+    var se = $('#aboutSerial');
+    var target = serialStep < SERIAL_EGGS.length ? SERIAL_EGGS[serialStep] : serialBase;
+    var last = serialStep === SERIAL_EGGS.length - 1;
+    serialStep = (serialStep + 1) % (SERIAL_EGGS.length + 1);
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789', n = 0;
+    clearInterval(serialTimer);
+    sfx('shake');
+    serialTimer = setInterval(function () {
+      n++;
+      var out = '';
+      for (var i = 0; i < target.length; i++) {
+        out += (i < n || target[i] === '-') ? target[i] : chars[Math.floor(Math.random() * chars.length)];
+      }
+      se.textContent = out;
+      if (n >= target.length) {
+        clearInterval(serialTimer);
+        if (last) party();
+      }
+    }, 35);
+  }
+
   function fillAbout() {
     if (!world) return;
     $('#aboutCpu').textContent = t('about.cpuV', { n: world.pets.length });
-    $('#aboutSerial').textContent = 'C02-' + types.map(function (tp) { return tp.name.slice(0, 3).toUpperCase(); }).join('-') + '-NAP';
+    serialBase = 'C02-' + types.map(function (tp) { return tp.name.slice(0, 3).toUpperCase(); }).join('-') + '-NAP';
+    serialStep = 0;
+    var se = $('#aboutSerial');
+    se.textContent = serialBase;
+    if (!se.dataset.egg) {
+      se.dataset.egg = '1';
+      se.style.cursor = 'pointer';
+      se.addEventListener('click', serialEgg);
+    }
     var c = $('#aboutPic');
     var g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
