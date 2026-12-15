@@ -96,9 +96,9 @@ enum ClawdCreation {
     ///   v13：屈腿像原画那样立成一个倒 V，膝盖底下留出三角形的空当（不再填实）：大腿 2 格粗抬到膝盖，小腿收细落到伸直那条腿上
     private static let iconLegs = [R(6, -8, 4, 2, .shade), R(9, -9, 4, 2, .shade),
                                    R(12, -7, 2, 2, .shade), R(13, -5, 1, 2, .shade), R(14, -4, 1, 2, .shade),
-                                   R(6, -4, 5, 2), R(11, -3, 3, 2), R(14, -2, 3, 2), R(17, -1, 3, 2)]
+                                   R(-5, -4, 11, 1), R(6, -4, 5, 2), R(11, -3, 3, 2), R(14, -2, 3, 2), R(17, -1, 3, 2)]
     /// 图标抬手版本身下的坡面：屁股底下，再贴着伸直那条腿的底边往下走
-    private static let iconBank = [CGPoint(x: -24, y: -9.5), CGPoint(x: -18, y: -9), CGPoint(x: -12, y: -10), CGPoint(x: -6, y: -4),
+    private static let iconBank = [CGPoint(x: -24, y: -9.5), CGPoint(x: -18, y: -9), CGPoint(x: -12, y: -10), CGPoint(x: -6, y: -3),
                                    CGPoint(x: 6, y: -3.2), CGPoint(x: 10.5, y: -3), CGPoint(x: 13.5, y: -2), CGPoint(x: 16.5, y: -1),
                                    CGPoint(x: 20, y: 0), CGPoint(x: 23, y: 0.5)]
 
