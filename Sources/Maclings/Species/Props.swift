@@ -1276,10 +1276,10 @@ private struct Scene {
         let swell = k + (v > 0.6 && v < 1 ? sin((v - 0.6) / 0.4 * .pi) * 0.06 : 0)
         // 按身体框的比例再加一圈固定的余量：身子小而方的（Clawd）也能从背后、上面露出一大圈斗篷。
         // 中心只比身子稍微靠后、靠上，整团把身子和拖在后面的腿都兜在里面（原画里上帝整个人躺在斗篷里，只有伸出去的手臂露在外面）
-        // v5：一大个横着的椭圆"贝壳"，中心在身子后面 0.3 个身宽、往下 0.12 个身高，半径 0.8 个身宽 / 身高再加 6 点，
+        // v6：一大个横着的椭圆"贝壳"，中心在身子后面 0.2 个身宽、往下 0.1 个身高，半径 0.66 个身宽 / 0.78 个身高再加 6 点，
         // 把横着飞的身子和拖着的腿兜在里面，伸出去的手臂从前沿伸出来（Codex 横过来以后身体框很大，比例比 v4 小）
-        let rx = b.width * 0.8 + 6, ry = b.height * 0.8 + 6
-        let c = CGPoint(x: b.midX - dir * b.width * 0.3, y: b.midY - b.height * 0.12)
+        let rx = b.width * 0.66 + 6, ry = b.height * 0.78 + 6
+        let c = CGPoint(x: b.midX - dir * b.width * 0.2, y: b.midY - b.height * 0.1)
         // 从背后那一点鼓出来
         let root = CGPoint(x: c.x - dir * rx * 0.75, y: c.y)
         ctx.saveGState()

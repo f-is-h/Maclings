@@ -147,6 +147,8 @@ struct CodexRenderer: PetRenderer {
         var shoulderR: CGPoint?
         /// 半躺时身子靠着的坡面（点，脚底原点，最终坐标），原样交给挂载点 seat
         var seat: [CGPoint]?
+        /// 躯干往下（往胯那边）拉长多少（参考像素）。《创造亚当》v6 的上帝：横过来飞时身子拉成原画那种长条
+        var torsoStretch: CGFloat = 0
     }
 
     // MARK: - 原版的帧表
@@ -1111,14 +1113,18 @@ struct CodexRenderer: PetRenderer {
         let ref = { (p: CGPoint) in self.refPoint(w(p), pose, r, mirror: mirror) }
         // 腿：往后拖直、膝盖微弯，一上一下扑腾
         let kick = CGFloat(sin(pose.time * 3.2)) * 1.4 * u
-        let hipL = CGPoint(x: Self.hipX[0], y: Self.hipY), hipR = CGPoint(x: Self.hipX[1], y: Self.hipY)
-        let hangL = CGPoint(x: Self.hipX[0], y: 199), hangR = CGPoint(x: Self.hipX[1], y: 199)
+        // 躯干拉长（v6）：胯跟着往后挪，腿整体往后挪同样多
+        r.torsoStretch = Self.flyStretch * u
+        let st = r.torsoStretch
+        let back = st * k
+        let hipL = CGPoint(x: Self.hipX[0], y: Self.hipY + st), hipR = CGPoint(x: Self.hipX[1], y: Self.hipY + st)
+        let hangL = CGPoint(x: Self.hipX[0], y: 199 + st), hangR = CGPoint(x: Self.hipX[1], y: 199 + st)
         func leg(_ hip: CGPoint, _ hang: CGPoint, _ knee: CGPoint, _ foot: CGPoint) -> [CGPoint] {
             [hip, lerp(CGPoint(x: hip.x, y: 188), ref(knee), u), lerp(hang, ref(foot), u)]
         }
         let n = Self.flyNeck
-        r.legs = .chain(far: leg(hipL, hangL, CGPoint(x: n.x - 26, y: n.y + 1 + kick), CGPoint(x: n.x - 42, y: n.y - 4 + kick)),
-                        near: leg(hipR, hangR, CGPoint(x: n.x - 24, y: n.y - 8 - kick), CGPoint(x: n.x - 40, y: n.y - 14 - kick)))
+        r.legs = .chain(far: leg(hipL, hangL, CGPoint(x: n.x - 28 - back, y: n.y + 1 + kick), CGPoint(x: n.x - 47 - back, y: n.y - 3 + kick)),
+                        near: leg(hipR, hangR, CGPoint(x: n.x - 26 - back, y: n.y - 8 - kick), CGPoint(x: n.x - 45 - back, y: n.y - 13 - kick)))
         // 前手：肩膀在身子前下角，手臂笔直；指尖 → 食指 → 拳头，按最终坐标定好再换回骨架坐标
         let o = max(3, pose.pixelCell * 1.05 / k)
         let sh = CGPoint(x: Self.flyShoulder.x, y: Self.flyShoulder.y + bob)
@@ -1151,7 +1157,9 @@ struct CodexRenderer: PetRenderer {
     private static let flyShoulder = CGPoint(x: 6, y: 58)
     static let flyTipX: CGFloat = 50
     private static let flyFingerDir = CGVector(dx: 0.97, dy: -0.24)
-    private static let flyBackHand = CGPoint(x: -30, y: 96)
+    private static let flyBackHand = CGPoint(x: -38, y: 98)
+    /// 躯干拉长多少（参考像素）：平时躯干 34、腿 23；拉长 44 以后躯干加腿差不多是平时的两倍，横过来是原画那种长条
+    private static let flyStretch: CGFloat = 44
 
     /// 半躺伸手（亚当，v4 起 Codex 默认演）：照原画里亚当"斜躺的 V 字"摆，关节点按原画量出来
     /// （原画 1 像素 ≈ 0.42 点，原点在屁股正下方的地上（v5：v4 原点在脚尖，躺下时整个人往后滑 54 点））：
@@ -1418,7 +1426,7 @@ struct CodexRenderer: PetRenderer {
         let top = P(97, 31).applying(head)
         // 身体主体 = 云朵脑袋 + 小身体
         let headBox = rect(24, 30, 168, 141).applying(head)
-        let torso = rect(63, 142 - u, 129, 186 - u).applying(body)
+        let torso = rect(63, 142 - u, 129, 186 - u + rig.torsoStretch).applying(body)
         return PetAnchors(
             headTop: top,
             face: onScreen(100, 102),
@@ -1475,7 +1483,7 @@ struct CodexRenderer: PetRenderer {
         // 侧身时躯干收窄（侧面看更薄），往墙那边（+x）靠
         let narrow: CGFloat = 0   // 用户觉得躯干保持正面就好，只把腿画成侧面
         let bodyX0 = 63 + narrow * 1.2, bodyX1 = 129 - narrow * 0.8
-        let body = rect(bodyX0, 142 - up, bodyX1, 186 - up)
+        let body = rect(bodyX0, 142 - up, bodyX1, 186 - up + rig.torsoStretch)
         let bodyPath = CGPath(roundedRect: body, cornerWidth: R(18), cornerHeight: R(18), transform: nil)
         fillWithOutline(ctx, bodyPath, o) {
             ctx.drawLinearGradient(Self.bodyGradient, start: CGPoint(x: 0, y: body.maxY), end: CGPoint(x: 0, y: body.minY), options: [])

@@ -266,13 +266,13 @@ enum SnapshotAssets {
     /// 图标网格：1024 画布，824 × 824 的圆角方块，四边留 100，圆角约 185
     static let iconCanvas: CGFloat = 1024
     static let iconTile = CGRect(x: 100, y: 100, width: 824, height: 824)
-    /// 宠物 1 点画成几个图标像素（v5：对角线构图，亚当连同山坡在左下、上帝连同斗篷在右上，一起撑满方块）。
+    /// 宠物 1 点画成几个图标像素（v6：对角线构图，亚当连同山坡在左下、上帝连同斗篷在右上，沿对角线摆平衡）。
     /// MACLINGS_ICON_SCALE 可以临时改（试构图用）
-    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3.3)
-    /// 两个指尖之间那道缝的中点在图标里的位置（CG 坐标，y 向上；MACLINGS_ICON_FOCUS=x,y 临时改）：中间偏左、偏上
+    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3)
+    /// 两个指尖之间那道缝的中点在图标里的位置（CG 坐标，y 向上；MACLINGS_ICON_FOCUS=x,y 临时改）：略偏左下（v6 从 v5 的 (482, 545) 往左下挪，右上不再挤）
     static let iconFocus: CGPoint = {
         let v = (DevEnv["MACLINGS_ICON_FOCUS"] ?? "").split(separator: ",").compactMap { Double($0) }
-        return v.count == 2 ? CGPoint(x: v[0], y: v[1]) : CGPoint(x: 482, y: 545)
+        return v.count == 2 ? CGPoint(x: v[0], y: v[1]) : CGPoint(x: 470, y: 470)
     }()
     /// 图标里两只手臂朝对方额外倾斜多少（弧度，PetPose.creationTilt）：亚当的手微微往右上抬，上帝的手斜着往左下指
     static let iconAdamTilt: CGFloat = 0.1, iconGodTilt: CGFloat = 0.32
