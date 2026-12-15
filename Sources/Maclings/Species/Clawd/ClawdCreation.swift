@@ -89,11 +89,17 @@ enum ClawdCreation {
                                  R(10, -9, 2, 2, .shade), R(11, -7, 2, 2, .shade), R(11, -5, 2, 2, .shade)]
     /// 半躺的两条腿：远腿先画（被近腿盖住）
     private static let reclineLegs = farLeg + nearLeg
-    /// 图标抬手版本的两条腿（v9，粗细和 v7 一样）：伸直的那条整条往下摆一点，更顺着坡往下伸（每 2 格落 1 行、最后一段落到地面以下一行，
-    /// 搭在山坡上）；屈起的那条形状照旧，只是弯得小一点：膝盖低一行、大腿抬得更缓（每 2 格抬 1 行），脚收回来踩在伸直那条腿上
-    private static let iconLegs = [R(7, -7, 2, 1, .shade), R(8, -8, 3, 1, .shade), R(10, -9, 2, 1, .shade),
-                                   R(11, -8, 2, 2, .shade), R(12, -6, 2, 2, .shade), R(12, -4, 2, 3, .shade),
-                                   R(5, -5, 3, 2), R(7, -3, 3, 2), R(9, -2, 3, 2), R(11, -1, 4, 2)]
+    /// 图标抬手版本的两条腿（v10，只有图标用）：
+    /// - 屈起的那条（阴影色）大腿、小腿都是 2 格粗：大腿从屁股前上角斜着抬到膝盖，小腿往下收；
+    /// - 伸直的那条（身体色，2 格粗，画在前面）从屁股前下角出来，每 3 格落 1 行贴着坡面伸出去，坡面贴着它的底边走，
+    ///   把身子、两条腿之间原来空着的那块填上（不再悬在身子底下留一个洞）；屈腿大腿底下的空当也用阴影色填上，大腿比小腿粗
+    private static let iconLegs = [R(6, -8, 4, 2, .shade), R(9, -9, 3, 2, .shade), R(10, -7, 1, 1, .shade), R(8, -6, 3, 1, .shade), R(11, -5, 1, 1, .shade),
+                                   R(11, -7, 2, 2, .shade), R(12, -5, 2, 2, .shade), R(12, -3, 2, 1, .shade),
+                                   R(6, -5, 5, 2), R(11, -4, 3, 2), R(14, -3, 3, 2), R(17, -2, 3, 2)]
+    /// 图标抬手版本身下的坡面：屁股底下，再贴着伸直那条腿的底边往下走
+    private static let iconBank = [CGPoint(x: -24, y: -9.5), CGPoint(x: -18, y: -9), CGPoint(x: -12, y: -10), CGPoint(x: -6, y: -4),
+                                   CGPoint(x: 6, y: -3.2), CGPoint(x: 10.5, y: -3), CGPoint(x: 13.5, y: -2), CGPoint(x: 16.5, y: -1),
+                                   CGPoint(x: 20, y: 0), CGPoint(x: 23, y: 0.5)]
 
     /// 前手：从肩膀（第 3 段前沿下面）往右伸，微微往上抬一格，小臂搭在膝盖上，过了膝盖手腕一格一格往下垂，最后是指头。
     /// short：小臂短几格（还没伸到头）；longer：指头再往前探几格
@@ -139,16 +145,17 @@ enum ClawdCreation {
         let lean = raise ? leanHalf : leanFull
         let prop = raise ? propArmHalf : propArm
         let legs = raise ? iconLegs : reclineLegs
+        let lb = raise ? iconBank : bank
         let eL = raise ? (-9, -15) : (-11, -15), eR = raise ? (-1, -15) : (-3, -15)
         let hb = raise ? CGRect(x: -12, y: -16, width: 20, height: 11) : body
         // 手慢慢往前伸，手腕垂下来
         let half = Frame(parts: reclineBody(lean) + prop + legs + limpArm(short: 2, raise: raise),
                          eyeL: eL, eyeR: eR,
-                         tip: CGPoint(x: 15 + rx, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: hb, bank: bank)
+                         tip: CGPoint(x: 15 + rx, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: hb, bank: lb)
         // 伸到头：保持
         let reach = Frame(parts: reclineBody(lean) + prop + legs + limpArm(raise: raise),
                           eyeL: eL, eyeR: eR,
-                          tip: CGPoint(x: 17 + rx, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: hb, bank: bank)
+                          tip: CGPoint(x: 17 + rx, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: hb, bank: lb)
         // 呼一口气：脑袋那一段往下沉一格
         var breathe = reach
         breathe.parts = reclineBody(lean, sink: 1) + prop + legs + limpArm(raise: raise)
@@ -285,7 +292,9 @@ enum ClawdCreation {
 
     /// 这一帧身子靠着的坡面（格，相对脚底原点、y 向下，按朝右）；不是半躺或这一帧没有坡就返回 nil
     static func bank(_ pose: PetPose) -> [CGPoint]? {
-        guard case .intent(let i)? = pose.gesture, let tl = timelines[i] else { return nil }
+        guard case .intent(let i)? = pose.gesture, var tl = timelines[i] else { return nil }
+        // 图标的抬手版本有自己的坡面（和选帧 pick 用同一个判断）
+        if i == .reclineReach && pose.creationTilt > 0.01 { tl = reclineRaised }
         let f = tl.frame(at: pose.gestureTime).1
         return f.bank.isEmpty ? nil : f.bank
     }
