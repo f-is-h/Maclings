@@ -5,12 +5,13 @@ set -euo pipefail
 root="${0:A:h:h}"
 cd "$root"
 
-# MACLINGS_CONFIG=debug：打调试版（带调试菜单，能手动让宠物做特定动作），开发期间默认用这个
+# 默认打正式版（release）。MACLINGS_CONFIG=debug 打调试版（带调试菜单和 MACLINGS_ 调试开关），scripts/install.sh 日常开发用的就是它
 config="${MACLINGS_CONFIG:-release}"
 swift build -c "$config" --disable-sandbox --product Maclings
 bin_dir="$(swift build -c "$config" --disable-sandbox --show-bin-path)"
 
-app="$root/build/Maclings.app"
+# MACLINGS_APP_OUT：产物路径，默认 build/Maclings.app（scripts/release.sh 用它输出到 build/release/）
+app="${MACLINGS_APP_OUT:-$root/build/Maclings.app}"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Maclings" "$app/Contents/MacOS/Maclings"
