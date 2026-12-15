@@ -113,6 +113,9 @@ final class AudioOutput {
         return engine
     }
 
+    /// 立刻停掉所有正在响的声音（锁屏用）
+    func stopAll() { teardown() }
+
     private func teardown() {
         idleTimer?.invalidate()
         idleTimer = nil

@@ -112,11 +112,13 @@ final class SystemEvents {
         }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
             self?.locked = true
+            SoundEngine.shared.silenceNow()
             RunLog.write("🔒 锁屏")
             self?.userAway()
         }
         ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screensAsleep = true
+            SoundEngine.shared.silenceNow()
             RunLog.write("🖥 屏幕睡了")
             self?.userAway()
         }

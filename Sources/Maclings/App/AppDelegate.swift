@@ -138,18 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             fflush(stdout)
             exit(0)
         }
-        // 锁屏、屏幕睡眠时不出声
-        let dnc = DistributedNotificationCenter.default()
-        dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { _ in SoundEngine.shared.suppressed = true }
-        dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { _ in SoundEngine.shared.suppressed = false }
-        let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in SoundEngine.shared.suppressed = true }
-        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
-            // 唤醒后可能还在锁屏界面，解锁通知会再放开；这里只在没锁的情况下放开
-            if CGSessionCopyCurrentDictionary().flatMap({ ($0 as NSDictionary)["CGSSessionScreenIsLocked"] as? Bool }) != true {
-                SoundEngine.shared.suppressed = false
-            }
-        }
+        // 锁屏、屏幕睡眠时不出声：见 SoundEngine.suppressed，正在响的由 SystemEvents 停掉
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification,
                                                           object: nil, queue: .main) { [weak self] _ in
             self?.store.save()

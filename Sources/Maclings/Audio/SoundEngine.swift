@@ -56,8 +56,12 @@ final class SoundEngine {
     var enabled = UserDefaults.standard.object(forKey: "soundEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(enabled, forKey: "soundEnabled") }
     }
-    /// 锁屏、屏幕睡眠时临时静音（不改用户设置）
-    var suppressed = false
+    /// 锁屏、屏幕睡眠时一律不出声（不改用户设置）。
+    /// 每次出声前现查：通知可能漏掉（比如锁着屏时才启动），所以再直接问一次系统锁没锁。
+    var suppressed: Bool { SystemEvents.shared.unseen || SystemEvents.screenLocked }
+    /// 刚锁屏、屏幕刚睡：正在响的声音立刻停掉
+    func silenceNow() { if outputCreated { output.stopAll() } }
+    private var outputCreated = false
     /// 总音量 0…1
     /// 默认"很小声"；用户选过的档位会记住
     var volume: Float = {
@@ -119,7 +123,7 @@ final class SoundEngine {
     // 导出 WAV 走同一套渲染（renderCue / renderSpeech），不碰音频设备。
 
     /// 播放用的输出，第一次出声时才创建
-    private lazy var output = AudioOutput()
+    private lazy var output: AudioOutput = { outputCreated = true; return AudioOutput() }()
     private var cueCache = BufferCache(limit: 96)
     private var speechCache = BufferCache(limit: 24)
 
