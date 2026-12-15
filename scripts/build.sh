@@ -15,6 +15,8 @@ app="${MACLINGS_APP_OUT:-$root/build/Maclings.app}"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Maclings" "$app/Contents/MacOS/Maclings"
+# App 图标：Resources/Maclings.icns（由 scripts/make-icns.sh 从 Resources/AppIcon-1024.png 生成，换图标时重新生成再提交）
+cp "$root/Resources/Maclings.icns" "$app/Contents/Resources/Maclings.icns"
 
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -24,6 +26,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>xyz.fi5h.maclings</string>
 <key>CFBundleName</key><string>Maclings</string>
 <key>CFBundleDisplayName</key><string>Maclings</string>
+<key>CFBundleIconFile</key><string>Maclings</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.5.0</string>
 <key>CFBundleVersion</key><string>1</string>

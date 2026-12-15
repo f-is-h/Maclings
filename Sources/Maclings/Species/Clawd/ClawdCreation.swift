@@ -89,6 +89,11 @@ enum ClawdCreation {
                                  R(10, -9, 2, 2, .shade), R(11, -7, 2, 2, .shade), R(11, -5, 2, 2, .shade)]
     /// 半躺的两条腿：远腿先画（被近腿盖住）
     private static let reclineLegs = farLeg + nearLeg
+    /// 图标抬手版本的腿和屁股（v8）：屁股往下多一截（不再显得瘦），伸直的那条腿 3 格粗、往下放一格；
+    /// 屈起的那条腿收低，膝盖顶是平的 4 格（不那么尖）
+    private static let iconLegs = [R(7, -7, 3, 1, .shade), R(8, -8, 4, 1, .shade), R(11, -7, 2, 2, .shade), R(11, -5, 3, 1, .shade),
+                                   R(-5, -4, 12, 2),
+                                   R(5, -5, 3, 3), R(7, -4, 3, 3), R(9, -3, 3, 3), R(11, -2, 5, 3)]
 
     /// 前手：从肩膀（第 3 段前沿下面）往右伸，微微往上抬一格，小臂搭在膝盖上，过了膝盖手腕一格一格往下垂，最后是指头。
     /// short：小臂短几格（还没伸到头）；longer：指头再往前探几格
@@ -133,23 +138,24 @@ enum ClawdCreation {
         // 图标的抬手版本（v7）：上身少躺平一点（靠一半的身子），手臂往右上伸，小图标里身子不被挤扁
         let lean = raise ? leanHalf : leanFull
         let prop = raise ? propArmHalf : propArm
+        let legs = raise ? iconLegs : reclineLegs
         let eL = raise ? (-9, -15) : (-11, -15), eR = raise ? (-1, -15) : (-3, -15)
         let hb = raise ? CGRect(x: -12, y: -16, width: 20, height: 11) : body
         // 手慢慢往前伸，手腕垂下来
-        let half = Frame(parts: reclineBody(lean) + prop + reclineLegs + limpArm(short: 2, raise: raise),
+        let half = Frame(parts: reclineBody(lean) + prop + legs + limpArm(short: 2, raise: raise),
                          eyeL: eL, eyeR: eR,
                          tip: CGPoint(x: 15 + rx, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: hb, bank: bank)
         // 伸到头：保持
-        let reach = Frame(parts: reclineBody(lean) + prop + reclineLegs + limpArm(raise: raise),
+        let reach = Frame(parts: reclineBody(lean) + prop + legs + limpArm(raise: raise),
                           eyeL: eL, eyeR: eR,
                           tip: CGPoint(x: 17 + rx, y: -8.5 - rt), other: CGPoint(x: -18, y: -10), body: hb, bank: bank)
         // 呼一口气：脑袋那一段往下沉一格
         var breathe = reach
-        breathe.parts = reclineBody(lean, sink: 1) + prop + reclineLegs + limpArm(raise: raise)
+        breathe.parts = reclineBody(lean, sink: 1) + prop + legs + limpArm(raise: raise)
         breathe.eyeL = (eL.0, eL.1 + 1); breathe.eyeR = (eR.0, eR.1 + 1)
         // 指头往前探一下（快碰到了）
         var twitch = reach
-        twitch.parts = reclineBody(lean) + prop + reclineLegs + limpArm(longer: 1, raise: raise)
+        twitch.parts = reclineBody(lean) + prop + legs + limpArm(longer: 1, raise: raise)
         twitch.tip = CGPoint(x: 18 + rx, y: -8.5 - rt)
         // 指尖约定是 16.5 格（两只的手在同一高度），整个人连同身下的坡一起抬高 8 格，躺在一个小土丘顶上
         let up = lift(8)

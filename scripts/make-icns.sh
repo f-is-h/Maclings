@@ -3,7 +3,7 @@
 # 用法：scripts/make-icns.sh <1024 的 PNG> [输出的 .icns，默认 build/Maclings.icns]
 # 图标集里 16、32、128、256、512 各一份 1x 和 2x（icon_16x16.png、icon_16x16@2x.png …… icon_512x512@2x.png）。
 # 1024 的图标候选用 debug 版导出：MACLINGS_PIXEL=1 MACLINGS_ICON=<目录> .build/debug/Maclings（见 docs/DEVELOPMENT.md）。
-# 还没接进 scripts/build.sh：选定了用哪一张以后再接（Info.plist 也要加 CFBundleIconFile）。
+# 定稿的图标：scripts/make-icns.sh Resources/AppIcon-1024.png Resources/Maclings.icns，scripts/build.sh 会把它复制进 App（Info.plist 的 CFBundleIconFile）。
 set -euo pipefail
 
 src="${1:?用法：scripts/make-icns.sh <1024 的 PNG> [输出的 .icns]}"
