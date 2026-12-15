@@ -134,21 +134,34 @@ enum ClawdCreation {
         var twitch = reach
         twitch.parts = reclineBody(leanFull) + propArm + reclineLegs + limpArm(longer: 1)
         twitch.tip = CGPoint(x: 18, y: -8.5)
-        return Timeline(intro: [(0.1, squat), (0.14, sit), (0.16, lean2), (0.2, lean4), (0.24, half)],
-                        hold: [(1.5, reach), (0.5, breathe), (1.3, reach), (0.35, twitch), (0.9, reach)])
+        // v4：指尖约定抬到 16.5 格（和原画一样两只的手在同一高度），整个人连同身下的坡一起抬高 8 格，躺在一个小土丘顶上
+        // （v4 起默认是 Codex 演亚当，Clawd 只在角色互换时躺）
+        let up = lift(8)
+        return Timeline(intro: [(0.1, squat), (0.14, up(sit)), (0.16, up(lean2)), (0.2, up(lean4)), (0.24, up(half))],
+                        hold: [(1.5, up(reach)), (0.5, up(breathe)), (1.3, up(reach)), (0.35, up(twitch)), (0.9, up(reach))])
     }()
 
     // MARK: 飞来伸手（上帝）
+    //
+    // v4：照原画里的上帝（和 Codex 对调后 Clawd 默认演上帝）。按原画的关节点量出来的位置（原画 1 像素 ≈ 0.14 格）：
+    // - 身子横着（原版 16 × 12 的方块），头在前上方，像游泳一样往前飞；离地很高，指尖在 16.5 格（Intent.flyTipHeight）；
+    // - 身子在手臂上方（头比指尖高 9 格），前手从身子前沿下部（肩膀）几乎水平地笔直伸出去 11 格，攥成一个大一圈的拳头，最后一格是伸直的食指；
+    // - 两条腿从身子后下角往后下方拖（45° 的 2 格粗台阶，远的那条阴影色），脚在离地 4 格的地方；
+    // - 后手往后上方张开，搂着斗篷里的小天使（斗篷、小天使由道具层按挂载点画）。
+    // 原点是脚底在地面上的那一点，放在身子中间的正下方；指尖在 x = 20。
 
-    /// 飞着的身体和后面拖着的腿、往后扬的后手。flutter：腿扑腾的另一拍
+    /// 飞着的身子、拖着的两条腿、往后上方搂着的后手。flutter：腿扑腾的另一拍（远的那条腿往下多伸一格）
     private static func flyBody(flutter: Bool = false) -> [R] {
-        let legs = flutter ? [R(-14, -8, 6, 2, .shade), R(-11, -6, 3, 2)] : [R(-13, -8, 5, 2, .shade), R(-12, -6, 4, 2)]
-        let back = flutter ? R(-11, -15, 3, 3) : R(-11, -14, 3, 3)
-        return legs + [back, R(-8, -17, 16, 12)]
+        let f = flutter ? 1 : 0
+        let far = [R(-5, -16, 3, 2, .shade), R(-7, -14, 3, 2, .shade), R(-9, -12, 3, 2, .shade), R(-11, -10, 3, 2, .shade),
+                   R(-13, -8 + f, 3, 2, .shade), R(-15, -6 + f, 3, 2, .shade)]
+        let near = [R(-8, -17, 3, 2), R(-10, -15, 3, 2), R(-12, -13, 3, 2), R(-14, -11, 3, 2), R(-16, -9, 3, 2), R(-18, -7, 3, 2), R(-20, -5, 3, 2)]
+        let back = [R(-5, -30, 3, 2), R(-8, -31 - f, 3, 2)]
+        return far + back + [R(-7, -28, 16, 12)] + near
     }
 
-    /// 前手从肩膀（身体第 4～6 行）伸出去，一格一格往下斜，最后一格是伸直的食指
-    private static let godArm = [R(8, -13, 3, 3), R(11, -12, 3, 3), R(14, -11, 3, 3), R(17, -10, 2, 2), R(19, -9, 2, 1), R(21, -8, 1, 1)]
+    /// 前手：从身子前沿最下面两行（肩膀）水平地伸出去，和身子的底边连成一条线（不像从脸中间伸出来的鼻子），攥成大一圈的拳头，伸出一格食指
+    private static let godArm = [R(9, -18, 8, 2), R(17, -19, 2, 3), R(19, -17, 1, 1)]
 
     static let fly: Timeline = {
         let squat = Frame(parts: [R(-8, -2, 2, 2), R(-4, -2, 2, 2), R(2, -2, 2, 2), R(6, -2, 2, 2),
@@ -156,32 +169,31 @@ enum ClawdCreation {
                           eyeL: (-5, -12), eyeR: (5, -12),
                           tip: CGPoint(x: 12, y: -8), other: CGPoint(x: -12, y: -8), body: CGRect(x: -8, y: -14, width: 16, height: 12))
         // 往上一蹿：腿垂着，两手举起来
-        let jump = Frame(parts: [R(-8, -7, 2, 3), R(-4, -7, 2, 4), R(2, -7, 2, 4), R(6, -7, 2, 3),
-                                 R(-12, -20, 4, 4), R(8, -20, 4, 4), R(-8, -19, 16, 12)],
-                         eyeL: (-5, -17), eyeR: (5, -17),
-                         tip: CGPoint(x: 12, y: -18), other: CGPoint(x: -12, y: -18), body: CGRect(x: -8, y: -19, width: 16, height: 12))
-        // 停在空中：腿往后收，前手往前抬
-        let settle = Frame(parts: [R(-10, -6, 2, 3, .shade), R(-6, -6, 2, 3), R(-11, -14, 3, 3), R(8, -14, 4, 3), R(-8, -17, 16, 12)],
-                           eyeL: (-4, -15), eyeR: (6, -15),
-                           tip: CGPoint(x: 12, y: -12.5), other: CGPoint(x: -11, y: -13.5), body: CGRect(x: -8, y: -17, width: 16, height: 12))
-        // 腿往后拖直，手伸到一半
-        let half = Frame(parts: flyBody() + [R(8, -13, 3, 3), R(11, -12, 3, 3), R(14, -11, 2, 2)],
-                         eyeL: (-4, -15), eyeR: (6, -15),
-                         tip: CGPoint(x: 16, y: -10), other: CGPoint(x: -11, y: -13.5), body: CGRect(x: -8, y: -17, width: 16, height: 12))
+        let jump = Frame(parts: [R(-8, -13, 2, 3), R(-4, -13, 2, 4), R(2, -13, 2, 4), R(6, -13, 2, 3),
+                                 R(-12, -26, 4, 4), R(8, -26, 4, 4), R(-8, -25, 16, 12)],
+                         eyeL: (-5, -23), eyeR: (5, -23),
+                         tip: CGPoint(x: 12, y: -24), other: CGPoint(x: -12, y: -24), body: CGRect(x: -8, y: -25, width: 16, height: 12))
+        let body = CGRect(x: -7, y: -28, width: 16, height: 12)
+        // 停在空中：身子横过来，腿往后拖，前手收在胸前
+        let settle = Frame(parts: flyBody() + [R(9, -19, 3, 3)],
+                           eyeL: (-2, -26), eyeR: (6, -26),
+                           tip: CGPoint(x: 12, y: -17.5), other: CGPoint(x: -8, y: -30.5), body: body)
+        // 手伸到一半
+        let half = Frame(parts: flyBody() + [R(9, -18, 5, 2), R(14, -19, 2, 3)],
+                         eyeL: (-2, -26), eyeR: (6, -26),
+                         tip: CGPoint(x: 16, y: -17.5), other: CGPoint(x: -8, y: -30.5), body: body)
         // 伸直：保持，腿一扑一扑
         let reach = Frame(parts: flyBody() + godArm,
-                          eyeL: (-4, -15), eyeR: (6, -15),
-                          tip: CGPoint(x: 22, y: -7.5), other: CGPoint(x: -11, y: -13.5), body: CGRect(x: -8, y: -17, width: 16, height: 12))
+                          eyeL: (-2, -26), eyeR: (6, -26),
+                          tip: CGPoint(x: 20, y: -16.5), other: CGPoint(x: -8, y: -30.5), body: body)
         var flutter = reach
         flutter.parts = flyBody(flutter: true) + godArm
-        flutter.other = CGPoint(x: -11, y: -14.5)
-        // v3：半躺的指尖抬到 8.5 格，飞来的跟着抬到 9.5 格，飞到位以后整个人再高 2 格
-        let up = lift(2)
-        return Timeline(intro: [(0.1, squat), (0.12, jump), (0.14, up(settle)), (0.18, up(half))],
-                        hold: [(0.45, up(reach)), (0.45, up(flutter))])
+        flutter.other = CGPoint(x: -8, y: -31.5)
+        return Timeline(intro: [(0.1, squat), (0.12, jump), (0.14, settle), (0.18, half)],
+                        hold: [(0.45, reach), (0.45, flutter)])
     }()
 
-    /// 整帧往上挪 n 格（部件、眼睛、挂载点一起）
+    /// 整帧往上挪 n 格（部件、眼睛、挂载点、坡面一起）
     private static func lift(_ n: Int) -> (Frame) -> Frame {
         { f in
             var g = f
@@ -190,6 +202,7 @@ enum ClawdCreation {
             let d = CGFloat(n)
             g.tip.y -= d; g.other.y -= d
             g.body = f.body.offsetBy(dx: 0, dy: -d)
+            g.bank = f.bank.map { CGPoint(x: $0.x, y: $0.y - d) }
             return g
         }
     }
@@ -201,8 +214,9 @@ enum ClawdCreation {
     private static var cache: [String: ClawdSprites.Clip] = [:]
 
     /// 把一帧画成单帧 Clip（按姿势、帧号、眼睛样式缓存），挂载点用手动给的
-    static func clip(_ key: String, _ f: Frame, eyes: ClawdParts.Eyes) -> ClawdSprites.Clip {
-        let k = "\(key)|\(eyes.rawValue)"
+    /// outline：外面描一圈深色的格子（上帝裹在深红斗篷里，橙色身子和红色挤在一起时分不开）。指尖前面那一列不描，手尖还是食指那一格的外沿
+    static func clip(_ key: String, _ f: Frame, eyes: ClawdParts.Eyes, outline: Bool = false) -> ClawdSprites.Clip {
+        let k = "\(key)|\(eyes.rawValue)|\(outline)"
         if let c = cache[k] { return c }
         var px = [UInt8](repeating: 255, count: W * H)
         func put(_ r: R, _ ox: Int, _ oy: Int) {
@@ -213,6 +227,19 @@ enum ClawdCreation {
         for r in f.parts { put(r, AX, AY) }
         for (i, e) in [f.eyeL, f.eyeR].enumerated() {
             for r in ClawdParts.eye(eyes, left: i == 0) { put(r, AX + e.0, AY + e.1) }
+        }
+        if outline {
+            var out = px
+            let stop = AX + Int(f.tip.x.rounded(.down))
+            for y in 0..<H {
+                for x in 0..<min(W, stop) where px[y * W + x] == 255 {
+                    let near = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].contains { (a, b) in
+                        a >= 0 && a < W && b >= 0 && b < H && px[b * W + a] != 255
+                    }
+                    if near { out[y * W + x] = ClawdParts.Ink.eye.rawValue }
+                }
+            }
+            px = out
         }
         // 挂载点：格坐标 → 画布的边坐标
         func cv(_ p: CGPoint) -> CGPoint { CGPoint(x: CGFloat(AX) + p.x, y: CGFloat(AY) + p.y) }
@@ -245,6 +272,7 @@ enum ClawdCreation {
     static func pick(_ pose: PetPose, flip: Bool) -> ClaudeRenderer.Pick? {
         guard case .intent(let i)? = pose.gesture, let tl = timelines[i] else { return nil }
         let (idx, f) = tl.frame(at: pose.gestureTime)
-        return ClaudeRenderer.Pick(clip: clip("\(i.rawValue)#\(idx)", f, eyes: ClawdParts.eyes(for: pose)), frame: 0, flip: flip)
+        return ClaudeRenderer.Pick(clip: clip("\(i.rawValue)#\(idx)", f, eyes: ClawdParts.eyes(for: pose), outline: i == .flyReach),
+                                   frame: 0, flip: flip)
     }
 }

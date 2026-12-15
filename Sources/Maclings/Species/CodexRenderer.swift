@@ -95,7 +95,10 @@ struct CodexRenderer: PetRenderer {
     /// 腿：站着（原版的方块腿）、坐着（脚掌朝前摊开）、悬空耷拉（参数是晃动相位）、
     /// 0.3.0 的 feet：从屁股连到两个指定的脚（参考画布绝对坐标，画面左、右），front 决定画在身体前面还是后面
     /// stride：走路的两只脚，dx 是脚底相对胯往前多远、dy 是脚底离地多高（参考像素，朝右为前）
-    enum Legs { case stand, sit, dangle(CGFloat), feet(CGPoint, CGPoint, front: Bool), stride(CGVector, CGVector) }
+    /// chain（1.0.0《创造亚当》v4）：两条腿各是一串点（参考画布坐标，从胯开始），一段一段连起来，不受平时腿长的限制；
+    /// far 画在身体后面，near 画在身体前面
+    enum Legs { case stand, sit, dangle(CGFloat), feet(CGPoint, CGPoint, front: Bool), stride(CGVector, CGVector)
+        case chain(far: [CGPoint], near: [CGPoint]) }
 
     struct Rig {
         /// 整体抬高（参考像素，向上为正）
@@ -140,6 +143,10 @@ struct CodexRenderer: PetRenderer {
         /// 骨架右手攥成拳头、伸出一根食指：从拳头圆心往这个方向伸（参考像素，骨架坐标）。
         /// 有它时挂载点 hand 是食指尖的外沿
         var fingerR: CGVector?
+        /// 骨架右手的肩膀挪到别处（参考画布坐标）。《创造亚当》v4 的亚当：手臂从脑袋后面几乎水平地伸出去
+        var shoulderR: CGPoint?
+        /// 半躺时身子靠着的坡面（点，脚底原点，最终坐标），原样交给挂载点 seat
+        var seat: [CGPoint]?
     }
 
     // MARK: - 原版的帧表
@@ -1139,52 +1146,86 @@ struct CodexRenderer: PetRenderer {
     /// 上面这些位置是按指尖 22.5 点摆的；v3 指尖约定抬高以后，整个人跟着往上挪同样多
     private static let flyRise: CGFloat = Intent.flyTipHeight - 22.5
 
-    /// 半躺伸手（亚当）：坐到地上，整个人绕屁股后沿往后仰（绕脚底原点转的话，身子后半截会沉进地里），
-    /// 后手（骨架左手）往后撑在地上；骨架右腿膝盖曲起来，左腿往前伸；前手（骨架右手）懒懒地往前抬，
-    /// 手腕软软地垂下来、拳头耷拉着，伸出的食指尖外沿落在 (29, reclineTipHeight)；脑袋跟着往后仰，眯着眼看前上方。
-    /// 0～0.35 秒坐下去，0.25～0.7 秒往后靠，0.6～1.1 秒手抬起来，之后保持（慢慢呼吸）
+    /// 半躺伸手（亚当，v4 起 Codex 默认演）：照原画里亚当"斜躺的 V 字"摆，关节点按原画量出来
+    /// （原画 1 像素 ≈ 0.42 点，原点是伸直那条腿的脚尖、在地上）：
+    /// - 屁股坐在身后的坡上（挂载点 seat，道具层画），上身往后靠 0.3 弧度，大脑袋再往后仰一点、看着前上方的上帝；
+    /// - 后手（骨架左手）胳膊肘撑在左后方的坡上；
+    /// - 前手（骨架右手）从脑袋右后方（肩膀，藏在脑袋后面）几乎水平地伸出去，手腕软软地垂着，食指尖外沿在
+    ///   (creationTipX, reclineTipHeight)；
+    /// - 远的那条腿（画在身子后面）膝盖曲起、顶在伸出去的手臂下面，脚收回来；近的那条腿顺着坡往右下伸直、膝盖微弯，脚尖在原点。
+    /// 腿比平时长得多（原画的比例），用 .chain 一段一段画，不受平时腿长的限制。
+    /// 0～0.7 秒往后坐、躺下去，0.6～1.1 秒手抬起来，之后保持（慢慢呼吸）
     private func reclineReachRig(_ pose: PetPose) -> (Rig, Bool) {
         let f: CGFloat = pose.facing >= 0 ? 1 : -1
         let k = Self.k
         let t = pose.gestureTime
-        let sit = smooth(CGFloat(t / 0.35))
-        let lean = smooth(CGFloat((t - 0.25) / 0.45))
+        let lie = smooth(CGFloat(t / 0.7))
         let reach = smooth(CGFloat((t - 0.6) / 0.5))
-        var r = Rig(squat: 13 * sit)
-        // 绕身子后下角往后仰，慢慢呼吸；整个往前挪一点，让脚底原点还在身子下面
-        let beta = (0.72 + CGFloat(sin(pose.time * 1.6)) * 0.012) * lean
-        let pivot = P(70, 199)
-        let local = CGAffineTransform(translationX: -pivot.x, y: -pivot.y)
+        let breath = CGFloat(sin(pose.time * 1.6)) * 0.4 * lie
+        var r = Rig()
+        // 身子：屁股中心挪到 hip，上身往后靠 beta；脖子的位置由屁股和上身长度倒推
+        let beta = Self.adamLean * lie
+        let neck0 = P(96, 140)
+        let torso = (Self.hipY - 140) * k
+        let hip = lerp(P(96, Self.hipY), Self.adamHip, lie)
+        let neck = CGPoint(x: hip.x - torso * sin(beta), y: hip.y + torso * cos(beta) + breath)
+        let local = CGAffineTransform(translationX: -neck0.x, y: -neck0.y)
             .concatenating(CGAffineTransform(rotationAngle: beta))
-            .concatenating(CGAffineTransform(translationX: pivot.x + 6 * lean, y: pivot.y))
+            .concatenating(CGAffineTransform(translationX: neck.x, y: neck.y))
         r.pre = facingPre(local, f)
-        r.headTilt = -0.22 * lean
-        r.look = CGVector(dx: 0.65 * lean, dy: 0.45 * lean)
-        r.face = pose.eyeOpen < 0.5 ? .blink : (lean < 0.5 ? .prompt : .flat)
+        // 脑袋再往后仰一点，脸朝前上方（上帝）
+        r.headTilt = (Self.adamHeadBack - Self.adamLean) * lie
+        r.look = CGVector(dx: 0.7 * lie, dy: 0.35 * lie)
+        r.face = pose.eyeOpen < 0.5 ? .blink : (lie < 0.5 ? .prompt : .flat)
         if let e = expressionFace(pose.expression), pose.expression != .normal { r.face = e }
         let mirror = f < 0
         let w = { (p: CGPoint) in CGPoint(x: f * p.x, y: p.y) }
-        // 腿：左腿往前伸直，右腿膝盖往上曲（膝盖顶的方向是骨架 +x，往后仰以后正好朝右上）
-        r.legs = .feet(refPoint(w(CGPoint(x: lerp(-4, 6, sit), y: 1.4)), pose, r, mirror: mirror),
-                       refPoint(w(CGPoint(x: lerp(5, 11, sit), y: 2.5)), pose, r, mirror: mirror), front: true)
-        r.legL = (0, 0); r.legR = (0, 0)
-        // 后手往后撑到地上
-        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), CGPoint(x: -20, y: 2.0), lean)), pose, r, mirror: mirror)
-        // 前手：指尖 → 食指 → 耷拉下去的拳头 → 手腕，按最终坐标倒推
+        let ref = { (p: CGPoint) in self.refPoint(w(p), pose, r, mirror: mirror) }
+        // 腿：从两个胯出发，一段一段连到膝盖、脚（参考坐标）。起身前按站着的样子（胯 → 脚底）
+        let hipL = CGPoint(x: Self.hipX[0], y: Self.hipY), hipR = CGPoint(x: Self.hipX[1], y: Self.hipY)
+        let standL = CGPoint(x: Self.hipX[0], y: 199), standR = CGPoint(x: Self.hipX[1], y: 199)
+        func mix(_ a: CGPoint, _ b: CGPoint) -> CGPoint { lerp(a, b, lie) }
+        let farKnee = mix(CGPoint(x: Self.hipX[0], y: 188), ref(Self.adamKnee))
+        let farFoot = mix(standL, ref(Self.adamFarFoot))
+        let nearKnee = mix(CGPoint(x: Self.hipX[1], y: 188), ref(Self.adamNearKnee))
+        let nearFoot = mix(standR, ref(CGPoint(x: 0, y: 0)))
+        r.legs = .chain(far: [hipL, farKnee, farFoot], near: [hipR, nearKnee, nearFoot])
+        // 后手：胳膊肘撑在左后方的坡上
+        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), Self.adamElbow, lie)), pose, r, mirror: mirror)
+        // 前手：肩膀挪到脑袋右后方（藏在脑袋后面），手臂几乎水平；指尖 → 食指 → 耷拉下去的拳头 → 手腕，按最终坐标倒推
         let o = max(3, pose.pixelCell * 1.05 / k)
-        let chain = pointerChain(tip: CGPoint(x: 29, y: Intent.reclineTipHeight), dir: CGVector(dx: 0.87, dy: -0.5), finger: 17, o: o)
-        let wrist = CGPoint(x: chain.fist.x - 2.4, y: chain.fist.y + 3.2)
+        let chain = pointerChain(tip: CGPoint(x: Self.creationTipX, y: Intent.reclineTipHeight + breath * 0.3),
+                                 dir: CGVector(dx: 0.95, dy: -0.3), finger: 17, o: o)
+        let wrist = CGPoint(x: chain.fist.x - 3, y: chain.fist.y + 1.6)
         let rest = CGPoint(x: 13.7, y: 8.7)
         let wr = lerp(rest, wrist, reach)
+        r.shoulderR = lie > 0.3 ? ref(Self.adamShoulder) : nil
         r.armR = pin(w(wr), pose, r, mirror: mirror)
-        let a = refPoint(w(wr), pose, r, mirror: mirror)
-        let b = refPoint(w(lerp(rest, chain.fist, reach)), pose, r, mirror: mirror)
-        let c = refPoint(w(lerp(rest, chain.fingerEnd, reach)), pose, r, mirror: mirror)
+        let a = ref(wr)
+        let b = ref(lerp(rest, chain.fist, reach))
+        let c = ref(lerp(rest, chain.fingerEnd, reach))
         r.wristR = CGVector(dx: b.x - a.x, dy: b.y - a.y)
         let g = smooth((reach - 0.5) / 0.5)
         r.fingerR = CGVector(dx: (c.x - b.x) * g, dy: (c.y - b.y) * g)
+        // 身后的坡（道具层画）：胳膊肘、屁股、伸直那条腿的底下
+        r.seat = Self.adamSeat.map { w($0) }
         return (r, mirror)
     }
+
+    /// 亚当的关节点（点，朝右写，原点是伸直那条腿的脚尖）：按原画量出来，原画 1 像素 ≈ 0.42 点。
+    /// 原画里（500 × 227 那张）：头 (60, 75)、肩 (95, 95)、指尖 (185, 100)、膝 (125, 125)、肘 (20, 163)、脚 (210, 216)
+    static let creationTipX: CGFloat = -10
+    private static let adamLean: CGFloat = 0.3
+    private static let adamHeadBack: CGFloat = 0.12
+    private static let adamHip = CGPoint(x: -54, y: 24)
+    private static let adamShoulder = CGPoint(x: -42, y: 50)
+    private static let adamKnee = CGPoint(x: -31, y: 41)
+    private static let adamFarFoot = CGPoint(x: -24, y: 14)
+    private static let adamNearKnee = CGPoint(x: -25, y: 11)
+    private static let adamElbow = CGPoint(x: -80, y: 21)
+    /// 身后那道坡的顶面（从后往前）
+    private static let adamSeat = [CGPoint(x: -100, y: 18), CGPoint(x: -80, y: 17.5), CGPoint(x: -64, y: 16.5),
+                                   CGPoint(x: -40, y: 14), CGPoint(x: -24, y: 7.5), CGPoint(x: 3, y: 0)]
 
     /// 坐着、被背着时的上半身：正在做的整段动作
     private func upperBody(_ pose: PetPose) -> (Rig, Bool)? {
@@ -1377,7 +1418,8 @@ struct CodexRenderer: PetRenderer {
             hand: handPt,
             otherHand: otherPt,
             back: top,
-            body: headBox.union(torso)
+            body: headBox.union(torso),
+            seat: rig.seat
         )
     }
 
@@ -1410,6 +1452,7 @@ struct CodexRenderer: PetRenderer {
         case .stand: drawStandingLegs(ctx, rig, pose: pose, o: o)
         case .stride(let a, let b): drawStrideLegs(ctx, a, b, up: up, o: o)
         case .sit, .dangle: break  // 坐着、耷拉的腿画在身体前面
+        case .chain(let far, _): drawLegChain(ctx, far, o: o, color: Self.farLimb)
         case .feet(let a, let b, let front):
             if !front { drawFeetLegs(ctx, a, b, up: up, o: o) }
             else if rig.legSide > 0.5 { drawFeetLeg(ctx, -1, a, side: rig.legSide, up: up, o: o, far: true) }
@@ -1417,7 +1460,7 @@ struct CodexRenderer: PetRenderer {
 
         // 身后的手
         drawArm(ctx, rig.armL, side: -1, up: up, o: o, front: false)
-        drawArm(ctx, rig.armR, side: 1, up: up, o: o, front: false, force: rig.armRFront)
+        drawArm(ctx, rig.armR, side: 1, up: up, o: o, front: false, force: rig.armRFront, shoulder: rig.shoulderR)
         if !(rig.armR.inFront || rig.armRFront) { drawPointer(ctx, rig, up: up, o: o) }
 
         // 身体
@@ -1455,6 +1498,7 @@ struct CodexRenderer: PetRenderer {
 
         switch rig.legs {
         case .stand, .stride: break
+        case .chain(_, let near): drawLegChain(ctx, near, o: o)
         case .sit: drawSittingLegs(ctx, up: up, o: o)
         case .dangle(let ph): drawDanglingLegs(ctx, up: up, phase: ph, o: o)
         case .feet(let a, let b, let front):
@@ -1497,7 +1541,7 @@ struct CodexRenderer: PetRenderer {
 
         // 身前的手（抱头、托下巴、打字、捂耳朵……）
         drawArm(ctx, rig.armL, side: -1, up: up, o: o, front: true)
-        drawArm(ctx, rig.armR, side: 1, up: up, o: o, front: true, force: rig.armRFront)
+        drawArm(ctx, rig.armR, side: 1, up: up, o: o, front: true, force: rig.armRFront, shoulder: rig.shoulderR)
         if rig.armR.inFront || rig.armRFront { drawPointer(ctx, rig, up: up, o: o) }
         if rig.gripFront {
             for (arm, side) in [(rig.armL, CGFloat(-1)), (rig.armR, 1)] {
@@ -1582,6 +1626,26 @@ struct CodexRenderer: PetRenderer {
         ctx.setFillColor(color ?? Self.bodyBottom)
         for p in segs {
             ctx.saveGState(); ctx.addPath(p); ctx.clip(); ctx.fill(p.boundingBoxOfPath); ctx.restoreGState()
+        }
+        ctx.restoreGState()
+    }
+
+    /// 一串点连成的腿（.chain）：先画完所有段的描边再填色，关节处没有缝
+    private func drawLegChain(_ ctx: CGContext, _ pts: [CGPoint], o: CGFloat, color: CGColor? = nil) {
+        guard pts.count >= 2 else { return }
+        let segs = zip(pts, pts.dropFirst()).map { legSegment($0, $1) }
+        ctx.saveGState()
+        ctx.setStrokeColor(Self.outline)
+        ctx.setLineWidth(R(o) * 2)
+        ctx.setLineJoin(.round)
+        for p in segs { ctx.addPath(p); ctx.strokePath() }
+        ctx.setFillColor(color ?? Self.bodyBottom)
+        for p in segs {
+            ctx.saveGState(); ctx.addPath(p); ctx.clip(); ctx.fill(p.boundingBoxOfPath); ctx.restoreGState()
+        }
+        // 关节处补一个圆，弯折的地方不露出方角
+        for q in pts.dropFirst().dropLast() {
+            ctx.fillEllipse(in: circle(q.x, q.y, Self.legWidth / 2))
         }
         ctx.restoreGState()
     }
@@ -1702,9 +1766,11 @@ struct CodexRenderer: PetRenderer {
     }
 
     /// 手臂是一段从肩膀到手的胶囊。side：-1 画面左，1 画面右
-    private func drawArm(_ ctx: CGContext, _ arm: Arm, side: CGFloat, up: CGFloat, o: CGFloat, front: Bool, force: Bool = false) {
+    private func drawArm(_ ctx: CGContext, _ arm: Arm, side: CGFloat, up: CGFloat, o: CGFloat, front: Bool, force: Bool = false,
+                         shoulder moved: CGPoint? = nil) {
         guard (arm.inFront || force) == front else { return }
-        let (shoulder, hand) = handPoint(arm, side: side, up: up)
+        var (shoulder, hand) = handPoint(arm, side: side, up: up)
+        if let m = moved { shoulder = m }
         if case .typing = arm {
             // 打字：只露出搭在键盘边上的小手
             let c = circle(hand.x, hand.y, 9)

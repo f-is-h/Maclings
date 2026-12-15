@@ -1248,7 +1248,7 @@ private struct Scene {
         guard let first = seat.first, let last = seat.last else { return }
         let grow = min(1, max(0, CGFloat(pose.gestureTime) / 0.3))
         let k = grow * grow * (3 - 2 * grow)
-        let back = first.x - (last.x - first.x) * 0.3
+        let back = first.x - (last.x - first.x) * 0.15
         let top = seat.map { CGPoint(x: $0.x, y: $0.y * k) }
         let path = CGMutablePath()
         path.move(to: CGPoint(x: back, y: 0))
@@ -1276,8 +1276,10 @@ private struct Scene {
         let swell = k + (v > 0.6 && v < 1 ? sin((v - 0.6) / 0.4 * .pi) * 0.06 : 0)
         // 按身体框的比例再加一圈固定的余量：身子小而方的（Clawd）也能从背后、上面露出一大圈斗篷。
         // 中心只比身子稍微靠后、靠上，整团把身子和拖在后面的腿都兜在里面（原画里上帝整个人躺在斗篷里，只有伸出去的手臂露在外面）
-        let rx = b.width * 0.62 + 12, ry = b.height * 0.5 + 11
-        let c = CGPoint(x: b.midX - dir * b.width * 0.2, y: b.midY + b.height * 0.12)
+        // v4：照原画量的（上帝是 Clawd 时）：一大个横着的椭圆"贝壳"，中心在身子后面 0.34 个身宽、往下 0.45 个身高，
+        // 前沿在伸出去的手臂中段，底边和拖着的脚一样低，上帝躺在兜子前沿的下半部
+        let rx = b.width * 1.0 + 4, ry = b.height * 0.98 + 2
+        let c = CGPoint(x: b.midX - dir * b.width * 0.34, y: b.midY - b.height * 0.45)
         // 从背后那一点鼓出来
         let root = CGPoint(x: c.x - dir * rx * 0.75, y: c.y)
         ctx.saveGState()
@@ -1305,6 +1307,13 @@ private struct Scene {
             if i == 0 { shell.move(to: pt) } else { shell.addLine(to: pt) }
         }
         shell.closeSubpath()
+        // 底下拖出来的一条青绿飘带（原画里斗篷下面那条）
+        let sash = CGMutablePath()
+        sash.move(to: CGPoint(x: -dir * rx * 0.1, y: -ry * 0.7))
+        sash.addCurve(to: CGPoint(x: -dir * rx * 1.08, y: -ry * 1.02 + sin(t * 1.7) * 1.5),
+                      control1: CGPoint(x: -dir * rx * 0.5, y: -ry * 1.05), control2: CGPoint(x: -dir * rx * 0.75, y: -ry * 0.7))
+        p.stroke(sash, Pal.outline, width: ry * 0.16 + (p.px ? p.s * 2 : 1.6))
+        p.stroke(sash, Pal.sash, width: ry * 0.16)
         p.fillStroke(shell, fill: Pal.cloak)
         // 衬里：里面一大块背光的深红（外面只留一圈亮红的边），身子不管什么颜色都压得住；再画几道布褶
         ctx.saveGState()
@@ -1600,11 +1609,12 @@ enum Pal {
     static let holdYellow = rgb(0xf2cf4a)
     static let holdPink = rgb(0xee7fa6)
     /// 《创造亚当》：红斗篷、衬里、布褶、小天使的脸和腮红，指尖的电光
-    static let cloak = rgb(0xd5483c)
+    static let cloak = rgb(0x9c2f27)
+    static let sash = rgb(0x5fa89a)
     static let bank = rgb(0x9a8358)
     static let bankTop = rgb(0x7f9a4e)
-    static let cloakDark = rgb(0x9a2c25)
-    static let cloakFold = rgb(0x7a1f1a)
+    static let cloakDark = rgb(0x5e1813)
+    static let cloakFold = rgb(0x3e0f0c)
     static let cherub = rgb(0xf9d3b4)
     static let cherubBlush = rgb(0xf08c8c)
     static let zapBolt = rgb(0xfff07a)

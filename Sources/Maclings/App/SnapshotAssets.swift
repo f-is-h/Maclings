@@ -243,38 +243,43 @@ enum SnapshotAssets {
 
     // MARK: - App 图标（致敬米开朗基罗《创造亚当》，西斯廷天顶画，公有领域）
 
-    /// 一种配色：天空（从下往上几段颜色）、山坡和坡顶的亮边、上帝身后的光、天上要不要撒几颗小星星
+    /// 一种配色：背景（从下往上几段颜色；默认是原画的灰泥墙面）、地面和坡沿的亮边、亚当背后的青绿土丘、上帝身后的光、要不要撒几颗小星星
     struct IconStyle {
         let name: String, title: String
         let sky: [(UInt32, CGFloat)]
         let hill: UInt32, hillTop: UInt32, hillShade: UInt32
+        /// 亚当背后坡沿上的青绿色土丘
+        let mound: UInt32
         let glow: UInt32
-        /// 低低的一线远山（偏冷）
-        let far: UInt32
         var stars = false
     }
 
     static let iconStyles: [IconStyle] = [
-        IconStyle(name: "fresco", title: "壁画米色", sky: [(0xdcc497, 0), (0xf4e8cc, 1)],
-                  hill: 0x8f8a5c, hillTop: 0xa3a96e, hillShade: 0x6e6544, glow: 0xfffaea, far: 0xc9cfc8),
+        // 默认：原画的灰泥墙面（米灰），土是偏暖的褐绿
+        IconStyle(name: "fresco", title: "灰泥壁画", sky: [(0xd6ccb7, 0), (0xe8e1d1, 1)],
+                  hill: 0x9c8d68, hillTop: 0xb3a77f, hillShade: 0x75684a, mound: 0x6e9888, glow: 0xfbf6e8),
         IconStyle(name: "sky", title: "天空蓝", sky: [(0xdff2ff, 0), (0x76bff2, 1)],
-                  hill: 0x7f9a55, hillTop: 0x9cba6a, hillShade: 0x5f7140, glow: 0xffffff, far: 0xb7d3e3),
+                  hill: 0x8f8a5c, hillTop: 0xa9aa72, hillShade: 0x6e6544, mound: 0x6fa88a, glow: 0xffffff),
         // 黄昏：地平线一道橙光，往上很快变成紫蓝（橙色的 Clawd 衬在紫色上才看得清，整片暖色会把它吃掉）
         IconStyle(name: "dusk", title: "暖色黄昏", sky: [(0xffb27a, 0), (0xe08a92, 0.28), (0x7a5aa8, 0.6), (0x3b3478, 1)],
-                  hill: 0x4f5c39, hillTop: 0x6d7849, hillShade: 0x3f4a2d, glow: 0xffd9a8, far: 0x8a6f9a, stars: true),
+                  hill: 0x4f5c39, hillTop: 0x6d7849, hillShade: 0x3f4a2d, mound: 0x3f5f58, glow: 0xffd9a8, stars: true),
     ]
 
     /// 图标网格：1024 画布，824 × 824 的圆角方块，四边留 100，圆角约 185
     static let iconCanvas: CGFloat = 1024
     static let iconTile = CGRect(x: 100, y: 100, width: 824, height: 824)
-    /// 宠物 1 点画成几个图标像素。3.25：亚当撑地的胳膊肘和上帝整团斗篷都在圆角方块里，32 像素下也认得出两个小家伙
-    /// （v2 的两个姿势比 v1 舒展，3.5 会把两头裁掉）。MACLINGS_ICON_SCALE 可以临时改（试构图用）
-    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3.25)
-    /// 两个指尖之间那道缝的中点在图标里的位置（MACLINGS_ICON_FOCUS=x,y 临时改）
+    /// 宠物 1 点画成几个图标像素（v4：3.75。原画按 iconPaintingScale 缩下来，亚当从胳膊肘到脚尖、上帝连同斗篷正好撑满方块的宽，
+    /// 斗篷最右边一点被圆角裁掉）。MACLINGS_ICON_SCALE 可以临时改（试构图用）
+    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3.75)
+    /// 两个指尖之间那道缝的中点在图标里的位置（CG 坐标，y 向上；MACLINGS_ICON_FOCUS=x,y 临时改）：正中略偏左，和原画一样
     static let iconFocus: CGPoint = {
         let v = (DevEnv["MACLINGS_ICON_FOCUS"] ?? "").split(separator: ",").compactMap { Double($0) }
-        return v.count == 2 ? CGPoint(x: v[0], y: v[1]) : CGPoint(x: 532, y: 506)
+        return v.count == 2 ? CGPoint(x: v[0], y: v[1]) : CGPoint(x: 432, y: 590)
     }()
+    /// 原画（500 × 227 的参考图，整幅《创造亚当》）1 像素 = 多少点。两只的姿势关节点都是按它从原画量出来的
+    static let iconPaintingScale: CGFloat = 0.42
+    /// 原画里两根手指之间那道缝的中点（像素，左上原点）
+    static let iconPaintingGap = CGPoint(x: 197.5, y: 102)
 
     /// MACLINGS_ICON=<目录>：每种配色一张 1024 的 icon-<名字>.png，再出一张 compare.png（每种一行：256、128、64、32、16，
     /// 都从 1024 那张一半一半缩下来，和 iconutil / sips 做 .icns 时一样，不按小倍率重画）
@@ -355,8 +360,8 @@ enum SnapshotAssets {
             }
         }
 
-        // 站位：Clawd 演亚当（朝右），Codex 演上帝（朝左），两个指尖的中点落在 iconFocus
-        let adam = SpeciesRegistry.claude, god = SpeciesRegistry.codex
+        // 站位（v4）：Codex 演亚当（朝右），Clawd 演上帝（朝左），两个指尖的中点落在 iconFocus
+        let adam = SpeciesRegistry.codex, god = SpeciesRegistry.claude
         let S = iconScale
         var ap = CreationLayout.holdPose(.reclineReach, facing: 1)
         var gp = CreationLayout.holdPose(.flyReach, facing: -1)
@@ -365,93 +370,75 @@ enum SnapshotAssets {
         let gt = god.renderer.anchors(for: gp, metrics: god.metrics).hand
         let gap = CreationLayout.gap
         let f = iconFocus
-        // 亚当的原点：手尖在缝的左边；上帝的原点：和 App 里一样隔 godX，横向对齐到 Codex 像素感的格子
-        // （格子是整数个图标像素，原点落在格线上，像素感就不用再挪，手尖和挂载点一致）
-        let ax = (f.x - (at.x + gap / 2) * S).rounded()
-        let ay = (f.y - (at.y + gt.y) / 2 * S).rounded()
+        // 亚当的原点：手尖在缝的左边，横向、纵向都对齐到 Codex 像素感的格子（原点落在格线上，像素感就不用再挪，手尖和挂载点一致）；
+        // 上帝的原点：和 App 里一样隔 godX
         let cell = max(1, (S * PixelArt.size).rounded())
-        let gx = ((ax + CreationLayout.godX(adam: adam, god: god, dir: 1) * S) / cell).rounded() * cell
+        let ax = ((f.x - (at.x + gap / 2) * S) / cell).rounded() * cell
+        let ay = ((f.y - (at.y + gt.y) / 2 * S) / cell).rounded() * cell
+        let gx = (ax + CreationLayout.godX(adam: adam, god: god, dir: 1) * S).rounded()
         let gy = ay
+        // 原画（500 × 227 那张）里的一点 → 图标坐标：原画两根手指之间的缝对到 f，1 像素 = iconPaintingScale 点
+        let k = S * iconPaintingScale
+        func fresco(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: f.x + (x - iconPaintingGap.x) * k, y: f.y - (y - iconPaintingGap.y) * k) }
 
-        // 上帝身后的光：一大团柔和的亮光
-        let glowC = CGPoint(x: gx + 6 * S, y: gy + 52 * S)
+        // 上帝身后一团柔和的亮光
+        let glowC = fresco(380, 90)
         let glow = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                              colors: [Pal.rgb(st.glow, 0.85), Pal.rgb(st.glow, 0)] as CFArray, locations: [0, 1])!
-        ctx.drawRadialGradient(glow, startCenter: glowC, startRadius: 0, endCenter: glowC, endRadius: 330, options: [])
+                              colors: [Pal.rgb(st.glow, 0.7), Pal.rgb(st.glow, 0)] as CFArray, locations: [0, 1])!
+        ctx.drawRadialGradient(glow, startCenter: glowC, startRadius: 0, endCenter: glowC, endRadius: 300, options: [])
 
-        // 远景：很低的一道偏冷的地平线（原画里亚当的坡后面、上帝底下是一大片空着的天，远处只有一线淡淡的远山）
-        let far = CGMutablePath()
-        far.move(to: CGPoint(x: tile.minX - 10, y: tile.minY - 10))
-        far.addLine(to: CGPoint(x: tile.minX - 10, y: tile.minY + 110))
-        far.addCurve(to: CGPoint(x: tile.maxX + 10, y: tile.minY + 96),
-                     control1: CGPoint(x: tile.minX + 300, y: tile.minY + 150), control2: CGPoint(x: tile.maxX - 220, y: tile.minY + 80))
-        far.addLine(to: CGPoint(x: tile.maxX + 10, y: tile.minY - 10))
-        far.closeSubpath()
-        ctx.addPath(far); ctx.setFillColor(Pal.rgb(st.far)); ctx.fillPath()
-
-        // 山坡：照原画，亚当身下是一道从左上往右下落的土坡，坡面就是半躺姿势的挂载点 seat（和 App 里那道小土坡同一条线，
-        // 胳膊肘、屁股、伸直的那条腿都搭在坡面上）；坡顶在亚当肩背的左上方、出了画面，
-        // 坡的右边沿在亚当脚下面往下断开，右边一大片是空着的天（上帝在天上）
-        let seat = (adam.renderer.anchors(for: ap, metrics: adam.metrics).seat ?? [CGPoint(x: -60, y: 24), CGPoint(x: 54, y: 0)])
-            .map { CGPoint(x: ax + $0.x * S, y: ay + $0.y * S) }
-        let s0 = seat[0], s1 = seat[seat.count - 1]
-        let hill = CGMutablePath()
-        hill.move(to: CGPoint(x: tile.minX - 10, y: tile.minY - 10))
-        // 坡顶：从画面左边很高的地方，顺着坡的斜度落到胳膊肘底下
-        hill.addLine(to: CGPoint(x: tile.minX - 10, y: s0.y + (s0.x - tile.minX + 10) * 0.9 + 20))
-        hill.addQuadCurve(to: s0, control: CGPoint(x: s0.x - 40, y: s0.y + 26))
-        for q in seat.dropFirst() { hill.addLine(to: q) }
-        // 坡的右边沿：过了脚尖一点，往下断开（参差的岩壁），往左下收进去，右下让给天空
-        hill.addLine(to: CGPoint(x: s1.x + 14, y: s1.y - 6))
-        hill.addLine(to: CGPoint(x: s1.x - 4, y: s1.y - 46))
-        hill.addLine(to: CGPoint(x: s1.x - 2, y: s1.y - 90))
-        hill.addLine(to: CGPoint(x: s1.x - 50, y: s1.y - 150))
-        hill.addLine(to: CGPoint(x: s1.x - 70, y: s1.y - 230))
-        hill.addLine(to: CGPoint(x: s1.x - 150, y: tile.minY - 10))
-        hill.closeSubpath()
-        ctx.addPath(hill); ctx.setFillColor(Pal.rgb(st.hill)); ctx.fillPath()
+        // 地面：照原画，一道斜坡，坡沿从左边 (0, 80) 斜着落到底边 (265, 227)，坡沿左下是地，右上是空着的墙面（上帝在空中）。
+        // 亚当整个躺在坡沿下面的地上；他背后左上方坡沿那里鼓起一个青绿色的土丘
+        let ground = CGMutablePath()
+        ground.move(to: fresco(-80, 700))
+        ground.addLine(to: fresco(-80, 80 - 80 * 0.555))
+        ground.addLine(to: fresco(0, 80))
+        ground.addQuadCurve(to: fresco(265, 227), control: fresco(150, 150))
+        // 出了原画的底边，坡沿顺着土丘圆圆地往下落（不是断崖），右下照旧是空着的墙面
+        ground.addQuadCurve(to: fresco(300, 700), control: fresco(310, 280))
+        ground.closeSubpath()
+        ctx.addPath(ground); ctx.setFillColor(Pal.rgb(st.hill)); ctx.fillPath()
         ctx.saveGState()
-        ctx.addPath(hill); ctx.clip()
-        // 岩壁那一面背光：沿右边沿一条深色
-        let cliff = CGMutablePath()
-        cliff.move(to: CGPoint(x: s1.x - 26, y: s1.y - 8))
-        cliff.addLine(to: CGPoint(x: s1.x + 40, y: s1.y - 8))
-        cliff.addLine(to: CGPoint(x: s1.x - 110, y: tile.minY - 10))
-        cliff.addLine(to: CGPoint(x: s1.x - 210, y: tile.minY - 10))
-        cliff.closeSubpath()
-        ctx.addPath(cliff); ctx.setFillColor(Pal.rgb(st.hillShade, 0.7)); ctx.fillPath()
-        // 坡面一道亮边（草）
-        let rim = CGMutablePath()
-        rim.move(to: CGPoint(x: tile.minX - 10, y: s0.y + (s0.x - tile.minX + 10) * 0.9 + 20))
-        rim.addQuadCurve(to: s0, control: CGPoint(x: s0.x - 40, y: s0.y + 26))
-        for q in seat.dropFirst() { rim.addLine(to: q) }
-        rim.addLine(to: CGPoint(x: s1.x + 14, y: s1.y - 6))
-        ctx.addPath(rim); ctx.setStrokeColor(Pal.rgb(st.hillTop)); ctx.setLineWidth(16); ctx.strokePath()
-        // 坡下面一块深一点的阴影
-        ctx.setFillColor(Pal.rgb(st.hillShade, 0.6))
-        ctx.fillEllipse(in: CGRect(x: tile.minX - 120, y: tile.minY - 160, width: 520, height: 300))
+        ctx.addPath(ground); ctx.clip()
+        // 背后的青绿色土丘：在坡沿上面鼓出来一点，往右下收进坡里
+        let mound = CGMutablePath()
+        mound.move(to: fresco(-80, 70))
+        mound.addCurve(to: fresco(175, 150), control1: fresco(0, 30), control2: fresco(90, 70))
+        mound.addCurve(to: fresco(-80, 150), control1: fresco(110, 150), control2: fresco(20, 125))
+        mound.closeSubpath()
         ctx.restoreGState()
+        ctx.addPath(mound); ctx.setFillColor(Pal.rgb(st.mound)); ctx.fillPath()
+        ctx.saveGState()
+        ctx.addPath(ground); ctx.addPath(mound); ctx.clip()
+        // 坡沿一道亮边
+        let rim = CGMutablePath()
+        rim.move(to: fresco(0, 80)); rim.addQuadCurve(to: fresco(265, 227), control: fresco(150, 150))
+        ctx.addPath(rim); ctx.setStrokeColor(Pal.rgb(st.hillTop)); ctx.setLineWidth(12); ctx.strokePath()
+        // 靠下的地深一点
+        ctx.setFillColor(Pal.rgb(st.hillShade, 0.35))
+        ctx.fillEllipse(in: CGRect(origin: fresco(-120, 330), size: CGSize(width: 340 * k, height: 150 * k)))
+        ctx.restoreGState()
+
         // 两只（缝中间先垫一小团暖光：小尺寸下也看得出那里是焦点）
         let spark = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                colors: [Pal.rgb(0xfff6c0, 0.95), Pal.rgb(0xffe680, 0)] as CFArray, locations: [0, 1])!
-        ctx.drawRadialGradient(spark, startCenter: f, startRadius: 0, endCenter: f, endRadius: 64, options: [])
-        ctx.saveGState()
-        ctx.translateBy(x: ax, y: ay)
-        ctx.scaleBy(x: S, y: S)
-        // 整片山坡上面画过了：不再画姿势自带的那道小土坡，脚下也不画影子（他躺在坡上，不是站在地上）
-        ap.props.seatHidden = true
-        ap.castsShadow = false
-        PetView.drawPet(in: ctx, species: adam, pose: ap, particles: [])
-        ctx.restoreGState()
+        ctx.drawRadialGradient(spark, startCenter: f, startRadius: 0, endCenter: f, endRadius: 56, options: [])
         gp.props.cloak = true
         gp.castsShadow = false
-        // 电光不画：原画的焦点就是两个指尖之间那道空着的缝，电光会把它填上（缝底下垫的那团暖光照样标出焦点）
+        // 电光不画：原画的焦点就是两个指尖之间那道空着的缝
         gp.props.zap = 0
-        gp.props.zapTo = CGPoint(x: (ax + at.x * S - gx) / S, y: (ay + at.y * S - gy) / S)
         ctx.saveGState()
         ctx.translateBy(x: gx, y: gy)
         ctx.scaleBy(x: S, y: S)
         PetView.drawPet(in: ctx, species: god, pose: gp, particles: [])
+        ctx.restoreGState()
+        ctx.saveGState()
+        ctx.translateBy(x: ax, y: ay)
+        ctx.scaleBy(x: S, y: S)
+        // 地面上面画过了：不再画姿势自带的那道小土坡，也不画影子（他躺在坡上）
+        ap.props.seatHidden = true
+        ap.castsShadow = false
+        PetView.drawPet(in: ctx, species: adam, pose: ap, particles: [])
         ctx.restoreGState()
         ctx.restoreGState()
     }
