@@ -67,6 +67,16 @@ enum Intent: String, CaseIterable {
     case peace         // 比剪刀手（截图时）
     case putOn         // 从身边拿起东西举到头上戴好（帽子、墨镜、围巾）
     case takeOff       // 从头上摘下来放回身边
+    // 1.0.0：致敬米开朗基罗《创造亚当》的两个角色（双宠场景 CreationSession 用，见 Brain/Creation.swift）。
+    // 两只站在同一块平台上，行为层只能左右挪，所以伸出去那只手的指尖高度是跨物种的约定，
+    // 新物种照这个数做，两只才能指尖对指尖（Clawd 按 3 点一格取整，正好落在格子中间）：
+    // - reclineReach：指尖 hand 在脚底原点上方 reclineTipHeight（19.5 点），朝 facing 那边伸出去
+    // - flyReach：指尖在 flyTipHeight（22.5 点），比半躺的高 3 点（原画里上帝的手略高于亚当的手）
+    // 两个都是"摆好就一直保持"：开头一小段动画摆姿势，之后循环保持动作（呼吸、眨眼），放完了也照样保持，由行为层 stopGesture 收。
+    /// 亚当：往后半躺、一只胳膊肘撑着地、一条腿曲起膝盖，朝 facing 那边懒懒地伸出一只手，手腕软软地垂着
+    case reclineReach
+    /// 上帝：离地飞起来（原点仍是脚底在地面上的那一点），身子几乎横着朝 facing 那边飞，使劲伸直一只手、食指笔直地指出去
+    case flyReach
 
     /// 闲着没事时可以随便做一段的（其余的只在特定场景由行为层指定）
     var idleFlourish: Bool {
@@ -75,6 +85,10 @@ enum Intent: String, CaseIterable {
         default: return false
         }
     }
+
+    /// 《创造亚当》的两个指尖高度约定（点，脚底原点往上），见上面 reclineReach / flyReach 的说明
+    static let reclineTipHeight: CGFloat = 19.5
+    static let flyTipHeight: CGFloat = 22.5
 }
 
 /// 有名字的整段动作 = 通用意图，或者某个物种独有的特写（草裙舞、敲电脑……）。
@@ -100,6 +114,7 @@ enum Gesture: Hashable {
             "coverEars": "捂耳朵", "peace": "剪刀手", "putOn": "戴上", "takeOff": "摘下", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
             "shakeDry": "甩干", "yawn": "打哈欠", "stretch": "伸懒腰", "sulk": "生闷气",
             "peekBack": "偷偷回头看", "confused": "歪头不解", "scared": "害怕发抖",
+            "reclineReach": "半躺伸手（亚当）", "flyReach": "飞来伸手（上帝）",
             // 物种特写
             "breakdance": "霹雳舞", "confetti": "撒彩带", "dance": "跳舞", "desktop": "敲台式电脑",
             "hula": "草裙舞", "laptop": "敲笔记本", "meditate": "打坐", "point": "指一指",
@@ -199,6 +214,14 @@ struct PropState {
     var doodleDX: CGFloat = 0
     var doodleKind = 0
     var doodleColor: UInt32 = 0xe5484d
+    /// 《创造亚当》的红斗篷（1.0.0）：鼓起来的一大团，像贝壳一样从背后把身子包住，里面挤着几个小天使。
+    /// 按挂载点的身体框和朝向画在身体后面，开口朝 facing。cloakOn 是展开的过程（0 收着 … 1 鼓满），由 Pet 按开关慢慢推；nil 直接按开关画
+    var cloak = false
+    var cloakOn: CGFloat?
+    /// 指尖之间放电（1.0.0）：0 没有 … 1 最亮。从这一只的 hand 一直劈到 zapTo（本地坐标，行为层按另一只的指尖算好）。
+    /// 只由两只里的一只来画，由会话每帧维持，没人维持就在 Pet.settleTransientProps 里很快消掉
+    var zap: CGFloat = 0
+    var zapTo: CGPoint?
     /// 打架时的烟尘团强度 0…1，以及中心相对脚底的水平偏移（点）。只由打架双方中的一只来画
     var fightCloud: CGFloat = 0
     var fightCloudDX: CGFloat = 0

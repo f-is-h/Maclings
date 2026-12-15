@@ -115,7 +115,9 @@ enum SpeciesRegistry {
                       "gesture.meditate": 1.1, "gesture.lookAround": 1.2, "gesture.breakdance": 0.4,
                       "gesture.spark": 0.6, "gesture.confetti": 0.5, "gesture.turnAround": 0.6,
                       // 用腿做文章的小动作：偶尔来一下
-                      "gesture.tapFoot": 0.6, "gesture.kick": 0.5, "gesture.march": 0.5, "gesture.tiptoe": 0.6, "gesture.paw": 0.3]
+                      "gesture.tapFoot": 0.6, "gesture.kick": 0.5, "gesture.march": 0.5, "gesture.tiptoe": 0.6, "gesture.paw": 0.3,
+                      // 《创造亚当》里更爱懒懒地躺着伸手（演亚当）
+                      "gesture.reclineReach": 1.5]
         ),
         renderer: ClaudeRenderer(),
         // 圆润、软糯、偏低一点
@@ -138,7 +140,9 @@ enum SpeciesRegistry {
             sleepiness: 0.75,
             weights: ["chaseCursor": 1.2,
                       // 爱抱着电脑干活、爱蹦，偶尔才抱头
-                      "gesture.laptop": 1.4, "gesture.cheer": 1.3, "gesture.facepalm": 0.35]
+                      "gesture.laptop": 1.4, "gesture.cheer": 1.3, "gesture.facepalm": 0.35,
+                      // 《创造亚当》里更爱飞过去伸手（演上帝）
+                      "gesture.flyReach": 1.5]
         ),
         renderer: CodexRenderer(),
         // 明亮、8bit 味、语速快

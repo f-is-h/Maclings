@@ -131,6 +131,7 @@ enum Behaviors {
         out += kickIconCandidates(pet, ctx)
         out += goHomeCandidates(pet, ctx)
         out += edgeCandidates(pet, ctx)
+        out += creationCandidates(pet, ctx)
 
         // 饿了、渴了、脏了：跟主人抱怨
         if let m = pet.memory, !ctx.quiet {

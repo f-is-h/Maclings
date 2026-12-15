@@ -41,7 +41,7 @@
 | `App/` | 入口 `main.swift`、主循环 `AppDelegate`、菜单 `AppDelegate+Menu`（每只宠物的右键菜单、表演场景、假装开关、天气菜单）、多桌面 `Spaces`（含系统空间读取 `SystemSpaces`、串门行为 `VisitSpaceAction`、切走时退回来的 `StepBackInAction`）、权限、调试快照 `Snapshot*` |
 | `World/` | `WorldModel`：屏幕、窗口、平台、鼠标、晃鼠标检测；0.4.0 起还有真实世界的数据源：`SystemMonitor`（CPU / 内存 / 网络）、`SystemEvents`（锁屏、深浅色、电源、音量、开会、深夜）、`Weather`（Open-Meteo）、`InputWatcher`（键盘节奏、截图快捷键、文本光标位置） |
 | `Pet/` | `Pet`：一只宠物的状态和每帧逻辑；`Pet+Interaction`（站在同伴身上、记忆和音效小工具）、`Pet+Bubble`（鼻涕泡）、`Pet+Climb`（攀岩、倒挂）、`PetCollisions`（宠物之间碰撞）、`PetWindow` |
-| `Brain/` | `Brain`：打分和选择；`Behaviors`：候选行为；`PairSession` + `Social`：双宠会话（对话、打架、生闷气、背人、叠罗汉、模仿）；`Activities`：一起睡、吃喝洗澡、抢食、晃鼠标反应、抱怨；`Terrain`：地形行为（爬窗口、站不稳、扒住窗口侧边）；`PushOff`：使坏把同伴推下窗口；对真实世界的反应 `SystemReactions` / `SystemEventReactions` / `WeatherReactions` / `InputReactions`；`ChatLog`、`Diary` |
+| `Brain/` | `Brain`：打分和选择；`Behaviors`：候选行为；`PairSession` + `Social`：双宠会话（对话、打架、生闷气、背人、叠罗汉、模仿）；`Activities`：一起睡、吃喝洗澡、抢食、晃鼠标反应、抱怨；`Terrain`：地形行为（爬窗口、站不稳、扒住窗口侧边）；`PushOff`：使坏把同伴推下窗口；`Creation`：《创造亚当》彩蛋（1.0.0，站位 `CreationLayout` + 会话 `CreationSession`）；对真实世界的反应 `SystemReactions` / `SystemEventReactions` / `WeatherReactions` / `InputReactions`；`ChatLog`、`Diary` |
 | `Social/` | 宠物语言：`Language`（编码、三种文字、翻译）、`Phrasebook`（翻译词库）、`Dialogue`（对话决策） |
 | `Memory/` | 长期记忆：`MemoryStore`（存盘、关系）、`PetMemory`（统计、成长、照顾、里程碑、日记）、`EventLog`、`Persistence`、`MilestoneBook` |
 | `Audio/` | 合成音效：`SoundEngine`（接口和缓存）、`Synth`、`CueLibrary`（每个音效的乐谱）、`Speech`（字节念成宠物语）、`AudioOutput` |
@@ -49,7 +49,7 @@
 | `Species/` | `Pose`（接口）、`Species`（物种、性格、声线）、各物种绘制器、`Props`（道具层）、`Props/SpeechBubble`、`Effects`、`RenderKit` |
 | `Species/Clawd/` | Clawd 逐帧数据（生成文件）、解码和挂载点 `ClawdClip`、部件画法 `ClawdParts` / `ClawdPoses` |
 | `Core/` | 数学小工具：向量运算、`lerp`、`smoothing`、`Spring` |
-| `scripts/` | 打包 `build.sh`、提取 Clawd 数据 `extract-clawd.py`、探针 `probe.swift` |
+| `scripts/` | 打包 `build.sh`、提取 Clawd 数据 `extract-clawd.py`、探针 `probe.swift`、把选定的 1024 图标做成 `.icns` 的 `make-icns.sh`（1.0.0，还没接进 `build.sh`） |
 
 ---
 
@@ -137,6 +137,7 @@
 | `watchTyping` | 0.5 | 0.4.0。你在打字（需要输入监控权限）；凑到光标旁边坐着盯着看，跟着掏小电脑敲。主要靠开始打字时直接叫一只过来（见 8.6），这条候选只是补充 |
 | `edgeTeeter` | (0.5 + 0.4×好奇) | 0.4.0。站在窗口顶、走到了边上；脚下一滑站不稳，85% 稳住 |
 | `pushOff` | 0.3 × 使坏度 | 0.4.0。和同伴站在同一个窗口顶、对方靠着窗口边、不在打架冷却期；使坏度 = 爱玩 × (0.6 + 积怨×1.5 − 好感×0.4)，> 0.2 才出现；绕到身后推它下去（见 8.6） |
+| `creation` | 0.04 × (0.5 + 好感) | 1.0.0 彩蛋《创造亚当》。不是安静模式、两只都出现 10 分钟以上、能配对（320 点内、都醒着闲着）、站在同一块平台上、好感 ≥ 0.35 且积怨 < 0.25、不在打架冷却期、站位放得下（见 8.8）、全局冷却好了（4～8 小时，存在 `UserDefaults` 的 `creation.nextAt`，重启也记得） |
 
 0.4.0 新增的候选都在 `Behaviors.propose` 末尾按组加入（`systemCandidates`、`systemEventCandidates`、`weatherCandidates`、`inputCandidates`、`pushOffCandidates`、`edgeCandidates`），都要求站在地上，每个 key 各自有冷却（`pet.systemCooldown` / `systemReady`），权重键就是表里的 key。
 
@@ -150,7 +151,7 @@
 
 ### 双宠会话（`PairSession`）
 
-两只一起做的事都是一个会话对象（`Brain/PairSession.swift`、`Brain/Social.swift`）：
+两只一起做的事都是一个会话对象（`Brain/PairSession.swift`、`Brain/Social.swift`，后来加的在各自的文件里：`PushOff.swift`、`Creation.swift`）：
 
 - 两只各执行一个 `SessionAction`，指向同一个会话。只有发起方 `a` 每帧调用一次 `session.step`，`b` 只看会话结束了没有。
 - 任何一方被拎走、被撞飞、被送回家，`session.partnerLeft` / `bothPresent` 会让会话结束，两边各自收场，不会有一方傻等。每个会话都有超时。
@@ -168,6 +169,7 @@
 | `StackSession` 叠罗汉 | 跳上同伴头顶 → 站高了看能不能跳到更高的窗口，能就跳，不能就挥挥手跳下来 |
 | `ImitateSession` 模仿 | 一只做动作，另一只学；不会的动作就乱学一个，被笑 |
 | `PushOffSession` 使坏（0.4.0） | 被推的朝窗口外发呆 → 使坏的（会 `tiptoe` 的先踮脚张望）放慢脚步绕到它里侧 → 出拳 0.22 秒后一推，被推的飞出窗口边 → 会话结束，使坏的换成 `SnickerAction` 窃笑，被推的落地后换成 `PushedAngryAction` 冲上面生气。细节见 8.6 |
+| `CreationSession`《创造亚当》（1.0.0） | 上帝走到站位再远 26 点的地方 → 互相看一眼 → 亚当半躺伸手、上帝飞起来鼓开红斗篷伸手 → 上帝按两个手尖的实际距离慢慢飘过来，停在指尖相隔 6 点处 → 停住 1.5 秒 → 指尖放电 0.9 秒（滋啦声）→ 两只被电得往上一蹿 → 落地头晕 → 一起笑、冒爱心。细节见 8.8 |
 
 所有宠物说过的话在 `ChatLog.shared`，菜单里的"翻译器"读它。
 
@@ -217,6 +219,8 @@
 用 `MACLINGS_CLIPS` 生成动画总览图来查帧号。
 
 **Codex 加动作**：在 `CodexRenderer` 里加一个 `Row`（每帧时长 + 每帧的 `Rig` 骨架参数），然后在 `pick` 里接上。
+
+**两只配合、要对齐位置的意图**（1.0.0 的 `reclineReach` / `flyReach`，见 8.8）：两只站在同一块平台上，行为层只能左右挪，所以手尖的**高度**是写在 `Intent` 里的跨物种约定（`Intent.reclineTipHeight` 19.5 点、`flyTipHeight` 22.5 点），**水平距离**由行为层按挂载点 `hand` 算。新物种实现这两个意图时：手尖 `hand` 给看得见的最外沿（不是手的圆心），高度照约定；做完先跑 `MACLINGS_SNAPSHOT_SET=creation` 看四种搭配的指尖放大图。这种"摆好就一直保持"的意图：开头一段摆姿势，之后循环保持动作，`gestureTime` 超过时长也照样画保持的样子，由行为层 `stopGesture()` 收；不要标成 `idleFlourish`，模仿乱学时也排除掉（`CreationSession.gestures`）。
 
 ### 5.3 加一个新物种
 
@@ -287,7 +291,7 @@
 | `gesture`、`gestureTime`、`gestureDuration` | `playGesture` | 正在做的整段动作和进度 |
 | `velocity`、`moveSpeed`、`moveTime`、`sinceLanded`、`crouch` | 物理和行为的原始状态 | 给逐帧动画选帧用 |
 | `stance` | 物理状态 > 行为指定（`stanceOverride`） | stand / walk / air / dragged / carried / carrying / sit / floating |
-| `props` | 各系统写进 `pet.props`；生气、泡沫、湿身由设置它的行为每帧维持，没人维持就在 `Pet.settleTransientProps` 里慢慢消掉 | 鼻涕泡、脏、伤、手里的东西（食物、水、扇子、天线）、泡沫、湿、生气、睡帽、打架烟尘和伸出来的手脚、天气换装（伞、墨镜、围巾、雪花、雪人）；戴上 / 收起和掏出来的进度（`nightcapOn`、`sunglassesOn`、`scarfOn`、`umbrellaOn`、`heldIn`，见 7.3） |
+| `props` | 各系统写进 `pet.props`；生气、泡沫、湿身由设置它的行为每帧维持，没人维持就在 `Pet.settleTransientProps` 里慢慢消掉 | 鼻涕泡、脏、伤、手里的东西（食物、水、扇子、天线）、泡沫、湿、生气、睡帽、打架烟尘和伸出来的手脚、天气换装（伞、墨镜、围巾、雪花、雪人）；戴上 / 收起和掏出来的进度（`nightcapOn`、`sunglassesOn`、`scarfOn`、`umbrellaOn`、`heldIn`，见 7.3）；1.0.0《创造亚当》的红斗篷 `cloak` / `cloakOn` 和指尖电光 `zap` / `zapTo`（见 7.3、8.8） |
 | `speech` | 对话会话、抱怨 | 头上的气泡（文字、显示到第几个字、情绪） |
 | `hidden`、`castsShadow` | 打架、站在同伴身上 | 身体隐藏（道具照画）、要不要画影子 |
 
@@ -313,7 +317,13 @@
 - **转眼珠**：`LookingAroundEyesOnly` 每帧的眼睛重心算出偏移表，按视线方向挑最近的一帧（原版算法）。
 - **朝向**：精灵默认朝右，朝左时整体镜像。转眼珠的帧不镜像。
 - **挂载点**：`ClawdClip` 解码时逐帧算好（身体 = 身体色构成的最大实心矩形；眼睛按颜色、只在身体框附近找；手 = 贴着身体的肢体块沿外伸方向最远的一格）。不可靠的帧（霹雳舞翻转、Spark 最后一帧）沿用前一帧。`pick()` 返回 `Pick`，`draw` 和 `anchors` 共用同一套换算。
-- **新姿势**（`ClawdParts` 部件 DSL + `ClawdPoses`）：4 种站姿（被背、背人、坐、飘）和 16 个原版没有的意图。选帧优先级：被拎 → 站姿 → 空中 → 刚落地 → 头晕 → 原版动作 → 部件意图 → 走 / 跑 → 表情 → 蓄力 → 转眼珠。
+- **新姿势**（`ClawdParts` 部件 DSL + `ClawdPoses`）：4 种站姿（被背、背人、坐、飘）和 16 个原版没有的意图。选帧优先级：被拎 → 站姿 → 空中 → 刚落地 → 头晕 → 原版动作 → 《创造亚当》 → 部件意图 → 走 / 跑 → 表情 → 蓄力 → 转眼珠。
+- **《创造亚当》的两个姿势**（1.0.0，`Clawd/ClawdCreation.swift`）：半躺伸手 `reclineReach`、飞来伸手 `flyReach`，也是按原版格子用 `ClawdParts.R` 方块拼，不缩放、不旋转。
+  - 半躺：身体还是 16 × 12 那么多格，分成三段（下 5 行、中 4 行、上 3 行），每往上一段往后退 4 格，用台阶表达往后靠的斜线；眼睛还是原版 2×2（脸不歪）。后手从上段后面斜着撑到地上，前腿曲起一个小膝盖，前手从膝盖上方伸出去、过了膝盖一格一格往下垂（软软的手腕）。保持时偶尔呼一口气（上段沉一格）、指头往前探一格。
+  - 飞来：身体整块离地 5 格，两条腿往后拖着扑腾，后手往后扬，前手从肩膀一格一格往下斜着伸直，最后一格是食指。
+  - 比站着宽得多，用自己的画布（72 × 48，脚底中心在 (36, 40)），不走 `ClawdParts.clip`（40 × 46 的画布会把伸出去的手裁掉）。挂载点全部手动给：台阶身体对不上自动算的"最大实心矩形"和"身体下部 4 行以上的肢体"。手尖 `hand` 是指尖那一格的外沿中点，高度按 8.8 的约定（6.5 格、7.5 格）。
+  - 帧表 `Timeline`：开头几帧只放一遍，之后循环保持，`gestureTime` 超过时长也照样保持。
+  - 这类新姿势先在格子上画字符草稿（B 身体、S 阴影、E 眼睛），在 3 点一格的缩小图上看轮廓认不认得出，再写成部件。这次试过把整个身体按 26.6° / 33.7° 旋转再取整，角会变尖、像宝石，不像同一只，所以用台阶。
 
 - **腿部件**（0.4.0，`Clawd/ClawdLegs.swift`）：新姿势里的腿用 `ClawdParts.Leg` 描述每条腿在干什么（`down` 着地、`up` 抬起、`kickFront` / `kickBack` 踢），`ClawdParts.legs([...])` 生成矩形，不要再直接写腿的矩形。身体离地高度 `ground` 要和着地的腿一样长。用腿做文章的 Clawd 特写放在 `legSpecials`：点脚 `tapFoot`、踢一脚 `kick`、原地踏步 `march`、踮脚张望 `tiptoe`、刨地 `paw`，闲着时按性格权重偶尔出现（`gesture.tapFoot` 0.6、`kick` 0.5、`march` 0.5、`tiptoe` 0.6、`paw` 0.3）；开会时也用 `tiptoe` 蹑手蹑脚。害怕（`.scared`）时中间两条腿发软、抖得离地。调试模式下右键菜单的"做动作（调试）"可以让这一只直接做任意动作。原版 25 套动画不受影响。
 - **爬窗口边**（0.4.0）：窗口侧边和屏幕边缘用同一套攀岩姿势（`ClawdTerrain.climbPose`，四条腿交替），以前"抱着边往上蹭"的 `hugCycle` / `hugStill` 不再用。`pose.climbHug` 现在只表示"爬的是窗口边"：手越过墙线伸进窗口那一侧（`climbGrip(reach:)`，近处的手露出两格，远处的手露出一个指尖）。
@@ -365,11 +375,19 @@
 - **尺寸**：`k = 0.38`，参考画布 1 像素 = 0.38 点，身体约 54 点宽。
 - **骨架 `Rig`**：整体抬高 / 下蹲、头部偏移、歪头 `headTilt`、全身倾斜 `tilt`、屏幕滑动方向、脸、左右手、左右腿、腿的姿势 `legs`（站 / 坐 / 耷拉）、背面 `back`、偷看 `peek`、笔记本。手位有下垂、摆动、平举、上举、挥手、抱头、托腮、打字、托举、捂肚、捂耳、到嘴边、出拳、搓头、挡脸、乱挥。手臂画成从肩膀到手的胶囊。
 - 0.2.0 新增 4 种站姿和 19 个意图（原版没有的都是照着原版风格设计的）。带手的动作朝左时整体镜像，原版的 5 个动作不镜像。
+- **《创造亚当》的两个姿势**（1.0.0，`flyReachRig` / `reclineReachRig`）：不是帧表，按 `gestureTime` 插值摆好再保持。都按朝右写、朝左整体镜像，照 `peekOverRig` 的做法：`rig.pre` 转身体，`headTilt` 把头转回来，手用 `pin()` 钉在最终坐标上。
+  - 飞来：身体绕脖子往前倒 1.3 弧度（几乎横着），腿 `.dangle` 往后拖；脑袋转回来差不多立着、往后让 14 参考像素（拳头在前面领着），脸是对称的 `| |`（朝左镜像也不会变成 `_<` 眨眼）；悬着轻轻上下浮。
+  - 半躺：坐下去以后绕**身子后下角**往后仰 0.72 弧度（绕脚底原点转的话身子后半截会沉进地里），后手撑地，右腿膝盖往上曲（`.feet` 的膝盖朝骨架 +x，往后仰以后正好朝右上），脸是 `— —`（懒懒的）。
+  - 伸出去的手：`Rig.wristR`（手腕耷拉下去的那一段）+ 比手臂粗一圈的拳头 + `Rig.fingerR`（一根食指）。先画完描边再填色。挂载点 `hand` 是食指尖的外沿（`pointerTip`），不是手的圆心。手尖位置都是先按最终坐标（指尖外沿 → 食指 → 拳头 → 手腕）倒推，再用 `pin` / `refPoint` 换回骨架坐标，所以手尖一定落在约定的高度上。
 
 ### 7.3 道具层和对话气泡（`Props.swift`、`Props/SpeechBubble.swift`）
 
 - 只按 `PetAnchors` 定位，不判断物种。`.pixel(s)` 时先画到"1 格 = 1 像素"的小位图再最近邻放大，和 Clawd 的格子对齐；`.smooth` 时平滑、细深色描边。
 - 食物 4 种（`Props.foodNames`：小鱼干、饭团、草莓、曲奇）、一杯水、泡沫、水珠、污渍和苍蝇、创可贴、💢、睡帽、鼻涕泡、打架烟尘。
+- 1.0.0 新增（《创造亚当》，见 8.8）：
+  - **红斗篷**（`cloak` / `cloakOn`，画在一切后面）：鼓起来的一大团，像贝壳（也像原画里那个"大脑"）一样在身子的后上方兜着。只按身体框 `anchors.body` 和朝向摆：大小 = 身体框的比例再加一圈固定余量（小而方的 Clawd 也能露出一大圈），往背后、上面偏，底边平一些、前端往下压一点。外沿是一圈慢慢起伏的圆鼓包；里面一大块背光的深红衬里（外面只留一圈亮红的边，身子不管什么颜色都压得住）、几道布褶、几个小天使（圆脸、腮红、小翅膀）和一闪一闪的星星。格子粗的像素风（3 点一格）画不下小天使的细节，只画一小块脸色加一格白翅膀，星星一格亮黄。展开的过程 `cloakOn` 由 `Pet.animateWear` 推（展开约 0.8 秒、收起约 0.5 秒），从背后那一点由小变大地鼓出来，快满时多鼓一下；不是用手拿的，不触发"戴上"动作。
+  - **指尖电光**（`zap` / `zapTo`，盖在最上面）：从这一只的手尖劈到 `zapTo`（另一只的手尖，本地坐标，会话每帧按挂载点算好）。锯齿形的小闪电（橙边、亮黄芯，什么背景上都看得见），中间一小团光晕、几根火花往外蹦，每 0.05 秒换一个形状。只由一只画：会话按画风挑（平滑 / 像素感细的那只，和打架烟尘一样不判断物种），Clawd 3 点一格画出来的电光太粗。
+  - 两个都是临时外观：会话的 `end()` 里收，`Pet.settleTransientProps` 里兜底（不在 `CreationSession` 里就把斗篷收起、电光很快消掉）。
 - 0.4.0 新增：扇子、天线（`HeldItem.fan` / `.antenna(found:)`）；剪刀手的手指（`.peace` 时画，颜色取 `props.handColor`，由 Pet 按物种的 `limbColor` 填）；雨伞（`umbrellaUp`，只在站着 / 走着、手空着、没在做整段动作时举；0.5.0 起固定拿在朝前的手上，走路时手不跟着摆：Codex 举伞那只手臂抬到胸口不动，Clawd 原版走路帧里手的端点每帧跳，改用站着时的手位、只跟着身体上下起伏。逐帧快照 `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=umbrella`）、墨镜、围巾、身边飘的雪花、雪人（`snowman` 0→1 从下往上堆起来，位置 `snowmanDX`）；打架烟尘里伸出来的双方手脚（`fightLimbs`，取各自绘制器的 `limbColor`）和往外飞的零食、袜子、螺母、骨头（`flyingJunk`）。
 - **草裙兜风**（0.4.0，`skirtCanopy`）：Clawd 的降落工具 `FallGear.skirt` 改成把草裙脱下来举过头顶：腰带在头顶拱成一道弧连着两只手，草叶被风兜得往上翻、鼓成一团。
 - **戴上 / 收起的过程**（0.4.0，`Pet.animateWear` + `Scene.putOn` / `Scene.pop`）：睡帽、墨镜、围巾、伞的开关（`nightcap`、`sunglasses`、`scarf`、`umbrellaUp`）一变，东西不是一下子出现的。
@@ -407,7 +425,8 @@
 
 - 全部代码合成，确定性（同样的输入永远同样的声音），首次合成后缓存。
 - 每个物种的 `Voice`（音高、亮度、颤音、语速）决定嗓子：Claude 软糯圆润，Codex 明亮 8bit。
-- 26 个音效的乐谱在 `CueLibrary.swift`，音高写成相对声线的半音数。
+- 27 个音效的乐谱在 `CueLibrary.swift`，音高写成相对声线的半音数。
+- 1.0.0 新增 `zap`（《创造亚当》指尖放电，"滋啦、滋啦～叮"）：两小段电流嗡嗡（方波 + 55 Hz 的振幅颤动，一段比一段高、尾巴往下掉，滤波压在 2.6 kHz 以下）、每段撒 5 个极短的带通噪声当噼啪声（固定种子，每次一样）、最后一声小小的正弦"叮"。噼啪声比嗡嗡声轻（归一化按最响的那一下算，噼啪太响整段就显得小声），峰值 0.7、回声减半。导出量过：Codex 嗓子 0.58 秒、RMS 0.12，和 `splash`（0.10）、`punch`（0.17）差不多。只让画电光的那只出声，两只一起放会叠响。
 - `speak(bytes)`：字节 → 五声音阶上的音节，情绪改变语调。
 - 没有声卡、引擎失败时静默；空闲 3 秒停引擎；同时最多 6 个声音。菜单里可以关声音、调音量。
 
@@ -619,6 +638,55 @@
 - **废纸篓**：没做。`~/.Trash` 受隐私保护，没有完全磁盘访问权限读不到（探针实测），不值得为它要这个权限。
 - **探针**（`App/Probe.swift`）：`MACLINGS_PROBE=desktop` 打印屏幕、Dock 实际范围、Finder 自动化权限、非普通层的窗口（按 App 分组）、Finder 桌面和 Dock 的辅助功能树、废纸篓能不能读，然后退出，不发 Apple 事件。辅助功能权限按启动它的进程算：从终端或 Claude Code 跑，算的是终端的权限；要看 App 自己的权限，用 `open -n --env MACLINGS_PROBE=desktop --stdout 文件 -a /Applications/Maclings.app`（装的必须是 debug 版，release 里没有探针）。
 
+### 8.8 1.0.0：《创造亚当》彩蛋（`Brain/Creation.swift`）
+
+致敬米开朗基罗的西斯廷天顶画（公有领域）：两只关系不错、闲着、站在同一块平台上、隔着合适的距离时，偶尔会摆出这幅画。一只往后半躺、懒懒地伸手（亚当），一只裹着红斗篷飞过来、使劲伸手（上帝）。两个指尖停在差一点就碰到的地方，停一两秒，指尖之间"滋啦滋啦"放电，两只被电得一抖。App 图标也是这一幕（见下面"图标"）。
+
+- **两个通用意图**（`Pose.swift`）：`reclineReach`（半躺伸手）、`flyReach`（飞来伸手），两个绘制器都实现。画法见 7.1、7.2。两只站在同一块平台上，会话只能左右挪，所以伸出去那只手的**指尖高度是跨物种的约定**：
+  - 半躺 `Intent.reclineTipHeight` = 19.5 点（Clawd 6.5 格）；
+  - 飞来 `Intent.flyTipHeight` = 22.5 点（7.5 格），比半躺高 3 点，原画里上帝的手略高于亚当的手。
+  - 新物种照这两个数做，搭配谁都能指尖对指尖。飞来时原点仍是脚底在地面上的那一点，身子画在上面；这时 `Pet.updatePose` 不画脚下那条贴边的影子。
+- **站位**（`CreationLayout`，纯函数，会话、`creation` 快照、App 图标共用）：
+  - 用两个姿势"保持阶段"的挂载点 `hand` 算上帝的原点应该在亚当的哪里（`godX`），两个指尖之间空 `gap` = 6 点。
+  - 只读绘制器的挂载点，不判断物种。
+- **谁演上帝**（`CreationSession.cast`）：两个意图都会的才能演。都能演时，按性格权重 `gesture.flyReach / gesture.reclineReach` 的比值，爱飞的演上帝，一样就看谁更爱冒险。
+  - 默认 Codex 带 `gesture.flyReach: 1.5`，Claude 带 `gesture.reclineReach: 1.5`，所以 Codex 演上帝、Clawd 演亚当。
+  - 不判断物种。
+- **触发**（`creationCandidates`，候选 `creation`）：
+  - 不是安静模式、两只都出现 10 分钟以上；
+  - `Social.canPair`（320 点内、都醒着闲着、同一高度），并且站在同一块平台上；
+  - 好感 ≥ 0.35、积怨 < 0.25、不在打架冷却期；
+  - 站位放得下（`plan`）：上帝要站的位置和先停的远 26 点的位置都在它能走的范围里，亚当身后留得出躺下去的地方，现在的距离在站位要的 0.6 倍到再远 140 点之间；
+  - 全局冷却 4～8 小时（`UserDefaults` 的 `creation.nextAt`，真开始演时才设，重启也记得）。
+  - 分数 0.04 × (0.5 + 好感)，按三次方抽签，很难抽中：两只常在一起闲着时，大概一天一两次。
+- **流程**（`CreationSession`，a 是发起的那只，演哪个角色另外记）：
+  1. `gather`：上帝走到站位再远 26 点的地方，边走边看着亚当；亚当转过来等着。
+  2. `look`：互相看 0.9 秒。
+  3. `pose`：两只同时做 `reclineReach` / `flyReach`，上帝的斗篷鼓开（`props.cloak`），蹿起来时"啵咿"一声（`jump`）。等 1.25 秒，两个开头的动画都放完。
+  4. `approach`：上帝按两个手尖的实际距离（上一帧的挂载点）每秒挪 15 点，停在指尖相隔 6 点的地方。是直接挪 `pos.x`、夹在它能走的范围里，不用 `walk`：走路会把放完的姿势清掉，而且这时不该迈步。
+  5. `hold`：停 1.5 秒，这就是那幅画。
+  6. `zap`：0.9 秒。画电光的那只（按画风挑，见 7.3）放一次 `zap` 音效，每帧把电光劈到对方的手尖，亮度一闪一闪。两只的好感 +0.05。
+  7. `jolt`：姿势、斗篷、电光一起收掉，两只各自往后一蹿（`hop`，直接设 `surprised` 反应，不调 `react()`，它会打断会话）。
+  8. 落地后头晕 1.1 秒（直接设 `dizzy` 反应），然后一起笑、各冒一颗爱心，会话结束。
+- **打断**：
+  - 任何一方被拎走（`bothPresent`），或者被吓到（反应会 `brain.cancel`，会话跟着结束），会话就结束。被戳是 `.happy` 反应，不打断行为，但会让它跳离地面：蹿起来之前"两只都得在地上"的检查会结束会话，蹿起来以后再戳只会多跳一下。，两边各自收场（`resetActionState` 清掉姿势和朝向）。冷却在真摆出姿势时才扣，走位、对视阶段被打断不算一次（调试表演也会扣）。
+  - 蹿起来之前，任何一方不在地上、或者两只不在同一块平台上（窗口关了、被撞飞），也结束。
+  - 走不到位置（7 秒）、有一方不会这个姿势、总时长超过 28 秒，都会结束。
+  - 斗篷和电光在 `end()` 里收，`Pet.settleTransientProps` 兜底。`MACLINGS_LOG=1` 时打印结束原因。
+- **没实测的**：会话的时序、手感（飘过来的快慢、停多久、被电以后的一蹿）只能在真 App 里看。用 debug 版加 `MACLINGS_LOG=1`，右键某只"表演（调试）→ 创造亚当"，或 `MACLINGS_DEMO=1 MACLINGS_DEMO_SCENES=创造亚当`。
+  - 表演不看关系、冷却和距离。上帝在哪边站不下就换到另一边，再走过去。
+  - 日志里会打印谁演谁、上帝在哪边，最后是 `⏹ CreationSession 结束（…）演完了`。
+- **快照**：`MACLINGS_SNAPSHOT_SET=creation MACLINGS_PIXEL=1 MACLINGS_SNAPSHOT=out.png`。
+  - 上半部分：每个物种两个姿势的进度帧、朝左、眨眼、斗篷展开和收起的中间过程。红点是 `hand`，蓝点是 `otherHand`，两边的短横线是两个指尖高度的约定。
+  - 下半部分：四种搭配（默认、角色互换、各自左右镜像）按 `CreationLayout` 摆在一起，带电光，右边是两个指尖的 7 倍放大图。改了这两个姿势或道具，看一眼四种搭配的缝是不是都还在、电光是不是连着两个指尖。
+- **App 图标**（`SnapshotAssets.exportIcons`）：`MACLINGS_PIXEL=1 MACLINGS_ICON=<目录> .build/debug/Maclings`。
+  - 用真实绘制器 `PetView.drawPet` 画 1024 × 1024：macOS 图标网格（824 × 824 的圆角方块，四边留 100，圆角 185，带轻投影）。左下山坡上 Clawd 半躺伸手，右上 Codex 裹着红斗篷飞来伸手，两个指尖在画面正中差一点碰上，中间一丝电光，缝下面垫一小团暖光（小尺寸下也看得出焦点），上帝身后一大团柔光。
+  - 站位和 App 里一样按 `CreationLayout`。宠物 1 点画成 3.5 个图标像素：3 是整幅都放得下的最大整数倍，但 32 像素下太小。上帝的原点对齐到 Codex 像素感的格子（像素感不用再挪，手尖和挂载点一致）。
+  - 三种配色：壁画米色、天空蓝、暖色黄昏，各出一张 `icon-<名字>.png`。再出一张 `compare.png`，每种一行 256、128、64、32、16，都从 1024 那张一半一半缩下来（和 `iconutil` / `sips` 做 `.icns` 时一样，不按小倍率重画）。
+  - 一定带 `MACLINGS_PIXEL=1`，不然像素感的格子大小取决于调试菜单存过的设置。
+  - `MACLINGS_ICON_SCALE`、`MACLINGS_ICON_FOCUS=x,y` 可以临时改缩放和焦点位置，试构图用。
+- **做成 `.icns`**：`scripts/make-icns.sh <选定的 1024 PNG> [输出]`（默认 `build/Maclings.icns`）。用 `sips` 缩出 16、32、128、256、512 的 1x、2x，再 `iconutil` 打包。还没接进 `build.sh`，选定以后再接，Info.plist 也要加 `CFBundleIconFile`。
+
 ## 9. 关键参数
 
 | 参数 | 位置 | 现值 | 调整方向 |
@@ -641,6 +709,7 @@
 | 戴上 / 收起 | `Pet.animateWear` | 戴上 1 秒、收起 0.6 秒；手里的东西冒出来 0.35 秒 | — |
 | Codex 攀岩腿长 | `CodexRenderer.drawFeetLeg` | 按到落脚点的距离，夹在 23～46 参考像素 | 上限调小 → 靠里的腿踩不到墙 |
 | 推下窗口 | `pushOffCandidates` / `PushOffSession` | 使坏度 > 0.2；冷却 15～30 分钟；一推 (±260, 90)；积怨 +0.25 | — |
+| 《创造亚当》 | `creationCandidates` / `CreationSession` / `CreationLayout` | 分数 0.04 × (0.5 + 好感)；好感 ≥ 0.35、积怨 < 0.25；全局冷却 4～8 小时；指尖空 6 点；先停远 26 点、每秒飘 15 点；停 1.5 秒、电 0.9 秒；好感 +0.05 | 分数、冷却调大调小 → 更常 / 更少见 |
 
 **性格**（`SpeciesRegistry`）
 
@@ -652,7 +721,7 @@
 | 社交 | 1.25 | 0.9 |
 | 冒险 | 0.8 | 1.4 |
 | 易困 | 1.1 | 0.75 |
-| 偏好 | 看鼠标、敲电脑、思考、灵光一闪、冥想；少跳霹雳舞 | 追鼠标、抱笔记本、蹦；少抱头 |
+| 偏好 | 看鼠标、敲电脑、思考、灵光一闪、冥想；少跳霹雳舞；《创造亚当》里爱演半躺的亚当 | 追鼠标、抱笔记本、蹦；少抱头；《创造亚当》里爱演飞来的上帝 |
 
 ---
 
@@ -664,7 +733,7 @@
 - 所有 `MACLINGS_` 环境变量都不读，包括 `MACLINGS_DATA_DIR` 和 `MACLINGS_LOG`。读取入口 `DevEnv`（`App/DebugMode.swift`）只在 `#if DEBUG` 下存在，release 里漏包一处就编译不过；快照、动作片、素材导出、探针、音效导出、语言 / 记忆自检这些文件整个包在 `#if DEBUG` 里，变量名和调试菜单文字都不进发布的二进制。
 - 运行日志（`RunLog`，写 `~/Library/Logs/Maclings/`）不是调试功能，release 照常写。
 - 所以下面这些用法**必须用 debug 版**：`.build/debug/Maclings`，或 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app`（`scripts/install.sh` 不加 `--release` 时也是 debug 版）。对 release 版加这些变量会被静默忽略，**它会当成普通启动：真的开窗口、读写正式数据目录**。尤其是 `MACLINGS_DATA_DIR`：在 release 上不生效，测试数据会直接写进用户的正式记忆。
-- 网站、README、DMG 用的素材（`MACLINGS_EXPORT_SPRITES`、`MACLINGS_DMG_BG`、`MACLINGS_REEL`）同样只能用 debug 二进制导出。
+- 网站、README、DMG、App 图标用的素材（`MACLINGS_EXPORT_SPRITES`、`MACLINGS_DMG_BG`、`MACLINGS_REEL`、`MACLINGS_ICON`）同样只能用 debug 二进制导出。
 
 | 工具 | 用法 | 用途 |
 |---|---|---|
@@ -675,6 +744,8 @@
 | Clawd 动画总览 | `MACLINGS_CLIPS=out.png MACLINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
 | 0.2.0 姿态 | `MACLINGS_SNAPSHOT_SET=v2 MACLINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
 | 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
+| 《创造亚当》 | `MACLINGS_SNAPSHOT_SET=creation MACLINGS_PIXEL=1 MACLINGS_SNAPSHOT=out.png` | 两个姿势的进度帧、斗篷展开收起、四种搭配按站位摆在一起和指尖放大图（1.0.0，见 8.8） |
+| App 图标 | `MACLINGS_PIXEL=1 MACLINGS_ICON=<目录>`（可选 `MACLINGS_ICON_SCALE`、`MACLINGS_ICON_FOCUS=x,y`）；做成 `.icns`：`scripts/make-icns.sh <1024 PNG> [输出]` | 三种配色的 1024 图标 + 各尺寸对比图 `compare.png`（1.0.0，见 8.8） |
 | 攀爬分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_CLIMB_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 一下攀爬往上、往下各拆成 12 帧，看脚有没有空蹬（0.4.0） |
 | 走路分帧 | `MACLINGS_SNAPSHOT_SET=v3 MACLINGS_WALK_SEQ=1 MACLINGS_SNAPSHOT=out.png` | 走路一圈拆成帧（朝右、朝左、跑），地上刻度跟着世界挪，看着地的脚滑不滑（0.4.0） |
 | 像素感 | 菜单栏"Codex 像素感"（只在 debug 版有）；`MACLINGS_PIXEL=1.5`（0 关）；`MACLINGS_SNAPSHOT_SET=pixelwalk MACLINGS_SNAPSHOT=out.png` | 改 Codex 的像素格大小；连续走路帧的脚底条，看着地的脚抖不抖（0.5.0）。release 固定默认 1 点，不读存过的偏好 |

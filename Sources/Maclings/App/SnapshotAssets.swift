@@ -5,6 +5,7 @@ import AppKit
 /// - MACLINGS_EXPORT_SPRITES=<目录>：每个物种一张精灵图 + pet.json，再加一份 pets.json 索引。网站、README 动图都从这里取。
 ///   pet.json 就是"宠物描述格式"：以后加新宠物，导出来格式一样，网站不用改代码。
 /// - MACLINGS_DMG_BG=<png 路径>：DMG 安装窗口的背景（660×400 点，另存一份 @2x），两只趴在 App 图标和"应用程序"图标上。
+/// - MACLINGS_ICON=<目录>：App 图标（致敬《创造亚当》），几种配色各一张 1024 × 1024，再加一张各尺寸缩小的对比图。
 enum SnapshotAssets {
     // MARK: - 精灵图
 
@@ -104,7 +105,7 @@ enum SnapshotAssets {
             let list = anims(for: s)
             let sub = (dir as NSString).appendingPathComponent(s.id)
             let animDir = (sub as NSString).appendingPathComponent("anims")
-            try? fm.removeItem(atPath: sub)
+            try? fm.removeItem(atPath: animDir)   // 只清自己生成的 anims/，目录里别的文件不动
             try? fm.createDirectory(atPath: animDir, withIntermediateDirectories: true)
             var animJSON: [[String: Any]] = []
             for a in list {
@@ -238,6 +239,179 @@ enum SnapshotAssets {
             PetView.drawPet(in: ctx, species: codex, pose: p, particles: [])
             ctx.restoreGState()
         }
+    }
+
+    // MARK: - App 图标（致敬米开朗基罗《创造亚当》，西斯廷天顶画，公有领域）
+
+    /// 一种配色：天空（从下往上几段颜色）、山坡和坡顶的亮边、上帝身后的光、天上要不要撒几颗小星星
+    struct IconStyle {
+        let name: String, title: String
+        let sky: [(UInt32, CGFloat)]
+        let hill: UInt32, hillTop: UInt32, hillShade: UInt32
+        let glow: UInt32
+        var stars = false
+    }
+
+    static let iconStyles: [IconStyle] = [
+        IconStyle(name: "fresco", title: "壁画米色", sky: [(0xdcc497, 0), (0xf4e8cc, 1)],
+                  hill: 0x8e9a5e, hillTop: 0xa9b274, hillShade: 0x75804b, glow: 0xfffaea),
+        IconStyle(name: "sky", title: "天空蓝", sky: [(0xdff2ff, 0), (0x76bff2, 1)],
+                  hill: 0x69ab57, hillTop: 0x8cc96c, hillShade: 0x548f45, glow: 0xffffff),
+        // 黄昏：地平线一道橙光，往上很快变成紫蓝（橙色的 Clawd 衬在紫色上才看得清，整片暖色会把它吃掉）
+        IconStyle(name: "dusk", title: "暖色黄昏", sky: [(0xffb27a, 0), (0xe08a92, 0.28), (0x7a5aa8, 0.6), (0x3b3478, 1)],
+                  hill: 0x4f5c39, hillTop: 0x6d7849, hillShade: 0x3f4a2d, glow: 0xffd9a8, stars: true),
+    ]
+
+    /// 图标网格：1024 画布，824 × 824 的圆角方块，四边留 100，圆角约 185
+    static let iconCanvas: CGFloat = 1024
+    static let iconTile = CGRect(x: 100, y: 100, width: 824, height: 824)
+    /// 宠物 1 点画成几个图标像素。3.5：两只都完整（斗篷最后面一点被圆角方块裁掉），32 像素下也认得出两个小家伙；
+    /// 3 是整幅都放得下的最大整数倍，但小尺寸下太小。MACLINGS_ICON_SCALE 可以临时改（试构图用）
+    static let iconScale = CGFloat(DevEnv.double("MACLINGS_ICON_SCALE") ?? 3.5)
+    /// 两个指尖之间那道缝的中点在图标里的位置（MACLINGS_ICON_FOCUS=x,y 临时改）
+    static let iconFocus: CGPoint = {
+        let v = (DevEnv["MACLINGS_ICON_FOCUS"] ?? "").split(separator: ",").compactMap { Double($0) }
+        return v.count == 2 ? CGPoint(x: v[0], y: v[1]) : CGPoint(x: 532, y: 506)
+    }()
+
+    /// MACLINGS_ICON=<目录>：每种配色一张 1024 的 icon-<名字>.png，再出一张 compare.png（每种一行：256、128、64、32、16，
+    /// 都从 1024 那张一半一半缩下来，和 iconutil / sips 做 .icns 时一样，不按小倍率重画）
+    static func exportIcons(to dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let sizes = [256, 128, 64, 32, 16]
+        var masters: [(IconStyle, CGImage)] = []
+        for st in iconStyles {
+            guard let ctx = CGContext(data: nil, width: Int(iconCanvas), height: Int(iconCanvas), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+            drawIcon(ctx, st)
+            guard let img = ctx.makeImage() else { continue }
+            savePNG(img, (dir as NSString).appendingPathComponent("icon-\(st.name).png"))
+            masters.append((st, img))
+        }
+        // 对比图：灰底，每种一行
+        let rowH = 300, labelW = 170, gapW = 36
+        let sheetW = labelW + sizes.reduce(0) { $0 + $1 + gapW }
+        guard let sheet = CGContext(data: nil, width: sheetW, height: rowH * masters.count, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        sheet.setFillColor(CGColor(gray: 0.925, alpha: 1))
+        sheet.fill(CGRect(x: 0, y: 0, width: sheetW, height: rowH * masters.count))
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: sheet, flipped: false)
+        for (i, (st, img)) in masters.enumerated() {
+            let y = rowH * (masters.count - 1 - i)
+            ("\(i + 1). \(st.title)" as NSString).draw(at: CGPoint(x: 14, y: y + rowH / 2 - 8),
+                                                     withAttributes: [.font: NSFont.boldSystemFont(ofSize: 17)])
+            var x = labelW
+            var cur = img
+            for s in sizes {
+                // 一半一半往下缩（每次 .high），直到这个尺寸
+                while cur.width > s, let half = downscale(cur, to: max(s, cur.width / 2)) { cur = half }
+                sheet.draw(cur, in: CGRect(x: x, y: y + (rowH - s) / 2, width: s, height: s))
+                x += s + gapW
+            }
+        }
+        if let img = sheet.makeImage() { savePNG(img, (dir as NSString).appendingPathComponent("compare.png")) }
+        print("App 图标 → \(dir)")
+    }
+
+    private static func downscale(_ img: CGImage, to s: Int) -> CGImage? {
+        guard let c = CGContext(data: nil, width: s, height: s, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.interpolationQuality = .high
+        c.draw(img, in: CGRect(x: 0, y: 0, width: s, height: s))
+        return c.makeImage()
+    }
+
+    private static func savePNG(_ img: CGImage, _ path: String) {
+        try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// 一张图标：圆角方块（带轻投影）里，左下是山坡，Clawd 半躺在坡上懒懒地伸手；右上是 Codex 裹着红斗篷飞过来使劲伸手；
+    /// 两个指尖在画面正中差一点碰上，中间一丝小电光。站位和 App 里的双宠场景一样按 CreationLayout（挂载点）算
+    static func drawIcon(_ ctx: CGContext, _ st: IconStyle) {
+        let tile = iconTile
+        let squircle = CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil)
+        // 投影 + 底
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: Pal.rgb(0x000000, 0.26))
+        ctx.addPath(squircle); ctx.setFillColor(Pal.rgb(st.sky[0].0)); ctx.fillPath()
+        ctx.restoreGState()
+        ctx.saveGState()
+        ctx.addPath(squircle); ctx.clip()
+        // 天空
+        let sky = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: st.sky.map { Pal.rgb($0.0) } as CFArray,
+                             locations: st.sky.map(\.1))!
+        ctx.drawLinearGradient(sky, start: CGPoint(x: 0, y: tile.minY), end: CGPoint(x: 0, y: tile.maxY), options: [])
+        if st.stars {
+            // 几颗小星星（十字形，像素风）
+            for (x, y, r) in [(210, 820, 9), (330, 870, 6), (450, 790, 7), (610, 880, 6), (250, 690, 5), (845, 860, 7), (395, 720, 5)] as [(CGFloat, CGFloat, CGFloat)] {
+                ctx.setFillColor(Pal.rgb(0xfff4d6, 0.9))
+                ctx.fill(CGRect(x: x - r, y: y - 2, width: r * 2, height: 4))
+                ctx.fill(CGRect(x: x - 2, y: y - r, width: 4, height: r * 2))
+            }
+        }
+
+        // 站位：Clawd 演亚当（朝右），Codex 演上帝（朝左），两个指尖的中点落在 iconFocus
+        let adam = SpeciesRegistry.claude, god = SpeciesRegistry.codex
+        let S = iconScale
+        var ap = CreationLayout.holdPose(.reclineReach, facing: 1)
+        var gp = CreationLayout.holdPose(.flyReach, facing: -1)
+        ap.time = 1.5; gp.time = 1.5
+        let at = adam.renderer.anchors(for: ap, metrics: adam.metrics).hand
+        let gt = god.renderer.anchors(for: gp, metrics: god.metrics).hand
+        let gap = CreationLayout.gap
+        let f = iconFocus
+        // 亚当的原点：手尖在缝的左边；上帝的原点：和 App 里一样隔 godX，横向对齐到 Codex 像素感的格子
+        // （格子是整数个图标像素，原点落在格线上，像素感就不用再挪，手尖和挂载点一致）
+        let ax = (f.x - (at.x + gap / 2) * S).rounded()
+        let ay = (f.y - (at.y + gt.y) / 2 * S).rounded()
+        let cell = max(1, (S * PixelArt.size).rounded())
+        let gx = ((ax + CreationLayout.godX(adam: adam, god: god, dir: 1) * S) / cell).rounded() * cell
+        let gy = ay
+
+        // 上帝身后的光：一大团柔和的亮光
+        let glowC = CGPoint(x: gx + 6 * S, y: gy + 52 * S)
+        let glow = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                              colors: [Pal.rgb(st.glow, 0.85), Pal.rgb(st.glow, 0)] as CFArray, locations: [0, 1])!
+        ctx.drawRadialGradient(glow, startCenter: glowC, startRadius: 0, endCenter: glowC, endRadius: 330, options: [])
+
+        // 山坡：左边高、坡顶平（亚当靠在上面），往右下方落下去；坡顶一道亮边
+        let hill = CGMutablePath()
+        hill.move(to: CGPoint(x: tile.minX - 10, y: tile.minY - 10))
+        hill.addLine(to: CGPoint(x: tile.minX - 10, y: ay + 60))
+        hill.addCurve(to: CGPoint(x: ax + 40, y: ay - 2), control1: CGPoint(x: tile.minX + 60, y: ay + 40), control2: CGPoint(x: ax - 90, y: ay - 2))
+        hill.addCurve(to: CGPoint(x: 700, y: tile.minY - 10), control1: CGPoint(x: ax + 210, y: ay - 2), control2: CGPoint(x: 560, y: tile.minY + 120))
+        hill.closeSubpath()
+        ctx.addPath(hill); ctx.setFillColor(Pal.rgb(st.hill)); ctx.fillPath()
+        ctx.saveGState()
+        ctx.addPath(hill); ctx.clip()
+        ctx.addPath(hill); ctx.setStrokeColor(Pal.rgb(st.hillTop)); ctx.setLineWidth(18); ctx.strokePath()
+        // 坡下面一块深一点的阴影
+        ctx.setFillColor(Pal.rgb(st.hillShade, 0.6))
+        ctx.fillEllipse(in: CGRect(x: tile.minX - 80, y: tile.minY - 140, width: 520, height: 300))
+        ctx.restoreGState()
+
+        // 两只（缝中间先垫一小团暖光：小尺寸下也看得出那里是焦点）
+        let spark = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                               colors: [Pal.rgb(0xfff6c0, 0.95), Pal.rgb(0xffe680, 0)] as CFArray, locations: [0, 1])!
+        ctx.drawRadialGradient(spark, startCenter: f, startRadius: 0, endCenter: f, endRadius: 64, options: [])
+        ctx.saveGState()
+        ctx.translateBy(x: ax, y: ay)
+        ctx.scaleBy(x: S, y: S)
+        PetView.drawPet(in: ctx, species: adam, pose: ap, particles: [])
+        ctx.restoreGState()
+        gp.props.cloak = true
+        gp.castsShadow = false
+        gp.props.zap = 1
+        gp.props.zapTo = CGPoint(x: (ax + at.x * S - gx) / S, y: (ay + at.y * S - gy) / S)
+        ctx.saveGState()
+        ctx.translateBy(x: gx, y: gy)
+        ctx.scaleBy(x: S, y: S)
+        PetView.drawPet(in: ctx, species: god, pose: gp, particles: [])
+        ctx.restoreGState()
+        ctx.restoreGState()
     }
 }
 #endif

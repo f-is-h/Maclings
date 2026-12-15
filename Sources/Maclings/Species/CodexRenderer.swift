@@ -134,6 +134,12 @@ struct CodexRenderer: PetRenderer {
         var gripFront = false
         /// 骨架右手整条手臂画在脑袋前面（抱着窗口边爬：手臂环过边沿）
         var armRFront = false
+        // 以下是 1.0.0 新加的（《创造亚当》）
+        /// 骨架右手的手腕软软地垂着：手掌（拳头）的圆心不在手臂末端，而是往这个方向耷拉下去（参考像素，骨架坐标，y 向下）
+        var wristR: CGVector?
+        /// 骨架右手攥成拳头、伸出一根食指：从拳头圆心往这个方向伸（参考像素，骨架坐标）。
+        /// 有它时挂载点 hand 是食指尖的外沿
+        var fingerR: CGVector?
     }
 
     // MARK: - 原版的帧表
@@ -431,6 +437,9 @@ struct CodexRenderer: PetRenderer {
             .intent(.idea): Self.once(Self.idea),
             .intent(.lookAround): Self.once(Self.lookAround),
             .intent(.sad): 3...5,
+            // 《创造亚当》：摆好就一直保持（双宠场景里保持多久由会话决定）
+            .intent(.reclineReach): 5...5,
+            .intent(.flyReach): 5...5,
         ]
     }
 
@@ -579,6 +588,10 @@ struct CodexRenderer: PetRenderer {
         }
         if pose.sinceLanded < 0.14 { return (Self.jump.rigs[3], false) }
         if pose.expression == .dizzy { return (Self.failed.rig(at: pose.time), false) }
+
+        // 《创造亚当》的两个姿势：不是帧表，按进度插值摆好再保持（见下面的 flyReachRig / reclineReachRig）
+        if case .intent(.flyReach)? = pose.gesture { return flyReachRig(pose) }
+        if case .intent(.reclineReach)? = pose.gesture { return reclineReachRig(pose) }
 
         if let g = pose.gesture, let info = Self.row(for: g) {
             return (info.0.rig(at: pose.gestureTime, loop: info.loop), info.mirrors && left)
@@ -1044,6 +1057,112 @@ struct CodexRenderer: PetRenderer {
         return (r, mirror)
     }
 
+    // MARK: - 1.0.0《创造亚当》（两个都朝右写，朝左整体镜像；指尖高度按 Intent 里的约定）
+
+    /// 食指、垂下来的手掌的粗细（参考像素）
+    private static let fingerWidth: CGFloat = 8, palmWidth: CGFloat = 15
+
+    /// 从指尖外沿往回推：食指末端圆心 = 外沿 − 方向 ×（半个食指宽 + 描边）
+    private func fingerInset(_ o: CGFloat) -> CGFloat { Self.fingerWidth / 2 + o }
+
+    /// 按最终坐标（点、脚底原点、朝右）给出的指尖外沿、食指方向，倒推食指末端和拳头圆心的位置
+    private func pointerChain(tip: CGPoint, dir d: CGVector, finger: CGFloat, o: CGFloat) -> (fingerEnd: CGPoint, fist: CGPoint) {
+        let k = Self.k
+        let end = CGPoint(x: tip.x - d.dx * fingerInset(o) * k, y: tip.y - d.dy * fingerInset(o) * k)
+        return (end, CGPoint(x: end.x - d.dx * finger * k, y: end.y - d.dy * finger * k))
+    }
+
+    /// 飞来伸手（上帝）：身体绕脖子往前倒（几乎横着），两条腿往后拖着轻轻扑腾；大脑袋转回来差不多立着、
+    /// 往后让一点，稍微低头看着前下方；前手（骨架右手）从脑袋下面使劲往前伸直，攥着拳头伸出食指，
+    /// 指着前方偏下，指尖外沿落在 (38, flyTipHeight)；后手搂在脑袋后面。
+    /// 0～0.3 秒蹲一下，0.3～0.9 秒蹿起来、倒下去、手伸出去，之后保持（悬着轻轻上下浮）
+    private func flyReachRig(_ pose: PetPose) -> (Rig, Bool) {
+        let f: CGFloat = pose.facing >= 0 ? 1 : -1
+        let k = Self.k
+        let t = pose.gestureTime
+        let crouch = smooth(CGFloat(t / 0.22)) * (1 - smooth(CGFloat((t - 0.28) / 0.14)))
+        let u = smooth(CGFloat((t - 0.3) / 0.6))
+        var r = Rig(squat: 6 * crouch)
+        // 身体绕脖子往前倒 alpha（几乎横着），脖子挪到前上方；飞到位以后轻轻上下浮
+        let alpha: CGFloat = 1.3 * u
+        let bob = CGFloat(sin(pose.time * 2.1)) * 0.6 * u
+        let neck0 = P(96, 140)
+        let neck = CGPoint(x: lerp(neck0.x, 0, u), y: lerp(neck0.y, 40, u) + bob)
+        let local = CGAffineTransform(translationX: -neck0.x, y: -neck0.y)
+            .concatenating(CGAffineTransform(rotationAngle: -alpha))
+            .concatenating(CGAffineTransform(translationX: neck.x, y: neck.y))
+        r.pre = facingPre(local, f)
+        // 脑袋转回来差不多立着、往后让一点（拳头在前面领着），稍微低头看前下方（伸出去的那只手）
+        r.headTilt = alpha - 0.16 * u
+        r.headDX = -14 * u
+        r.look = CGVector(dx: 0.8 * u, dy: -0.3 * u)
+        // 飞到位以后两眼 | | 直直地盯着那根手指（对称的脸，朝左镜像也不会变成 _< 眨眼）
+        r.face = pose.eyeOpen < 0.5 ? .blink : (u < 0.5 ? .happy : .bars)
+        if let e = expressionFace(pose.expression), pose.expression != .normal { r.face = e }
+        r.legs = .dangle(CGFloat(pose.time) * 1.3 * u)
+        // 前手：指尖 → 食指 → 拳头，按最终坐标定好再换回骨架坐标（pin / refPoint 都要先设好 pre）
+        let mirror = f < 0
+        let w = { (p: CGPoint) in CGPoint(x: f * p.x, y: p.y) }
+        let o = max(3, pose.pixelCell * 1.05 / k)
+        let chain = pointerChain(tip: CGPoint(x: 38, y: Intent.flyTipHeight + bob), dir: CGVector(dx: 0.97, dy: -0.24), finger: 20, o: o)
+        // 起飞前手垂在身边，飞到位时伸直；食指在后半段才伸出来
+        let fist = lerp(CGPoint(x: 13.7 * (1 - u), y: 8.7), chain.fist, u)
+        r.armR = pin(w(fist), pose, r, mirror: mirror)
+        let g = smooth((u - 0.5) / 0.5)
+        let a = refPoint(w(fist), pose, r, mirror: mirror), b = refPoint(w(chain.fingerEnd), pose, r, mirror: mirror)
+        r.fingerR = CGVector(dx: (b.x - a.x) * g, dy: (b.y - a.y) * g)
+        // 后手：搂在脑袋后面
+        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), CGPoint(x: -24, y: 40), u)), pose, r, mirror: mirror)
+        return (r, mirror)
+    }
+
+    /// 半躺伸手（亚当）：坐到地上，整个人绕屁股后沿往后仰（绕脚底原点转的话，身子后半截会沉进地里），
+    /// 后手（骨架左手）往后撑在地上；骨架右腿膝盖曲起来，左腿往前伸；前手（骨架右手）懒懒地往前抬，
+    /// 手腕软软地垂下来、拳头耷拉着，伸出的食指尖外沿落在 (29, reclineTipHeight)；脑袋跟着往后仰，眯着眼看前上方。
+    /// 0～0.35 秒坐下去，0.25～0.7 秒往后靠，0.6～1.1 秒手抬起来，之后保持（慢慢呼吸）
+    private func reclineReachRig(_ pose: PetPose) -> (Rig, Bool) {
+        let f: CGFloat = pose.facing >= 0 ? 1 : -1
+        let k = Self.k
+        let t = pose.gestureTime
+        let sit = smooth(CGFloat(t / 0.35))
+        let lean = smooth(CGFloat((t - 0.25) / 0.45))
+        let reach = smooth(CGFloat((t - 0.6) / 0.5))
+        var r = Rig(squat: 13 * sit)
+        // 绕身子后下角往后仰，慢慢呼吸；整个往前挪一点，让脚底原点还在身子下面
+        let beta = (0.72 + CGFloat(sin(pose.time * 1.6)) * 0.012) * lean
+        let pivot = P(70, 199)
+        let local = CGAffineTransform(translationX: -pivot.x, y: -pivot.y)
+            .concatenating(CGAffineTransform(rotationAngle: beta))
+            .concatenating(CGAffineTransform(translationX: pivot.x + 6 * lean, y: pivot.y))
+        r.pre = facingPre(local, f)
+        r.headTilt = -0.22 * lean
+        r.look = CGVector(dx: 0.65 * lean, dy: 0.45 * lean)
+        r.face = pose.eyeOpen < 0.5 ? .blink : (lean < 0.5 ? .prompt : .flat)
+        if let e = expressionFace(pose.expression), pose.expression != .normal { r.face = e }
+        let mirror = f < 0
+        let w = { (p: CGPoint) in CGPoint(x: f * p.x, y: p.y) }
+        // 腿：左腿往前伸直，右腿膝盖往上曲（膝盖顶的方向是骨架 +x，往后仰以后正好朝右上）
+        r.legs = .feet(refPoint(w(CGPoint(x: lerp(-4, 6, sit), y: 1.4)), pose, r, mirror: mirror),
+                       refPoint(w(CGPoint(x: lerp(5, 11, sit), y: 2.5)), pose, r, mirror: mirror), front: true)
+        r.legL = (0, 0); r.legR = (0, 0)
+        // 后手往后撑到地上
+        r.armL = pin(w(lerp(CGPoint(x: -13.7, y: 8.7), CGPoint(x: -20, y: 2.0), lean)), pose, r, mirror: mirror)
+        // 前手：指尖 → 食指 → 耷拉下去的拳头 → 手腕，按最终坐标倒推
+        let o = max(3, pose.pixelCell * 1.05 / k)
+        let chain = pointerChain(tip: CGPoint(x: 29, y: Intent.reclineTipHeight), dir: CGVector(dx: 0.87, dy: -0.5), finger: 17, o: o)
+        let wrist = CGPoint(x: chain.fist.x - 2.4, y: chain.fist.y + 3.2)
+        let rest = CGPoint(x: 13.7, y: 8.7)
+        let wr = lerp(rest, wrist, reach)
+        r.armR = pin(w(wr), pose, r, mirror: mirror)
+        let a = refPoint(w(wr), pose, r, mirror: mirror)
+        let b = refPoint(w(lerp(rest, chain.fist, reach)), pose, r, mirror: mirror)
+        let c = refPoint(w(lerp(rest, chain.fingerEnd, reach)), pose, r, mirror: mirror)
+        r.wristR = CGVector(dx: b.x - a.x, dy: b.y - a.y)
+        let g = smooth((reach - 0.5) / 0.5)
+        r.fingerR = CGVector(dx: (c.x - b.x) * g, dy: (c.y - b.y) * g)
+        return (r, mirror)
+    }
+
     /// 坐着、被背着时的上半身：正在做的整段动作
     private func upperBody(_ pose: PetPose) -> (Rig, Bool)? {
         guard let g = pose.gesture, let info = Self.row(for: g) else { return nil }
@@ -1215,7 +1334,11 @@ struct CodexRenderer: PetRenderer {
         let side = dir * (mirror ? -1 : 1)
         let arm = side > 0 ? rig.armR : rig.armL
         let h = handPoint(arm, side: side, up: u).hand
-        let handPt = P(h.x, h.y).applying(body)
+        var handPt = P(h.x, h.y).applying(body)
+        // 伸出食指的手（《创造亚当》）：hand 是食指尖的外沿，两只的手尖按它对齐
+        if side > 0, let tip = pointerTip(rig, up: u, o: max(3, pose.pixelCell * 1.05 / Self.k)) {
+            handPt = P(tip.x, tip.y).applying(body)
+        }
         let otherArm = side > 0 ? rig.armL : rig.armR
         let h2 = handPoint(otherArm, side: -side, up: u).hand
         let otherPt = P(h2.x, h2.y).applying(body)
@@ -1272,6 +1395,7 @@ struct CodexRenderer: PetRenderer {
         // 身后的手
         drawArm(ctx, rig.armL, side: -1, up: up, o: o, front: false)
         drawArm(ctx, rig.armR, side: 1, up: up, o: o, front: false, force: rig.armRFront)
+        if !(rig.armR.inFront || rig.armRFront) { drawPointer(ctx, rig, up: up, o: o) }
 
         // 身体
         // 侧身时躯干收窄（侧面看更薄），往墙那边（+x）靠
@@ -1351,6 +1475,7 @@ struct CodexRenderer: PetRenderer {
         // 身前的手（抱头、托下巴、打字、捂耳朵……）
         drawArm(ctx, rig.armL, side: -1, up: up, o: o, front: true)
         drawArm(ctx, rig.armR, side: 1, up: up, o: o, front: true, force: rig.armRFront)
+        if rig.armR.inFront || rig.armRFront { drawPointer(ctx, rig, up: up, o: o) }
         if rig.gripFront {
             for (arm, side) in [(rig.armL, CGFloat(-1)), (rig.armR, 1)] {
                 let h = handPoint(arm, side: side, up: up).hand
@@ -1607,6 +1732,56 @@ struct CodexRenderer: PetRenderer {
             ctx.strokePath()
             ctx.restoreGState()
         }
+    }
+
+    /// 拳头的半径（参考像素）：比手臂（宽 19）粗一圈，伸出来的食指才看得出是从手里伸出来的
+    private static let fistRadius: CGFloat = 11.5
+
+    /// 骨架右手的手腕、拳头圆心、食指末端（参考坐标）。没有 wristR / fingerR 时返回 nil
+    private func pointerGeometry(_ rig: Rig, up: CGFloat) -> (wrist: CGPoint, fist: CGPoint, fingerEnd: CGPoint?)? {
+        guard rig.wristR != nil || rig.fingerR != nil else { return nil }
+        let h = handPoint(rig.armR, side: 1, up: up).hand
+        let w = rig.wristR ?? .zero
+        let fist = CGPoint(x: h.x + w.dx, y: h.y + w.dy)
+        guard let fv = rig.fingerR, hypot(fv.dx, fv.dy) > 0.5 else { return (h, fist, nil) }
+        return (h, fist, CGPoint(x: fist.x + fv.dx, y: fist.y + fv.dy))
+    }
+
+    /// 食指尖的外沿（参考坐标）：食指末端再往外推半个食指宽加描边。没有食指返回 nil
+    private func pointerTip(_ rig: Rig, up: CGFloat, o: CGFloat) -> CGPoint? {
+        guard let g = pointerGeometry(rig, up: up), let end = g.fingerEnd else { return nil }
+        let len = max(0.001, hypot(end.x - g.fist.x, end.y - g.fist.y))
+        let ext = fingerInset(o)
+        return CGPoint(x: end.x + (end.x - g.fist.x) / len * ext, y: end.y + (end.y - g.fist.y) / len * ext)
+    }
+
+    /// 手腕（耷拉下去的那一小段）、拳头和食指：先把描边都画完再填色，关节处不会有一道深色的缝
+    private func drawPointer(_ ctx: CGContext, _ rig: Rig, up: CGFloat, o: CGFloat) {
+        guard let g = pointerGeometry(rig, up: up) else { return }
+        let fist = circle(g.fist.x, g.fist.y, Self.fistRadius)
+        ctx.saveGState()
+        ctx.setLineCap(.round)
+        ctx.setStrokeColor(Self.outline)
+        ctx.setFillColor(Self.outline)
+        // 描边：手腕那一段、拳头、食指
+        ctx.setLineWidth(R(Self.palmWidth + o * 2))
+        ctx.move(to: P(g.wrist.x, g.wrist.y)); ctx.addLine(to: P(g.fist.x, g.fist.y)); ctx.strokePath()
+        ctx.fillEllipse(in: fist.insetBy(dx: -R(o), dy: -R(o)))
+        if let e = g.fingerEnd {
+            ctx.setLineWidth(R(Self.fingerWidth + o * 2))
+            ctx.move(to: P(g.fist.x, g.fist.y)); ctx.addLine(to: P(e.x, e.y)); ctx.strokePath()
+        }
+        // 填色
+        ctx.setStrokeColor(Self.bodyTop)
+        ctx.setFillColor(Self.bodyTop)
+        ctx.setLineWidth(R(Self.palmWidth))
+        ctx.move(to: P(g.wrist.x, g.wrist.y)); ctx.addLine(to: P(g.fist.x, g.fist.y)); ctx.strokePath()
+        ctx.fillEllipse(in: fist)
+        if let e = g.fingerEnd {
+            ctx.setLineWidth(R(Self.fingerWidth))
+            ctx.move(to: P(g.fist.x, g.fist.y)); ctx.addLine(to: P(e.x, e.y)); ctx.strokePath()
+        }
+        ctx.restoreGState()
     }
 
     /// 抱在身前的笔记本：深色斜着的屏幕，上面一个青色的 >

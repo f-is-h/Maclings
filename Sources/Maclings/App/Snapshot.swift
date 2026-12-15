@@ -17,6 +17,11 @@ enum Snapshot {
             SnapshotAssets.renderDMG(to: path)
             return true
         }
+        if let dir = DevEnv["MACLINGS_ICON"] {
+            // App 图标（致敬《创造亚当》）：几种配色的 1024 图 + 各尺寸对比图
+            SnapshotAssets.exportIcons(to: dir)
+            return true
+        }
         if let path = DevEnv["MACLINGS_REEL"] {
             SnapshotReel.render(to: path)
             return true
@@ -40,6 +45,11 @@ enum Snapshot {
         }
         if DevEnv["MACLINGS_SNAPSHOT_SET"] == "scenes" {
             SnapshotScenes.render(to: path)
+            return true
+        }
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "creation" {
+            // 《创造亚当》的两个姿势、四种搭配和指尖放大图
+            SnapshotCreation.render(to: path)
             return true
         }
         if DevEnv["MACLINGS_SNAPSHOT_SET"] == "v2" {

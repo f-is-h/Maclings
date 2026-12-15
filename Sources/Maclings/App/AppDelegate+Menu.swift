@@ -371,6 +371,18 @@ extension AppDelegate {
             guard self?.together(a, b, ctx, retry: "模仿") == true else { return }
             ImitateSession(imitator: b, model: a).begin(key: "imitate", ctx)
         }
+        add("创造亚当") { [weak self] a, b, ctx in
+            // 1.0.0 彩蛋：不看关系、冷却和距离；谁演上帝照样按性格权重定，上帝走到位（站不下就换到另一边）再演
+            guard self?.together(a, b, ctx, retry: "创造亚当") == true else { return }
+            guard let plan = CreationSession.plan(a, b, ctx.world, show: true) else {
+                if Brain.logging { print("    创造亚当：这块平台站不下两只（\(a.support) / \(b.support)）"); fflush(stdout) }
+                return
+            }
+            if Brain.logging {
+                print("    创造亚当：\(plan.god.name) 演上帝，\(plan.adam.name) 演亚当，上帝在\(plan.dir > 0 ? "右" : "左")边"); fflush(stdout)
+            }
+            CreationSession(plan, initiator: a).begin(key: "creation", ctx)
+        }
         add("站到对方头上") { a, b, _ in
             guard b.isGrounded else { return }
             a.place(at: CGPoint(x: b.pos.x, y: b.headTopWorld.y + 80))

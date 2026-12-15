@@ -376,6 +376,35 @@ enum CueLibrary {
             hm.brightOffset = 0.1
             n = [h, hm]
             fx.peak = 0.7
+
+        case .zap:
+            // 指尖放电"滋啦、滋啦～叮"：两小段电流嗡嗡（快速振幅颤动的方波，一段比一段高一点、尾巴往下掉），
+            // 每段里撒一把极短的高频噪声当噼啪声（种子固定，每次都一样），最后一声小小的、亮晶晶的"叮"。
+            // 嗡嗡声的亮度、滤波都压着，只要可爱不要刺耳；峰值和回声都比一般音效小一点
+            var rng = SynthRandom(seed: StableHash.fnv("zap-crackle"))
+            for k in 0..<2 {
+                let t0 = Double(k) * 0.2
+                var buzz = Note(t0, 0.15, st(-10 + Double(k) * 2), st(-15 + Double(k) * 2))
+                buzz.glideShape = 1.6; buzz.attack = 0.004; buzz.decay = 0.03; buzz.sustain = 0.7; buzz.release = 0.05
+                buzz.brightOverride = 0.8; buzz.stepped = false
+                buzz.tremRate = 55; buzz.tremDepth = 0.75
+                buzz.cut0 = 2600; buzz.cut1 = 1500
+                n.append(buzz)
+                // 噼啪声比嗡嗡声轻：归一化按最响的那一下算，噼啪太响整段就显得小声
+                for _ in 0..<5 {
+                    var click = Note(t0 + rng.unit() * 0.13, 0.008 + rng.unit() * 0.006, f)
+                    click.noise = 1; click.noiseBand = true
+                    click.noiseCut0 = 4000 + rng.unit() * 2200; click.noiseCut1 = 2600
+                    click.attack = 0.0005; click.release = 0.005; click.amp = 0.22 + rng.unit() * 0.18
+                    n.append(click)
+                }
+            }
+            var ding = Note(0.4, 0.15, st(19), st(24))
+            ding.glideShape = 0.5; ding.attack = 0.003; ding.release = 0.11; ding.amp = 0.45
+            ding.brightOverride = 0; ding.vibCents = 20; ding.vibRate = 9
+            n.append(ding)
+            fx.peak = 0.7
+            fx.echoMix *= 0.5
         }
 
         return CueScore(notes: n, fx: fx)

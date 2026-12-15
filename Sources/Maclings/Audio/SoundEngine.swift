@@ -45,6 +45,7 @@ enum SoundCue: String, CaseIterable {
     case wave        // 打招呼
     case found       // 捉迷藏找到了
     case sulk        // 哼
+    case zap         // 《创造亚当》指尖放电：滋啦、滋啦～叮
 }
 
 /// 音效引擎（单例）。线程：只在主线程调用。

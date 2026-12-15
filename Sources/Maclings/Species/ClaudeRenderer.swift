@@ -86,6 +86,8 @@ struct ClaudeRenderer: PetRenderer {
         for (name, a) in ClawdParts.legSpecials {
             out[.special(name)] = a.loop ? (ClawdParts.legSpecialDurations[name] ?? 2...4) : a.length...a.length
         }
+        // 《创造亚当》的半躺伸手、飞来伸手（ClawdCreation）
+        for (i, d) in ClawdCreation.durations { out[.intent(i)] = d }
         return out
     }
 
@@ -196,6 +198,8 @@ struct ClaudeRenderer: PetRenderer {
             return Pick(clip: c, frame: s.frame(at: pose.gestureTime), flip: flip)
         }
 
+        // 《创造亚当》：自己的画布和手动挂载点（ClawdCreation），在部件查表之前
+        if let k = ClawdCreation.pick(pose, flip: flip) { return k }
         if case .special(let n)? = pose.gesture, let a = ClawdParts.legSpecials[n] {
             return parts(a.fig(at: pose.gestureTime))
         }

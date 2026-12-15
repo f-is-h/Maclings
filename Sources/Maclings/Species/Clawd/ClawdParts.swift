@@ -144,8 +144,8 @@ enum ClawdParts {
         return c
     }
 
-    /// 一只眼睛的像素，相对原版 2×2 眼睛的左上角
-    private static func eye(_ s: Eyes, left: Bool) -> [R] {
+    /// 一只眼睛的像素，相对原版 2×2 眼睛的左上角（ClawdCreation 也用）
+    static func eye(_ s: Eyes, left: Bool) -> [R] {
         let e = Ink.eye
         switch s {
         case .open: return [R(0, 0, 2, 2, e)]

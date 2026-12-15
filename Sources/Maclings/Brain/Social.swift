@@ -842,7 +842,8 @@ final class ImitateSession: PairSession {
                 // 会就照做，不会就乱学一个
                 var attempt = g
                 if let g, copier.species.renderer.gestures[g] == nil || Double.random(in: 0...1) < 0.25 {
-                    attempt = copier.species.renderer.gestures.keys.filter { $0 != g }.randomElement()
+                    // 乱学一个（不挑《创造亚当》那两个：要两只配合、还要摆很久）
+                    attempt = copier.species.renderer.gestures.keys.filter { $0 != g && !CreationSession.gestures.contains($0) }.randomElement()
                 }
                 if let x = attempt { copier.playGesture(x) } else { copier.hop(vy: 300, vx: 0) }
                 copier.remember(.imitated(model.id))

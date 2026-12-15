@@ -1167,7 +1167,8 @@ final class Pet {
         if case .wall = support, mantleProgress == nil { fillClimbPose(&pose) }
         pose.grounded = isGrounded
         pose.hidden = hidden
-        pose.castsShadow = support != .mount
+        // 飞来伸手（《创造亚当》）时身子悬在空中，脚下没有贴着边的那条影子
+        pose.castsShadow = support != .mount && gesture != .intent(.flyReach)
         if case .window(let id) = support, w.stageThumbnails.contains(id), let f = w.liveFrame(of: id) {
             pose.groundSlope = (w.topInset(of: id, frame: f, x: pos.x - 10) - w.topInset(of: id, frame: f, x: pos.x + 10)) / 20
         }
@@ -1254,6 +1255,12 @@ extension Pet {
     private func settleTransientProps(_ dt: Double) {
         let fighting = session is FightSession || (session as? ChatSession)?.quarrel == true || brain.current?.key == "pushedAngry"
         if !fighting { props.anger = max(0, props.anger - CGFloat(dt * 0.18)) }
+        // 《创造亚当》的斗篷和电光：不在这个会话里就收起来（会话自己也会收，这里兜底）
+        if !(session is CreationSession) {
+            props.cloak = false
+            props.zap = max(0, props.zap - CGFloat(dt * 4))
+            if props.zap == 0 { props.zapTo = nil }
+        }
         if !(brain.current is BathAction) {
             props.bathFoam = max(0, props.bathFoam - CGFloat(dt * 1.2))
             props.wet = max(0, props.wet - CGFloat(dt * 0.35))
@@ -1293,6 +1300,11 @@ extension Pet {
         step(&props.sunglassesOn, props.sunglasses)
         step(&props.scarfOn, props.scarf)
         step(&props.umbrellaOn, props.umbrellaUp)
+        // 斗篷：从背后鼓出来（约 0.8 秒），收起约 0.5 秒。不是用手拿的，不触发"戴上"动作
+        if props.cloak || (props.cloakOn ?? 0) > 0 {
+            let v = props.cloakOn ?? 0
+            props.cloakOn = props.cloak ? min(1, v + d / 0.8) : max(0, v - d / 0.5)
+        }
         if props.held != lastHeld {
             // 放下 / 换掉的那件：先缩回手里再消失
             if let old = lastHeld { props.heldAway = old; props.heldAwayT = 1 }
