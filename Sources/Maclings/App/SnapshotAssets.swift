@@ -384,38 +384,34 @@ enum SnapshotAssets {
             for _ in 0..<70 {
                 let p = CGPoint(x: tile.minX + CGFloat(rng.next() % 824), y: tile.minY + 260 + CGFloat(rng.next() % 564))
                 let sz = CGFloat(3 + rng.next() % 3)
-                // 左上的螃蟹座那一块留空，星座才认得出
-                if CGRect(x: 190, y: 760, width: 160, height: 140).contains(p) { continue }
                 ctx.setFillColor(Pal.rgb(0xe8f0ff, min(1, (0.25 + CGFloat(rng.next() % 50) / 100) * min(1, I))))
                 ctx.fill(CGRect(x: (p.x / 3).rounded() * 3, y: (p.y / 3).rounded() * 3, width: sz, height: sz))
             }
-            for (x, y, r) in [(150, 650, 8), (440, 870, 9), (620, 900, 8), (860, 900, 7)] as [(CGFloat, CGFloat, CGFloat)] {
+            for (x, y, r) in [(205, 860, 11), (330, 790, 8), (600, 890, 9), (860, 900, 7), (160, 700, 7)] as [(CGFloat, CGFloat, CGFloat)] {
                 ctx.setFillColor(Pal.rgb(0xfff6dc, min(1, 0.9 * I)))
                 ctx.fill(CGRect(x: x - r, y: y - 2, width: r * 2, height: 4))
                 ctx.fill(CGRect(x: x - 2, y: y - r, width: 4, height: r * 2))
             }
         }
-        // 彩蛋（v8）：左上的空处有一个小小的"螃蟹座"，像真实星图那样稀疏：8 颗星——方身子的四个角、两只眼睛、
-        // 两条腿的脚尖，细线连出身子的方框和两条腿（眼睛不连线）。细看认得出是 Clawd，不细看就是几颗星
+        // 星座连成电路：几颗"星"是电路板上的焊点，横平竖直的走线连着，拐角是 45° 的斜切，淡淡的青色
         if I > 0 {
+            let traces: [[CGPoint]] = [
+                [CGPoint(x: 140, y: 820), CGPoint(x: 240, y: 820), CGPoint(x: 280, y: 860), CGPoint(x: 400, y: 860)],
+                [CGPoint(x: 240, y: 820), CGPoint(x: 240, y: 720), CGPoint(x: 300, y: 660)],
+                [CGPoint(x: 400, y: 860), CGPoint(x: 400, y: 760), CGPoint(x: 440, y: 720), CGPoint(x: 520, y: 720)],
+                [CGPoint(x: 400, y: 860), CGPoint(x: 560, y: 860), CGPoint(x: 600, y: 900)],
+                [CGPoint(x: 140, y: 620), CGPoint(x: 190, y: 620), CGPoint(x: 230, y: 580)],
+                [CGPoint(x: 760, y: 900), CGPoint(x: 820, y: 840), CGPoint(x: 900, y: 840)],
+            ]
             ctx.saveGState()
-            let cc = CGPoint(x: 268, y: 790), cu: CGFloat = 7   // Clawd 站着的格子，1 格 = 7 图标像素，y 向下
-            func crab(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: cc.x + x * cu, y: cc.y - y * cu) }
-            let tl = crab(-8, -14), tr = crab(8, -14), br = crab(8, -2), bl = crab(-8, -2)
-            let footL = crab(-6, 2), footR = crab(6, 2)
-            ctx.setLineWidth(2); ctx.setLineJoin(.round)
-            ctx.setStrokeColor(Pal.rgb(0xa8d8ff, min(0.8, 0.3 * I)))
-            ctx.move(to: tl); ctx.addLine(to: tr); ctx.addLine(to: br); ctx.addLine(to: bl); ctx.closePath()
-            ctx.move(to: crab(-6, -2)); ctx.addLine(to: footL)
-            ctx.move(to: crab(6, -2)); ctx.addLine(to: footR)
-            ctx.strokePath()
-            ctx.setFillColor(Pal.rgb(0xf3f8ff, min(1, 0.85 * I)))
-            for (p, r) in [(tl, 3.5), (tr, 4.5), (br, 3.5), (bl, 4), (footL, 3), (footR, 3.5)] as [(CGPoint, CGFloat)] {
-                ctx.fill(CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
+            ctx.setLineWidth(3); ctx.setLineCap(.square); ctx.setLineJoin(.miter)
+            ctx.setStrokeColor(Pal.rgb(0x7fe3ff, min(0.9, 0.22 * I)))
+            for tr in traces {
+                ctx.move(to: tr[0]); for q in tr.dropFirst() { ctx.addLine(to: q) }
             }
-            // 两只眼睛：亮一点、带一点青色
-            ctx.setFillColor(Pal.rgb(0xd8f6ff, min(1, I)))
-            for p in [crab(-4.5, -10.5), crab(4.5, -10.5)] { ctx.fill(CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)) }
+            ctx.strokePath()
+            ctx.setFillColor(Pal.rgb(0xb8f3ff, min(1, 0.55 * I)))
+            for tr in traces { for q in [tr[0], tr[tr.count - 1]] { ctx.fill(CGRect(x: q.x - 5, y: q.y - 5, width: 10, height: 10)) } }
             ctx.restoreGState()
         }
 
