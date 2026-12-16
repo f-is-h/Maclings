@@ -108,7 +108,7 @@ enum InfoPages {
         df.dateStyle = .medium
         df.timeStyle = .none
         switch Lang.current {
-        case .zh: break
+        case .zh: df.locale = Locale(identifier: "zh_CN")
         case .en: df.locale = Locale(identifier: "en_US")
         case .ja: df.locale = Locale(identifier: "ja_JP")
         }

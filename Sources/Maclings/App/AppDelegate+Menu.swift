@@ -387,17 +387,29 @@ extension AppDelegate {
 
     /// 照顾：宠物站稳了才能吃喝洗澡；正在和同伴做事时先打断。
     /// 在空中、坐在鼻涕泡上飘着、被拎着：先叫下来（戳破泡泡），等落了地再做，最多等 8 秒
-    func care(_ pet: Pet, _ action: PetAction, tries: Int = 0) {
+    func care(_ pet: Pet, _ action: PetAction) {
         guard pet.isAlive else { return }
+        // 每只宠物同时只等一件照顾：在空中连点几次，落地后只做最后点的那一件
+        let token = UUID()
+        pendingCare[ObjectIdentifier(pet)] = token
+        careStep(pet, action, token, tries: 0)
+    }
+
+    private func careStep(_ pet: Pet, _ action: PetAction, _ token: UUID, tries: Int) {
+        let id = ObjectIdentifier(pet)
+        guard pendingCare[id] == token else { return }
+        guard pet.isAlive else { pendingCare[id] = nil; return }
         if !pet.isGrounded || pet.isCarried {
             if tries == 0 { pet.popBubble() }
-            guard tries < 16 else { return }
+            guard tries < 16 else { pendingCare[id] = nil; return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak pet] in
-                guard let self, let pet, self.pets.contains(where: { $0 === pet }) else { return }
-                self.care(pet, action, tries: tries + 1)
+                guard let self else { return }
+                guard let pet, self.pets.contains(where: { $0 === pet }) else { self.pendingCare[id] = nil; return }
+                self.careStep(pet, action, token, tries: tries + 1)
             }
             return
         }
+        pendingCare[id] = nil
         pet.session?.end()
         pet.brain.force(action, pet, lastContext)
     }

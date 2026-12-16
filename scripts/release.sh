@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 打正式版：release 编译 -> build/release/Maclings.app（ad-hoc 签名）-> build/release/Maclings-<版本>.dmg
+# 打正式版：release 编译 -> build/release/Maclings.app（用固定的发布证书签名）-> build/release/Maclings-<版本>.dmg
 # 复用 scripts/build.sh 组装 App，Info.plist 和版本号只在 build.sh 里写一份。
 # 不会动 build/Maclings.app（日常开发用的那份），也不会安装或启动任何东西。
 # 用法：scripts/release.sh [--no-dmg]

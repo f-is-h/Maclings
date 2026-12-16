@@ -68,6 +68,8 @@ identity="$MACLINGS_SIGN_IDENTITY"
 if [[ "$config" == "release" && "$identity" != "-" && -s "$ed_key_file" ]]; then
     /usr/libexec/PlistBuddy -c "Add :SUFeedURL string $feed_url" "$plist"
     /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $(tr -d '[:space:]' < "$ed_key_file")" "$plist"
+    # 默认不联网检查，也不让 Sparkle 在第二次启动时弹窗询问；用户在"更多设置"里自己打开
+    /usr/libexec/PlistBuddy -c "Add :SUEnableAutomaticChecks bool false" "$plist"
     print "Sparkle：更新源 $feed_url"
 else
     print "Sparkle：这一份不带更新源（不是正式版 / 临时签名 / 还没有 EdDSA 公钥）"

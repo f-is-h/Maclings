@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTick = CACurrentMediaTime()
     private var worldRefreshCountdown = 0.0
     /// 安静模式（菜单栏里开关，重启后还记得）
+    /// 菜单里的照顾在等宠物落地（每只宠物只留最后一次，见 `care`）
+    var pendingCare: [ObjectIdentifier: UUID] = [:]
     var quietMode = UserDefaults.standard.bool(forKey: "quietMode") {
         didSet { UserDefaults.standard.set(quietMode, forKey: "quietMode") }
     }
@@ -178,7 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.load()
         Homes.shared.attach(root: store.root, readOnly: store.isReadOnly)
         reportLoadProblems()
-        let firstRun = store.pets.isEmpty
+        // 只读（数据来自更新版本）时一只都没读回来，不是第一次运行：不领养新的，也不弹欢迎窗
+        let firstRun = store.pets.isEmpty && !store.isReadOnly
         if firstRun {
             for species in SpeciesRegistry.all { store.adopt(speciesID: species.id, name: species.displayName) }
             store.save()
@@ -189,8 +192,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Welcome.showIfNeeded(firstRun: firstRun)
     }
 
-    /// 1.0.0 之前 Clawd 这个物种的默认名字是 "Claude"：没改过名的（"Claude"、"Claude 2"……）改成 Clawd，物种 id 不变
+    /// 1.0.0 之前 Clawd 这个物种的默认名字是 "Claude"：没改过名的（"Claude"、"Claude 2"……）改成 Clawd，物种 id 不变。
+    /// 只做一次：以后要是有了改名功能，用户自己起名叫 Claude 不会被改掉
     private func renameLegacyClaude() {
+        let doneKey = "migration.clawdName"
+        guard !store.isReadOnly, !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        UserDefaults.standard.set(true, forKey: doneKey)
         var changed = false
         for m in store.pets where m.identity.speciesID == SpeciesRegistry.claude.id {
             let n = m.identity.name
