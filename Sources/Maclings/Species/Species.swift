@@ -118,7 +118,7 @@ enum SpeciesRegistry {
                       "gesture.tapFoot": 0.6, "gesture.kick": 0.5, "gesture.march": 0.5, "gesture.tiptoe": 0.6, "gesture.paw": 0.3,
                       // 《创造亚当》里更爱懒懒地斜躺着伸手（演亚当；v4 曾和 Codex 对调，v5 换回来：蓝色的 Codex 配红斗篷演上帝）
                       "gesture.reclineReach": 1.5,
-                      // 弹电吉他：偶尔来一段（安静模式不弹，见 Behaviors.pickGesture 的 calm）
+                      // 弹电吉他：传说档（有声音，几天一次，见 GestureRarity）；安静模式不弹（Behaviors.pickGesture 的 calm）
                       "gesture.guitar": 0.45]
         ),
         renderer: ClaudeRenderer(),
@@ -141,11 +141,14 @@ enum SpeciesRegistry {
             adventurousness: 1.4,
             sleepiness: 0.75,
             weights: ["chaseCursor": 1.2,
+                      // 整段动作的总倾向：爱玩（playfulness 1.4）会让 "gesture" 候选分比 Clawd 高很多（三次方加权后差好几倍），
+                      // 闲置动作又只有 10 个，结果老在做动作。这里单独压回去，和 Clawd 差不多；追鼠标、邀请玩这些仍然按爱玩算
+                      "gesture": 0.65,
                       // 爱抱着电脑干活、爱蹦，偶尔才抱头
                       "gesture.laptop": 1.4, "gesture.cheer": 1.3, "gesture.facepalm": 0.35,
                       // 《创造亚当》里更爱裹着红斗篷飞过去伸手（演上帝：蓝色和深红斗篷相配，矢量画能整个横过来飞）
                       "gesture.flyReach": 1.5,
-                      // 弹电吉他：爱玩的 Codex 比 Clawd 稍微常弹一点，也只是偶尔
+                      // 弹电吉他：传说档，爱玩的 Codex 比 Clawd 稍微常弹一点（权重除期望间隔，见 GestureRarity）
                       "gesture.guitar": 0.6]
         ),
         renderer: CodexRenderer(),

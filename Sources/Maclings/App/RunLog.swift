@@ -5,6 +5,8 @@ import Darwin
 /// - 写在 `~/Library/Logs/Maclings/maclings.log`（不进长期记忆目录）；debug 编译里设了 MACLINGS_DATA_DIR（测试）就写在那个目录里。超过 1 MB 换成 .1 留一份。
 /// - 记：启动（版本、进程号）、退出方式（菜单、系统要求退出时谁发的、收到 SIGTERM / SIGINT / SIGHUP 时谁发的）、
 ///   睡眠 / 唤醒 / 关机、每 10 分钟一次心跳（内存占用、这 10 分钟用了多少 CPU）。
+/// - 1.0.0：整段动作（登记过档位的，见 GestureRarity）。少见 / 稀有 / 传说每次一行（物种、动作、档位）；
+///   常见 / 普通 / 偶尔太多（两只每小时上百次），并进心跳后面一行按物种、动作计数，免得把退出原因冲出 1 MB 的轮转。
 /// - "正在运行"标记（run.state）每分钟更新一次，正常退出时删掉。启动时标记还在、那个进程也不在了：
 ///   上次是被直接杀掉的（SIGKILL、断电、崩溃），日志里记下它最后一次心跳的时间。
 enum RunLog {
@@ -33,6 +35,7 @@ enum RunLog {
     // MARK: 启动 / 退出
 
     static func start() {
+        running = true
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // 上一次有没有正常退出
         if let data = FileManager.default.contents(atPath: stateURL.path),
@@ -58,6 +61,7 @@ enum RunLog {
 
     /// 正常退出：记下原因，删掉"正在运行"标记
     static func finish(_ why: String) {
+        flushGestureTally()
         write("■ 退出：\(why)（运行了 \(duration(Date().timeIntervalSince(started)))，内存 \(footprintMB()) MB）")
         try? FileManager.default.removeItem(at: stateURL)
     }
@@ -96,7 +100,37 @@ enum RunLog {
             let unseen = beatTime > 0 ? Int(unseenTime / beatTime * 100) : 0
             calmTime = 0; unseenTime = 0; beatTime = 0
             write("♥︎ 心跳：内存 \(footprintMB()) MB，这段时间 CPU \(String(format: "%.0f", used)) 秒（安静 \(calm)%，看不见 \(unseen)%），宠物 \(pets) 只，已运行 \(duration(Date().timeIntervalSince(started)))")
+            flushGestureTally()
         }
+    }
+
+    // MARK: 整段动作
+
+    /// 只有正式运行（start 过）才记；快照、统计模拟这些调试模式不写日志
+    private static var running = false
+    /// 心跳之间攒着的常见 / 普通 / 偶尔：物种 → 动作名 → 次数
+    private static var gestureTally: [String: [String: Int]] = [:]
+
+    /// 开始了一段登记过档位的整段动作（Pet.noteGestureStarted 调）
+    static func noteGesture(species: String, name: String, tier: GestureTier) {
+        guard running else { return }
+        if tier.hasCooldown {
+            write("🎭 \(species) \(name)（\(tier.label)）")
+        } else {
+            gestureTally[species, default: [:]][name, default: 0] += 1
+        }
+    }
+
+    /// 心跳时写一行：🎭 这段时间 claude lookAround(常见)×5 think(常见)×3 …；codex …
+    private static func flushGestureTally() {
+        guard !gestureTally.isEmpty else { return }
+        let parts = gestureTally.keys.sorted().map { sp -> String in
+            let items = gestureTally[sp]!.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                .map { "\($0.key)(\(GestureRarity.tier(of: $0.key).label))×\($0.value)" }
+            return "\(sp) " + items.joined(separator: " ")
+        }
+        gestureTally = [:]
+        write("🎭 这段时间：" + parts.joined(separator: "；"))
     }
 
     // MARK: 信号

@@ -85,6 +85,10 @@ struct PetStats: Codable, Equatable {
     // 自己的生活
     var behaviorCounts: [String: Int] = [:]
     var gestureCounts: [String: Int] = [:]
+    /// 1.0.0：冷却档整段动作（少见 / 稀有 / 传说，见 GestureRarity）上次开始的时间、下次可以做的时间。
+    /// key 是动作名。旧档案里没有这两个字段，解码时 mergeDefaults 补成空字典
+    var gestureLastAt: [String: Date] = [:]
+    var gestureNextAt: [String: Date] = [:]
     var sleptSeconds: Double = 0
     var walkedPoints: Double = 0
     var jumpCount: Int = 0
@@ -180,6 +184,21 @@ final class PetMemory {
     func flushLog(force: Bool = false) {
         log?.flush(now: now(), force: force)
     }
+
+    // MARK: - 冷却档整段动作的时间表（GestureSchedule 读写）
+
+    func gestureTiming(_ name: String) -> (last: Date?, next: Date?) {
+        (stats.gestureLastAt[name], stats.gestureNextAt[name])
+    }
+
+    /// last 为 nil 时只改下次可做的时间
+    func setGestureTiming(_ name: String, last: Date?, next: Date) {
+        if let last { stats.gestureLastAt[name] = MemoryCodec.rounded(last) }
+        stats.gestureNextAt[name] = MemoryCodec.rounded(next)
+    }
+
+    /// 最近一次做冷却档动作的时间
+    func latestGestureAt() -> Date? { stats.gestureLastAt.values.max() }
 
     // MARK: - 常用只读属性
 

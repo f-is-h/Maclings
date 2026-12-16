@@ -74,6 +74,45 @@ enum MemorySelfTest {
             offline()
             corruption()
             futureSchema()
+            gestureTiming()
+        }
+
+        // MARK: 7. 冷却档整段动作的时间表（1.0.0）
+
+        mutating func gestureTiming() {
+            print("\n[7] 冷却档整段动作的时间表")
+            // 旧档案：stats 里没有 gestureLastAt / gestureNextAt，照样能读
+            let old = """
+            {"schema":1,"identity":{"id":"11111111-2222-3333-4444-555555555555","speciesID":"codex","name":"旧","adoptedAt":"2030-01-01T00:00:00.000Z"},            "stats":{"fedCount":3},"savedAt":"2030-01-02T00:00:00.000Z"}
+            """
+            let p = try? MemoryMigration.decodeProfile(Data(old.utf8))
+            check(p != nil && p?.stats.fedCount == 3 && p?.stats.gestureNextAt.isEmpty == true, "旧档案缺新字段：能解码，时间表为空")
+
+            // 存盘再读回来：下次可做的时间不变（重启不重置）
+            let clock = SimClock()
+            let root = base.appendingPathComponent("gesture")
+            let store = MemoryStore(root: root)
+            store.clock = { clock.t }
+            let m = store.adopt(speciesID: "codex", name: "小码")
+            let sched = GestureSchedule(memory: { m }, rand: { 0.5 })
+            let now = clock.t
+            check(!sched.isReady("guitar", .legendary, weight: 1, now: now), "第一次遇到不是马上可做")
+            sched.noteStarted("guitar", .legendary, weight: 1, now: now)
+            let next = m.gestureTiming("guitar").next
+            check(m.gestureTiming("guitar").last != nil && next.map { $0.timeIntervalSince(now) >= 24 * 3600 } == true, "做完至少 24 小时后才可再做")
+            store.save()
+            let again = MemoryStore(root: root)
+            again.clock = { clock.t }
+            again.load()
+            let m2 = again.pets.first { $0.id == m.id }
+            let back = m2?.gestureTiming("guitar").next
+            check(back != nil && next != nil && abs(back!.timeIntervalSince(next!)) < 0.002,
+                  "存盘读回：下次可做的时间一致（\(String(describing: back)) / \(String(describing: next))）")
+            if let m2, let next {
+                let s2 = GestureSchedule(memory: { m2 })
+                check(!s2.isReady("guitar", .legendary, weight: 1, now: next.addingTimeInterval(-60)), "重启后冷却还在")
+                check(s2.isReady("guitar", .legendary, weight: 1, now: next.addingTimeInterval(60)), "到点之后可做")
+            }
         }
 
         // MARK: 1. 基本事件、统计、里程碑

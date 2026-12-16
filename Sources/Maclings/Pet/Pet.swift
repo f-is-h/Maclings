@@ -171,6 +171,8 @@ final class Pet {
     private(set) var gestureTime = 0.0
     private(set) var gestureDuration = 0.0
     var gestureDone: Bool { gesture == nil || gestureTime >= gestureDuration }
+    /// 冷却档整段动作（少见 / 稀有 / 传说）的时间表，有长期记忆时存进档案（见 GestureRarity）
+    lazy var gestureSchedule = GestureSchedule(memory: { [weak self] in self?.memory })
     private var greetedAt: [UUID: Double] = [:]
     private weak var noticedPet: Pet?
     private var noticeTimer = 0.0
@@ -816,7 +818,18 @@ final class Pet {
         gesture = g
         gestureTime = 0
         gestureDuration = Double.random(in: range)
+        noteGestureStarted(g)
         return true
+    }
+
+    /// 开始做整段动作：冷却档的记下时间、抽下一次；登记过档位的记进运行日志。
+    /// 不管是闲置、模仿还是别的行为触发的都算
+    func noteGestureStarted(_ g: Gesture, now: Date = Date()) {
+        guard let tier = GestureRarity.table[g.name] else { return }
+        if tier.hasCooldown {
+            gestureSchedule.noteStarted(g.name, tier, weight: personality.weight("gesture." + g.name), now: now)
+        }
+        RunLog.noteGesture(species: species.id, name: g.name, tier: tier)
     }
 
     func stopGesture() { gesture = nil }
@@ -1026,9 +1039,9 @@ final class Pet {
         if gesture != nil {
             let t0 = gestureTime
             gestureTime += dtD
-            // 弹电吉他：每段开头放一小句扫弦（和画面同一套拍子，见 GuitarRiff）
-            if gesture == GuitarRiff.gesture, !gestureDone, let s = GuitarRiff.sectionStart(from: t0, to: gestureTime) {
-                sound(.guitar, intensity: s.section == .groove ? 0.3 : (s.section == .solo ? 0.55 : 0.85))
+            // 弹电吉他：只在第一段开头放一小句扫弦（和画面同一套拍子，见 GuitarRiff；每段都响太吵）
+            if gesture == GuitarRiff.gesture, !gestureDone, let s = GuitarRiff.sectionStart(from: t0, to: gestureTime), s.count == 0 {
+                sound(.guitar, intensity: 0.4)
             }
         }
         // 走着走着动作放完了：清掉，换回走路的样子（walk 里也清，这里管"边走边放、放完还在走"）

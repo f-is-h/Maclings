@@ -829,11 +829,12 @@ final class ImitateSession: PairSession {
         switch phase {
         case .show:
             if model.gesture == nil || model.gestureDone {
+                // 冷却档（少见 / 稀有 / 传说）不拿来模仿，其余按档位基础权重挑（GestureRarity）
                 let options = model.species.renderer.gestures.keys.filter {
                     if case .intent(let i) = $0 { return i.idleFlourish || i == .laugh || i == .angry || i == .stretch }
                     return true
-                }
-                shown = options.randomElement()
+                }.filter { !GestureRarity.tier(of: $0.name).hasCooldown }.sorted { $0.name < $1.name }
+                shown = GestureRarity.weightedPick(options)
                 if let g = shown { model.playGesture(g) } else { model.hop(vy: 300, vx: 0) }
                 phase = .copy(shown)
             }
@@ -842,8 +843,11 @@ final class ImitateSession: PairSession {
                 // 会就照做，不会就乱学一个
                 var attempt = g
                 if let g, copier.species.renderer.gestures[g] == nil || Double.random(in: 0...1) < 0.25 {
-                    // 乱学一个（不挑《创造亚当》那两个：要两只配合、还要摆很久）
-                    attempt = copier.species.renderer.gestures.keys.filter { $0 != g && !CreationSession.gestures.contains($0) }.randomElement()
+                    // 乱学一个（不挑《创造亚当》那两个：要两只配合、还要摆很久；也不挑冷却档的，吉他、霹雳舞不会漏进来）
+                    let wild = copier.species.renderer.gestures.keys.filter {
+                        $0 != g && !CreationSession.gestures.contains($0) && !GestureRarity.tier(of: $0.name).hasCooldown
+                    }.sorted { $0.name < $1.name }
+                    attempt = GestureRarity.weightedPick(wild)
                 }
                 if let x = attempt { copier.playGesture(x) } else { copier.hop(vy: 300, vx: 0) }
                 copier.remember(.imitated(model.id))
