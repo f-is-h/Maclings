@@ -26,7 +26,7 @@
       'menu.cut': 'Cut', 'menu.copy': 'Copy', 'menu.paste': 'Paste (it’s a pet)',
       'menu.selectAll': 'Select All',
       'menu.subs': 'Pet Translator Subtitles',
-      'menu.lang': 'Language: English / 中文',
+      'menu.lang': 'Language…',
       'menu.wallpaper': 'Next Wallpaper',
       'menu.cleanUp': 'Clean Up Desktop',
       'menu.howto': 'How to Play',
@@ -81,7 +81,8 @@
       'settings.sound': 'Sound', 'settings.lang': 'Language',
       'settings.note': 'Same levels as the real app. The pets were not consulted.',
       'mb.zzz': 'zzz {a}/{b}',
-      'mb.round': 'round {a}',
+      'mb.round': 'R{a} · {s}',
+      'mb.roundTip': 'round {a} · score {s}',
       'mb.stab': 'stability',
       'mb.soundOn': 'sound on', 'mb.soundOff': 'muted',
       'note.kick': ['Finder', '{a} was kicked. This will keep happening.'],
@@ -123,13 +124,24 @@
       'ending.sub': 'Everyone’s asleep. Goodnight, {names}.',
       'ending.body': 'This Mac is finally quiet. Tomorrow they’ll want to move into yours.',
       'ending.big': 'A sleepover! {n} pets, one bed, zero complaints.',
-      'ending.stats': 'time {t} · pets yeeted {y} · icons kicked {k}',
+      'ending.stats': 'round {r} · time {t} · score {s}',
+      'ending.gain': '+{g} this round · yeeted {y} · kicked {k}',
+      'ending.best': 'best: {s} pts · round {r} · {t}',
+      'ending.firstBest': 'first record set. now beat it.',
+      'ending.newBest': 'NEW BEST!',
+      'ending.mk': '(mischief ×{k})',
+      'ending.nextHint': 'next round: one more pet, and they get sneakier.',
+      'ending.noRecord': 'Good-as-gold level: just for fun, no records.',
+      'share.level': 'mischief level: {a} (score ×{k})',
       'ending.dl': 'Adopt them (free, macOS 14+)',
       'ending.wake': 'Wake them up',
       'ending.fine': 'They’ll do this on your desktop too. Minus the bed. They nap wherever they like.',
       'panic.big': 'Your computer has been adopted.',
       'panic.small': 'Votre ordinateur a été adopté. Ihr Computer wurde adoptiert.<br>あなたのコンピュータは引き取られました。Tu computadora fue adoptada.',
-      'panic.score': 'rounds survived: {a} · icons kicked: {b}',
+      'panic.score': 'rounds cleared {a} · time {t} · score {s}',
+      'panic.best': 'best: {s} pts · round {r}',
+      'panic.newBest': 'NEW BEST! {s} pts',
+      'panic.share': 'Share this run',
       'panic.restart': 'Restart (they’ll still be here)',
       'panic.dl': 'Download Maclings',
       'boot.error': 'the pets did not show up.',
@@ -179,7 +191,31 @@
       'share.kicks': 'icons kicked',
       'share.round': 'round',
       'share.foot': 'Maclings · tiny useless pets for your Mac',
-      'share.text': 'I put {n} Maclings to bed in {t}. Your turn.'
+      'share.text': 'Maclings bedtime: round {r}, {s} points in {t}. Your turn.',
+      'share.more2': 'More', 'share.copyImg': 'Copy image', 'share.copyLink': 'Copy link', 'share.copied': 'Copied!', 'share.copyFail': 'Blocked. Right-click the picture to copy', 'share.close': 'Close', 'card.reopen': '🌙 Back to the results', 'card.reopenOver': '⏻ Back to the shutdown report', 'share.hint': 'The picture doesn’t tag along. Copy it and paste it into your post.',
+      'share.score': 'score',
+      'share.newBest': 'NEW BEST',
+      'share.overKicker': 'SHUTDOWN REPORT',
+      'share.overTitle': 'Adopted.',
+      'share.overHead': '{n} pets took the computer after round {r}.',
+      'share.more': '+{n}',
+      'note.newBest': ['New best!', 'This run just passed your old record of {b} points.'],
+      'note.stir': ['Bedtime.app', 'Someone is tossing and turning. Tap them to tuck them back in!'],
+      'note.restless': ['Bedtime.app', 'They sleep lighter now. Watch for the wigglers and tap them.'],
+      'note.dodge': ['Watch out', '{a} dodged your cursor. They’re getting quick.'],
+      'note.dodgeNew': ['Watch out', 'From now on they dodge the cursor. Grab fast.'],
+      'note.bedMove': ['Bedtime.app', 'The bed started wandering around. It wants a better spot.'],
+      'note.bedShrink': ['Bedtime.app', 'The bed got smaller. Somebody washed it hot.'],
+      'note.wriggle': ['Wriggled free', '{a} squirmed out of your hand. Don’t hold them too long.'],
+      'note.wriggleNew': ['Heads up', 'They wriggle free if you hold them too long now.'],
+      'note.rescue': ['Jailbreak!', '{a} pulled {b} out of bed.'],
+      'note.rescueNew': ['Heads up', 'Awake pets will try to pull sleepers out of bed now.'],
+      'note.drain': ['Stability', 'Every awake pet chips away at the system now. More pets, faster crash.'],
+      'term.warn': 'warning: this computer is now occupied',
+      'term.tip': 'tip: grab them and throw them into Bedtime.app',
+      'ink.text': 'THIS MAC IS OURS',
+      'nap.clock': 'nap:00',
+      'mb.langTip': 'Language'
     },
     zh: {
       'title': 'Maclings 已经占领了这台电脑',
@@ -201,7 +237,7 @@
       'menu.cut': '剪切', 'menu.copy': '拷贝', 'menu.paste': '粘贴（粘出来一只宠物）',
       'menu.selectAll': '全选',
       'menu.subs': '宠物翻译器字幕',
-      'menu.lang': '语言：English / 中文',
+      'menu.lang': '语言…',
       'menu.wallpaper': '换一张壁纸',
       'menu.cleanUp': '整理桌面',
       'menu.howto': '怎么玩',
@@ -256,7 +292,8 @@
       'settings.sound': '声音', 'settings.lang': '语言',
       'settings.note': '和真正的 App 是同一套等级。没有征求宠物的意见。',
       'mb.zzz': 'zzz {a}/{b}',
-      'mb.round': '第 {a} 回合',
+      'mb.round': '第{a}回合 · {s}分',
+      'mb.roundTip': '第 {a} 回合 · 得分 {s}',
       'mb.stab': '稳定度',
       'mb.soundOn': '声音开', 'mb.soundOff': '已静音',
       'note.kick': ['访达', '{a} 被踢飞了。以后还会这样。'],
@@ -298,13 +335,24 @@
       'ending.sub': '大家都睡着了。晚安，{names}。',
       'ending.body': '这台 Mac 终于安静了。明天，它们会想搬进你的 Mac。',
       'ending.big': '睡衣派对！{n} 只宠物，一张床，没有一句抱怨。',
-      'ending.stats': '用时 {t} · 扔出屏幕 {y} 次 · 图标被踢 {k} 次',
+      'ending.stats': '第 {r} 回合 · 用时 {t} · 得分 {s}',
+      'ending.gain': '本回合 +{g} 分 · 扔出屏幕 {y} 次 · 图标被踢 {k} 次',
+      'ending.best': '最佳：{s} 分 · 第 {r} 回合 · {t}',
+      'ending.firstBest': '第一条纪录诞生了。试试打破它。',
+      'ending.newBest': '新纪录！',
+      'ending.mk': '（活泼等级 ×{k}）',
+      'ending.nextHint': '下一回合多来一只，而且它们会更狡猾。',
+      'ending.noRecord': '“乖巧”等级只图开心，不记纪录。',
+      'share.level': '活泼等级：{a}（得分 ×{k}）',
       'ending.dl': '领养它们（免费，macOS 14+）',
       'ending.wake': '叫醒它们',
       'ending.fine': '在你的桌面上它们也会这样。只是没有床，它们想在哪儿睡就在哪儿睡。',
       'panic.big': '你的电脑被领养了。',
       'panic.small': 'Your computer has been adopted. Votre ordinateur a été adopté.<br>あなたのコンピュータは引き取られました。Tu computadora fue adoptada.',
-      'panic.score': '坚持了 {a} 回合 · 图标被踢 {b} 次',
+      'panic.score': '通过 {a} 回合 · 用时 {t} · 得分 {s}',
+      'panic.best': '最佳：{s} 分 · 第 {r} 回合',
+      'panic.newBest': '新纪录！{s} 分',
+      'panic.share': '分享这一局',
       'panic.restart': '重新启动（它们还会在）',
       'panic.dl': '下载 Maclings',
       'boot.error': '宠物们没有出现。',
@@ -353,7 +401,31 @@
       'share.kicks': '图标被踢',
       'share.round': '回合',
       'share.foot': 'Maclings · 住进你 Mac 的没用小宠物',
-      'share.text': '我花了 {t} 把 {n} 只 Maclings 哄睡了。轮到你了。'
+      'share.text': 'Maclings 哄睡：第 {r} 回合，{s} 分，用时 {t}。轮到你了。',
+      'share.more2': '更多', 'share.copyImg': '复制图片', 'share.copyLink': '复制链接', 'share.copied': '复制好了！', 'share.copyFail': '没复制成，右键或长按图片复制', 'share.close': '关闭', 'card.reopen': '🌙 回到成绩', 'card.reopenOver': '⏻ 回到关机报告', 'share.hint': '图片不会自动带过去：先复制图片，再贴进帖子里。',
+      'share.score': '得分',
+      'share.newBest': '新纪录',
+      'share.overKicker': '关机报告',
+      'share.overTitle': '被领养了',
+      'share.overHead': '第 {r} 回合，{n} 只宠物接管了电脑。',
+      'share.more': '+{n}',
+      'note.newBest': ['新纪录！', '这一局已经超过了之前的最佳 {b} 分。'],
+      'note.stir': ['睡觉.app', '有谁在被窝里翻身了，点它一下哄回去！'],
+      'note.restless': ['睡觉.app', '它们开始睡不踏实了。看到翻身的就点一下。'],
+      'note.dodge': ['小心', '{a} 躲开了你的光标。它们越来越机灵了。'],
+      'note.dodgeNew': ['小心', '从现在起它们会躲光标，下手要快。'],
+      'note.bedMove': ['睡觉.app', '床开始自己挪窝了。它想找个更好的位置。'],
+      'note.bedShrink': ['睡觉.app', '床变小了一圈。大概是洗缩水了。'],
+      'note.wriggle': ['挣脱了', '{a} 扭着从你手里溜了。别拎太久。'],
+      'note.wriggleNew': ['注意', '拎太久它们会扭着挣脱。'],
+      'note.rescue': ['越狱！', '{a} 把 {b} 从被窝里拽出来了。'],
+      'note.rescueNew': ['注意', '醒着的会去把睡着的同伴拽出被窝。'],
+      'note.drain': ['稳定度', '现在每只醒着的宠物都会磨掉一点稳定度。只数越多，越容易被踢关机。'],
+      'term.warn': '警告：这台电脑已被占领',
+      'term.tip': '提示：把它们拎起来扔进睡觉.app',
+      'ink.text': '这台 Mac 归我们了',
+      'nap.clock': '午睡:00',
+      'mb.langTip': '语言 / Language'
     }
   };
 
@@ -374,7 +446,9 @@
       feed: '{a} got a snack', water: '{a} got some water', bath: '{a} is having a bath', party: 'party mode: ON',
       close: '{b}.app closed. everything on it fell.', launch: '{b}.app launched its passengers',
       sneak: '{a} is sneaking toward your cursor', stolen: '{a} stole your cursor!', cursorBack: '{a} gave the cursor back (reluctantly)',
-      creation: '{a} and {b} recreated a famous ceiling', partyGuitar: 'party mode: ON. {a} on guitar', visitor: 'rare visitor: {a}'
+      creation: '{a} and {b} recreated a famous ceiling', partyGuitar: 'party mode: ON. {a} on guitar', visitor: 'rare visitor: {a}',
+      soothe: '{a} was tucked back in', rescue: '{a} pulled {b} out of bed', rescueGo: '{a} is going to rescue {b}',
+      wriggle: '{a} wriggled free', dodge: '{a} dodged your cursor'
     },
     zh: {
       spawn: '{a}.app 加入了群聊', bowl: '{a} 把 {b} 撞飞了，全中！', yeet: '你把 {a} 扔出了屏幕',
@@ -391,7 +465,9 @@
       feed: '{a} 吃了零食', water: '{a} 喝了水', bath: '{a} 在洗澡', party: '派对模式：开',
       close: '{b}.app 已关闭，上面的东西全掉下去了', launch: '{b}.app 把乘客弹飞了',
       sneak: '{a} 正悄悄摸向你的光标', stolen: '{a} 偷走了你的光标！', cursorBack: '{a} 不情愿地还回了光标',
-      creation: '{a} 和 {b} 复刻了一幅著名的天顶画', partyGuitar: '派对模式：开，{a} 负责弹吉他', visitor: '稀有访客：{a}'
+      creation: '{a} 和 {b} 复刻了一幅著名的天顶画', partyGuitar: '派对模式：开，{a} 负责弹吉他', visitor: '稀有访客：{a}',
+      soothe: '{a} 被哄回去睡了', rescue: '{a} 把 {b} 拽出了被窝', rescueGo: '{a} 要去救 {b}',
+      wriggle: '{a} 挣脱了', dodge: '{a} 躲开了你的光标'
     }
   };
 
@@ -441,7 +517,83 @@
       'human typed “hi” to us once. we think about it a lot.',
       'warm hands, slow cursor, 10/10 lap.',
       'human thinks they own this Mac. adorable.',
-      'they never finish their tea. we do not finish it either. teamwork.'
+      'they never finish their tea. we do not finish it either. teamwork.',
+      'human sighs at emails. we sigh back. solidarity.',
+      'they renamed a file “final_final_REAL”. we believe in them.',
+      'human sings when they think nobody is listening. we are always listening.',
+      'they hit save every 4 seconds. trust issues.',
+      'human’s password is very long. we saw it. (we can’t read.)',
+      'they dropped a crumb at 3:12 pm. best moment of the day.',
+      'human stretched and said “ok, focus.” did not focus.',
+      'their wallpaper was boring. we fixed it with crayons.',
+      'human searched “why is my mouse moving by itself”. it was us. hi.',
+      'they bought a standing desk. they sit at it.',
+      'human watched a cat video for 6 minutes. we were RIGHT HERE.',
+      'our human types fast when grumpy. we get out of the way.',
+      'they say “one more episode” the way we say “one more nap”.',
+      'human has a plant. the plant is also watching them. we are allies.',
+      'they forgot lunch again. we would never forget lunch.',
+      'human closed Bedtime.app once. once.',
+      'they keep a sticky note that says “drink water”. the cup is dry.',
+      'human yawned. we yawned. human yawned again. we win.',
+      'their keyboard has a whole crumb economy. we run it.',
+      'human has a folder called “misc”. there are 900 things in misc.',
+      'they say sorry to the printer. very polite. we approve.',
+      'human is wearing two different socks today. bold. respected.',
+      'they make a thinking face at the screen. nothing happens. cute.',
+      'human turned the brightness all the way down. we live in a cave now.',
+      'we hid the cursor for 2 minutes. human blamed the batteries.',
+      'human says “we’ll see” when they mean no. we say no when we mean no.',
+      'human goes to bed late. we are not supposed to comment. commenting anyway.',
+      'their calendar said “focus time”. we changed it to “nap time”.',
+      'they type “lol” with a completely straight face.',
+      'human scrolls up to reread their own message. we saw.',
+      'three mugs on the desk. none are empty. none are warm.',
+      'human made a to-do list. step 1: make a to-do list. done!',
+      'they pat the laptop when it’s slow. it doesn’t help. keep doing it.',
+      'human hums the startup chime. we hum it back.',
+      'they clean the screen and then poke it right away.',
+      'our human is bad at hide and seek. we always find the cursor.',
+      'human tried ⌘Q on us. we tickled the Q key back.',
+      'human says “I’m not hungry” and then eats all the snacks. relatable.',
+      'they wiggle the mouse to find the cursor. it’s with us.',
+      'human has a secret favorite font. it’s Comic Sans.',
+      'our human was very productive for 11 whole minutes today. proud of you.',
+      'they stand at the open fridge to think. we open Terminal to think.',
+      'human said a grumpy word at a spreadsheet. we wrote it down. (kidding. mostly.)',
+      'they’re learning a language on an app. we already speak Morse.',
+      'human looked at us and smiled. that counts as a pat.',
+      'they have 2,481 unread emails. we have 0. we can’t read.',
+      'human types with two fingers when tired. still faster than us.',
+      'they keep forgetting where the bed is. it’s right there.',
+      'human pressed the same button three times, harder each time. physics.',
+      'our human hums during downloads. the download goes faster. science.',
+      'they said “quick call”. it was not quick. we napped twice.',
+      'human’s chair squeaks. we pretend it’s a mouse.',
+      'they restart the Mac when stressed. we nap when stressed. same energy.',
+      'human put a sticker on the laptop. we are the sticker now.',
+      'they took a screenshot of us. we are famous.',
+      'human asked the desktop “who did this”. the desktop said nothing.',
+      'they let us stay up past bedtime. best human. (don’t tell them.)',
+      'human bookmarked a recipe they will never make. we would eat it though.',
+      'our human counts sheep to fall asleep. we’re right here. count us.',
+      'they rest their chin on one hand when reading. 9/10 pose.',
+      'human dims the screen at night so we can sleep. we pretend not to notice.',
+      'they pressed undo eleven times. we took undo. sorry.',
+      'human lined up the icons neatly. we lined them up better.',
+      'they forgot their tea in the microwave. the microwave is a time capsule.',
+      'human says “good morning” to the computer. good morning to you too.',
+      'they tried to work offline. we came along.',
+      'human has do-not-disturb mode. we have disturb mode.',
+      'they wear headphones with nothing playing. a classic hiding move.',
+      'human thinks we sleep a lot. have they seen their weekends?',
+      'they got a new mouse. it smells new. approved.',
+      'our human whispers “please” before pressing enter. it works sometimes.',
+      'the volume is always at 37. why 37. we respect 37.',
+      'human’s favorite key is backspace. ours is space. it’s big and comfy.',
+      'they installed a productivity app. it’s our nap timer now.',
+      'human parked the cursor in the middle of the screen. irresistible.',
+      'our human is the best human. don’t tell them we wrote that.'
     ],
     zh: [
       '主人点鼠标点得太多了。4/10，但还是愿意在它腿上睡。',
@@ -453,7 +605,83 @@
       '主人有一次对我们打了“hi”。我们到现在还在回味。',
       '手很暖，光标很慢，腿 10/10。',
       '主人以为这台 Mac 是它的。真可爱。',
-      '它的茶从来不喝完。我们也不喝。配合默契。'
+      '它的茶从来不喝完。我们也不喝。配合默契。',
+      '主人看邮件会叹气。我们也跟着叹气，表示支持。',
+      '它把文件改名叫“最终版_真的最终”。我们相信它。',
+      '主人以为没人听的时候会唱歌。我们一直在听。',
+      '它每 4 秒按一次保存。有点缺乏安全感。',
+      '主人的密码又长又复杂。我们看见了。（但我们不识字。）',
+      '下午 3:12 它掉了一块饼干渣。今天最美好的时刻。',
+      '主人伸了个懒腰说“好，专心”。然后没有专心。',
+      '它的壁纸太无聊了，我们用蜡笔帮它改好了。',
+      '主人搜了“鼠标为什么自己会动”。是我们。你好。',
+      '它买了升降桌，然后一直坐着用。',
+      '主人看猫咪视频看了 6 分钟。我们就在旁边啊！',
+      '主人生气的时候打字特别快。我们会自觉让开。',
+      '它说“再看一集”，就像我们说“再睡一会儿”。',
+      '主人养了一盆绿植。绿植也在默默观察它。我们是同盟。',
+      '它又忘了吃午饭。我们绝对不会忘记吃饭。',
+      '主人关过一次睡觉.app。就一次。',
+      '它贴了张便签写着“多喝水”。旁边的杯子是干的。',
+      '主人打哈欠，我们也打哈欠，主人又打了一个。我们赢了。',
+      '它的键盘缝里有一整个饼干渣经济体，由我们管理。',
+      '主人有个文件夹叫“杂项”，里面有 900 个东西。',
+      '它会跟打印机说对不起。很有礼貌，我们认可。',
+      '主人今天的袜子不是一双。很大胆，我们尊重。',
+      '它对着屏幕做“思考脸”。什么也没发生。好可爱。',
+      '主人把亮度调到最低。我们现在住在山洞里。',
+      '我们把光标藏了 2 分钟，主人怪电池没电了。',
+      '主人说“再看吧”的意思是不行。我们说“不要”的意思就是不要。',
+      '主人睡得很晚。我们本来不该说什么，但还是要说。',
+      '它的日历上写着“专注时间”，我们帮它改成了“午睡时间”。',
+      '它打“哈哈哈”的时候面无表情。',
+      '主人发完消息会往上翻，再读一遍自己说的话。我们看见了。',
+      '桌上三个杯子，没有一个是空的，也没有一个是热的。',
+      '主人写了待办清单。第一条：写待办清单。完成！',
+      '电脑卡的时候它会拍拍电脑。没用，但请继续。',
+      '主人会哼开机的声音。我们会跟着哼。',
+      '它把屏幕擦干净，然后马上用手指戳了一下。',
+      '主人玩捉迷藏很菜。我们每次都能找到光标。',
+      '它想按 ⌘Q 把我们关掉。我们挠了挠 Q 键。',
+      '主人说“我不饿”，然后吃光了所有零食。懂的。',
+      '它晃鼠标找光标。光标在我们这儿。',
+      '主人有个秘密的最爱字体。是 Comic Sans。',
+      '主人今天高效工作了整整 11 分钟。为你骄傲。',
+      '它开着冰箱门想事情。我们开着终端想事情。',
+      '主人对着表格嘟囔了一句。我们记下来了。（开玩笑的，大概。）',
+      '它在 App 上学外语。我们早就会摩尔斯电码了。',
+      '主人看着我们笑了一下。这算摸摸头了。',
+      '它有 2481 封未读邮件。我们 0 封，因为我们不识字。',
+      '主人累了就用两根手指打字。还是比我们快。',
+      '它老是忘记床在哪儿。床就在那儿啊。',
+      '主人把同一个按钮按了三次，一次比一次用力。物理学。',
+      '下载的时候主人会哼歌，下载就会快一点。科学。',
+      '它说“简单开个会”。一点都不简单，我们睡了两觉。',
+      '主人的椅子会吱吱响。我们假装那是只老鼠。',
+      '它压力大就重启电脑，我们压力大就睡觉。一个意思。',
+      '主人在电脑上贴了贴纸。现在我们才是贴纸。',
+      '它给我们截图了。我们出名了。',
+      '主人对着桌面问“谁干的”。桌面什么也没说。',
+      '它让我们熬夜了。最好的主人。（别告诉它。）',
+      '主人收藏了一道永远不会做的菜谱。做了的话我们会吃。',
+      '主人睡不着就数羊。我们就在这儿，数我们呀。',
+      '它看东西时会托着下巴。姿势 9/10。',
+      '晚上主人会把屏幕调暗让我们睡。我们假装没发现。',
+      '它连按了十一次撤销。撤销被我们拿走了，抱歉。',
+      '主人把图标排得整整齐齐。我们排得更好。',
+      '它的茶又忘在微波炉里了。微波炉成了时光胶囊。',
+      '主人会对电脑说“早上好”。早上好呀。',
+      '它想离线工作。我们也跟着离线了。',
+      '主人有“勿扰模式”。我们有“打扰模式”。',
+      '它戴着耳机但什么都没放。经典躲人招数。',
+      '主人觉得我们睡得多。它应该看看自己的周末。',
+      '它换了新鼠标，闻起来新新的。我们批准了。',
+      '主人按回车前会小声说“拜托”。有时候真的有用。',
+      '它的音量永远是 37。为什么是 37。我们尊重 37。',
+      '主人最喜欢的键是删除键。我们最喜欢空格键，又大又软。',
+      '它装了个效率 App，现在是我们的午睡计时器。',
+      '主人把光标停在屏幕正中间。太诱人了。',
+      '主人是最好的主人。别告诉它是我们写的。'
     ]
   };
 
@@ -500,6 +728,11 @@
     scared: [['eep', '呃'], ['nope nope', '不不不'], ['what did I almost do', '我差点干了什么']],
     huh: [['huh?', '啊？'], ['but we took over?', '可我们不是占领了吗？'], ['rude', '没礼貌']],
     visitor: [['hello?', '有人吗？'], ['psst', '嘘'], ['just visiting', '路过']],
+    stir: [['mmh?', '嗯？'], ['is it morning', '天亮了吗'], ['5 more…', '再睡五…'], ['too hot', '好热']],
+    rescue: [['I\'ll save you!', '我来救你！'], ['wake up!', '醒醒！'], ['jailbreak!', '越狱！']],
+    rescued: [['huh?!', '啊？！'], ['I was sleeping!', '我在睡觉！'], ['free!', '自由了！']],
+    wriggle: [['let go!', '放手！'], ['wriggle wriggle', '扭扭扭'], ['bye!', '拜拜！']],
+    dodge: [['nope', '才不'], ['too slow', '太慢了'], ['missed me', '没抓到']],
     // 以下用宠物自己的语言说
     nice: [['hi', '嗨'], ['nice hat', '帽子不错'], ['wanna nap', '一起睡吗'], ['you are cute', '你好可爱'], ['snack', '吃零食'], ['look', '你看']],
     rude: [['no u', '你才是'], ['mine', '我的'], ['go away', '走开'], ['you smell', '你好臭'], ['stop it', '住手'], ['nerd', '书呆子']],
@@ -543,6 +776,79 @@
     return out;
   }
 
-  var api = { UI: UI, LOG: LOG, SAY: SAY, TERM: TERM, GOSSIP: GOSSIP, encode: encode, MORSE: MORSE };
+
+  /* ---------- 语言表 ----------
+   * en、zh 内置在本文件；其他语言各自一个 i18n/<code>.js，用 MacI18n.add 注册，切到时才加载。
+   * hand：手写体（正文、气泡）；display：大字标题（要粗，笔画清楚）。拉丁字母沿用 Chalkboard，
+   * 手写体没有的文字（假名、韩文、西里尔……）换成该文字最圆最粗的系统字体，别落到细宋体。
+   */
+  var LATIN_HAND = '"Chalkboard SE", "Marker Felt", "Comic Sans MS", "Segoe Print", cursive';
+  var LANGS = [
+    { code: 'en', name: 'English', short: 'EN', html: 'en' },
+    { code: 'zh', name: '简体中文', short: '中', html: 'zh-CN', cjk: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC"', sep: '、', display: 'cjk' },
+    { code: 'zh-TW', name: '繁體中文', short: '繁', html: 'zh-TW', cjk: '"PingFang TC", "Microsoft JhengHei", "Noto Sans TC"', sep: '、', display: 'cjk' },
+    { code: 'ja', name: '日本語', short: '日', html: 'ja', cjk: '"Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", "Noto Sans JP"', disp: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans JP"', sep: '、', display: 'cjk' },
+    { code: 'ko', name: '한국어', short: '한', html: 'ko', cjk: '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR"', display: 'cjk' },
+    { code: 'es', name: 'Español', short: 'ES', html: 'es' },
+    { code: 'fr', name: 'Français', short: 'FR', html: 'fr' },
+    { code: 'de', name: 'Deutsch', short: 'DE', html: 'de' },
+    { code: 'pt', name: 'Português', short: 'PT', html: 'pt-BR' },
+    { code: 'it', name: 'Italiano', short: 'IT', html: 'it' },
+    { code: 'nl', name: 'Nederlands', short: 'NL', html: 'nl' },
+    { code: 'pl', name: 'Polski', short: 'PL', html: 'pl' },
+    { code: 'tr', name: 'Türkçe', short: 'TR', html: 'tr' },
+    { code: 'ru', name: 'Русский', short: 'RU', html: 'ru', hand: '"Comic Sans MS", ui-rounded, "SF Pro Rounded", system-ui, sans-serif' },
+    { code: 'uk', name: 'Українська', short: 'UK', html: 'uk', hand: '"Comic Sans MS", ui-rounded, "SF Pro Rounded", system-ui, sans-serif' },
+    { code: 'ar', name: 'العربية', short: 'ع', html: 'ar', dir: 'rtl', cjk: '"Geeza Pro", "SF Arabic", "Segoe UI", "Noto Sans Arabic", Tahoma', display: 'cjk' },
+    { code: 'hi', name: 'हिन्दी', short: 'हि', html: 'hi', cjk: '"Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Noto Sans Devanagari"', display: 'cjk' },
+    { code: 'id', name: 'Bahasa Indonesia', short: 'ID', html: 'id' },
+    { code: 'vi', name: 'Tiếng Việt', short: 'VI', html: 'vi', hand: 'ui-rounded, "SF Pro Rounded", system-ui, "Segoe UI", sans-serif' },
+    { code: 'th', name: 'ไทย', short: 'ไทย', html: 'th', cjk: '"Thonburi", "Leelawadee UI", "Noto Sans Thai"', display: 'cjk' }
+  ];
+  var BY = {};
+  LANGS.forEach(function (L) {
+    BY[L.code] = L;
+    // 手写体链：拉丁沿用 Chalkboard，后面接本文字的字体；display 同理（cjk 类直接用本文字最粗的黑体）
+    var tail = L.cjk ? ', ' + L.cjk : '';
+    L.hand = L.hand || (LATIN_HAND.replace(', cursive', '') + tail + ', cursive');
+    L.displayFont = L.display === 'cjk' ? (L.disp || L.cjk) + ', sans-serif' : L.hand;
+    L.fallback = L.cjk || '"PingFang SC"';
+    L.sep = L.sep || ' & ';
+    L.dir = L.dir || 'ltr';
+    L.loaded = L.code === 'en' || L.code === 'zh';
+  });
+
+  // 把浏览器语言对到语言表：zh-TW/HK/Hant → 繁體，pt-BR → pt，其余看前两个字母
+  function match(tag) {
+    tag = String(tag || '').toLowerCase();
+    if (/^zh-(tw|hk|mo)|^zh-hant/.test(tag)) return 'zh-TW';
+    if (/^zh/.test(tag)) return 'zh';
+    var p = tag.split('-')[0];
+    return BY[p] ? p : null;
+  }
+
+  // 其他语言包注册：UI / LOG / TERM 按 key 合并，GOSSIP 整组，SAY 是 { 话题: [句子…] }，顺序和英文一一对应
+  function add(code, pack) {
+    if (pack.UI) UI[code] = pack.UI;
+    if (pack.LOG) LOG[code] = pack.LOG;
+    if (pack.TERM) TERM[code] = pack.TERM;
+    if (pack.GOSSIP) GOSSIP[code] = pack.GOSSIP;
+    if (pack.SAY) SAYL[code] = pack.SAY;
+    if (BY[code]) BY[code].loaded = true;
+  }
+  var SAYL = {};
+
+  // 某话题第 i 句在某语言里怎么说（缺了就退回英文）
+  function sayIn(code, kind, i) {
+    var list = SAY[kind];
+    if (!list) return '…';
+    var pair = list[i % list.length];
+    if (code === 'zh') return pair[1];
+    var loc = SAYL[code] && SAYL[code][kind];
+    return (loc && loc[i % list.length]) || pair[0];
+  }
+
+  var api = { UI: UI, LOG: LOG, SAY: SAY, SAYL: SAYL, TERM: TERM, GOSSIP: GOSSIP, encode: encode, MORSE: MORSE,
+    LANGS: LANGS, lang: function (c) { return BY[c] || BY.en; }, match: match, add: add, sayIn: sayIn };
   root.MacI18n = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,7 +8,8 @@
   // 所有外链集中在这里
   var LINKS = {
     download: 'https://github.com/f-is-h/Maclings/releases/latest',
-    source: 'https://github.com/f-is-h/Maclings'
+    source: 'https://github.com/f-is-h/Maclings',
+    site: 'https://maclings.fi5h.xyz/'
   };
   var PETS_INDEX = 'pets/pets.json';
   var MENU_H = DeskSim.MENU_H;
@@ -39,7 +40,6 @@
   var particles = [];
   var notesShown = {};
   var folderN = 0;
-  var startTime = 0;
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var TERM = MacI18n.TERM, GOSSIP = MacI18n.GOSSIP;
   // 偷光标
@@ -50,37 +50,174 @@
   // 宠物自己开窗口
   var job = null;         // 正在进行的终端 / 备忘录小剧场
   var termCool = 16, memoCool = 50;
-  var gossipUsed = [];
+  var gossipDeck = {};    // 每种语言一副洗好的"坏话"牌，抽完再洗（新一副的第一句不和上一句重复）
+  // 成绩：最佳纪录记在 localStorage；这一局开始时的纪录用来判断破没破
+  var bestAtStart = null, beatNoted = false;
+  var lastSpeak = 0;
   // 稀有访客
   var visitorDue = 0, visitorKind = null, visitorShown = false;
+
+
+  /* ---------- 标签页图标：和 App 的菜单栏图标一样“轮流值班”，跟着宠物在干什么变（帧见 menuicon-frames.js） ----------
+   * 规则照搬 MenuBarIcon.swift：动静排序 生气 > 开心 > 干活 > 平常 > 睡觉，一样大不换班，安静压过一切。
+   * 网页停留时间比 App 短，防抖放快一些：新状态持续 2 秒才算，两次变化至少隔 6 秒，换班至少隔 20 秒。 */
+  var FAV = { settle: 2, minGap: 6, swapGap: 20 };
+  var FAV_RANK = { angry: 5, happy: 4, work: 3, normal: 2, sleep: 1, quiet: 0 };
+  var FAV_G = {
+    angry: /angry|punch|hurt|sulk|coverEars|scared/, happy: /dance|guitar|hula|breakdance|confetti|cheer|excited|laugh|eat|drink|bathe/,
+    work: /laptop|desktop/, sleep: /meditate/
+  };
+  var fav = { shown: null, pending: {}, settled: {}, lastChange: -99, lastSwap: -99, check: 0, timer: null, link: null, cv: null, color: {} };
+  function favClassify(p) {
+    if (p.state === 'sleep' || p.state === 'nap' || p.state === 'float') return 'sleep';
+    var t = p.task, k = t && t.kind;
+    if (k === 'scene' && t.scene && /fight|sulk/.test(t.scene.phase)) return 'angry';
+    if (p.state === 'dizzy' || (p.state === 'dragged' && world.wriggleIn(p) < 0.8)) return 'angry';
+    var g = p.anim && p.anim.name || '';
+    if (/^gesture\./.test(g)) {
+      g = g.slice(8);
+      for (var st in FAV_G) if (FAV_G[st].test(g)) return st;
+    }
+    if (job && job.pet === p) return 'work';
+    if (k === 'doodle') return 'work';
+    if (world.partyT > 0) return 'happy';
+    if (/kick|stomp|push|scoot|prank|stash|steal|cursor/.test(k || '')) return 'happy';
+    return 'normal';
+  }
+  function favTick(now) {
+    if ((fav.check -= 1 / 60) > 0 && fav.shown) return;
+    fav.check = 0.5;
+    if (!window.MacMenuIcon) return;
+    var quiet = document.hidden, raw = {};
+    world.pets.forEach(function (p) {
+      if (p.hidden || p.state === 'gone' || p.state === 'trash') return;
+      var who = /codex/i.test(p.type.id) ? 'x' : 'k';
+      if (!fav.color[who]) fav.color[who] = p.type.color;
+      var s = quiet ? 'quiet' : favClassify(p);
+      if (raw[who] && FAV_RANK[raw[who]] >= FAV_RANK[s]) return;
+      raw[who] = s;
+    });
+    if (!raw.k && !raw.x) return;
+    for (var w in raw) {
+      if (!fav.pending[w] || fav.pending[w].s !== raw[w]) fav.pending[w] = { s: raw[w], since: now };
+      if (raw[w] === 'quiet' || now - fav.pending[w].since >= FAV.settle || !fav.shown) fav.settled[w] = raw[w];
+    }
+    for (var w2 in fav.settled) if (!raw[w2]) delete fav.settled[w2];
+    if (!fav.shown) { var first = fav.settled.k ? 'k' : 'x'; favApply(first, fav.settled[first], false, now); return; }
+    var cur = fav.shown, pet = cur.pet;
+    if (!fav.settled[pet]) pet = Object.keys(fav.settled).sort()[0];
+    var other = pet === 'k' ? 'x' : 'k';
+    if (fav.settled[other] && FAV_RANK[fav.settled[other]] > FAV_RANK[fav.settled[pet]]) pet = other;
+    var state = fav.settled[pet];
+    if (!state || (pet === cur.pet && state === cur.state)) return;
+    var forced = state === 'quiet' || !fav.settled[cur.pet];
+    if (!forced) {
+      if (now - fav.lastChange < FAV.minGap) return;
+      if (pet !== cur.pet && now - fav.lastSwap < FAV.swapGap) {
+        pet = cur.pet; state = fav.settled[pet];
+        if (!state || state === cur.state) return;
+      }
+    }
+    favApply(pet, state, !quiet && !reduceMotion, now);
+  }
+  function favApply(pet, state, animate, now) {
+    var cur = fav.shown, target = pet + '-' + state, seq;
+    if (!animate || !cur) seq = [[target, 0]];
+    else if (pet !== cur.pet) {
+      var out = cur.pet + '-' + cur.state;
+      seq = [[out + '-dn3', 0.09], [out + '-dn6', 0.09], [out + '-dn9', 0.09], ['empty', 0.26],
+        [target + '-dn9', 0.09], [target + '-dn6', 0.09], [target + '-dn3', 0.09], [target + '-up1', 0.11], [target, 0]];
+    } else seq = MacMenuIcon.anims[target] || [[target, 0]];
+    if (cur && pet !== cur.pet) fav.lastSwap = now;
+    fav.lastChange = now;
+    fav.shown = { pet: pet, state: state };
+    clearTimeout(fav.timer);
+    var i = 0;
+    (function step() {
+      favDraw(seq[i][0]);
+      var hold = seq[i][1];
+      if (++i < seq.length) fav.timer = setTimeout(step, hold * 1000);
+    })();
+  }
+  // 24×18 格画到 48×48：每格 2px，上下居中；颜色用宠物自己的代表色，外面描一圈深色，深色标签栏上也看得清
+  function favDraw(name) {
+    var M = MacMenuIcon, fr = M.frames[name];
+    if (!fr) return;
+    if (!fav.cv) {
+      fav.cv = document.createElement('canvas'); fav.cv.width = fav.cv.height = 48;
+      fav.link = document.querySelector('link[rel="icon"]');
+      if (!fav.link) { fav.link = document.createElement('link'); fav.link.rel = 'icon'; document.head.appendChild(fav.link); }
+    }
+    var g = fav.cv.getContext('2d'), z = 2, ox = 0, oy = (48 - M.h * z) / 2;
+    g.clearRect(0, 0, 48, 48);
+    var col = fav.color[name.charAt(0)] || (name.charAt(0) === 'x' ? '#7aa2ff' : '#e07a5f');
+    for (var pass = 0; pass < 2; pass++) {
+      for (var y = 0; y < M.h; y++) for (var x = 0; x < M.w; x++) {
+        var a = +fr.charAt(y * M.w + x);
+        if (!a) continue;
+        if (pass === 0) { g.globalAlpha = a / 9 * 0.9; g.fillStyle = '#1d1530'; g.fillRect(ox + x * z - 1, oy + y * z - 1, z + 2, z + 2); }
+        else { g.globalAlpha = a / 9; g.fillStyle = col; g.fillRect(ox + x * z, oy + y * z, z, z); }
+      }
+    }
+    g.globalAlpha = 1;
+    fav.link.type = 'image/png';
+    fav.link.href = fav.cv.toDataURL('image/png');
+  }
 
   /* ---------- 语言 ---------- */
   function detectLang() {
     try {
       var saved = localStorage.getItem('maclings.lang');
-      if (saved === 'en' || saved === 'zh') return saved;
+      if (saved && MacI18n.match(saved) === saved) return saved;
     } catch (e) { /* 隐私模式 */ }
-    var nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
-    return /^zh/i.test(nav) ? 'zh' : 'en';
+    var navs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+    for (var i = 0; i < navs.length; i++) { var m = MacI18n.match(navs[i]); if (m) return m; }
+    return 'en';
+  }
+  function L() { return MacI18n.lang(lang); }
+  // 语言包按需加载：i18n/<code>.js 自己调 MacI18n.add 注册
+  var langLoading = {};
+  function loadLang(code, done) {
+    var info = MacI18n.lang(code);
+    if (info.loaded) { done(true); return; }
+    if (langLoading[code]) { langLoading[code].push(done); return; }
+    langLoading[code] = [done];
+    var sc = document.createElement('script');
+    sc.src = 'i18n/' + code + '.js';
+    sc.onload = sc.onerror = function (ev) {
+      var cbs = langLoading[code]; langLoading[code] = null;
+      cbs.forEach(function (cb) { cb(ev.type === 'load' && MacI18n.lang(code).loaded); });
+    };
+    document.head.appendChild(sc);
+  }
+  function langMenu() {
+    return MacI18n.LANGS.map(function (Lg) {
+      return { label: Lg.name, check: Lg.code === lang, act: function () { setLang(Lg.code); } };
+    });
   }
 
   function fmt(s, vars) {
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] !== undefined && vars[k] !== null ? vars[k] : ''; });
   }
   function t(key, vars) {
-    var v = UI[lang][key];
+    var v = UI[lang] && UI[lang][key];
     if (v === undefined) v = UI.en[key];
     if (v === undefined) return key;
     return Array.isArray(v) ? v : fmt(v, vars);
   }
 
   function applyLang() {
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.documentElement.lang = L().html;
+    document.documentElement.setAttribute('data-dir', L().dir);
+    document.documentElement.style.setProperty('--hand', L().hand);
+    document.documentElement.style.setProperty('--display', L().displayFont);
     document.title = t('title');
     $$('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+    $$('[data-i18n-title]').forEach(function (el) { el.title = t(el.getAttribute('data-i18n-title')); el.setAttribute('aria-label', el.title); });
     $$('[data-i18n-html]').forEach(function (el) { el.innerHTML = t(el.getAttribute('data-i18n-html')); });
-    $('#mbLang').textContent = lang === 'zh' ? '中' : 'EN';
-    $('#mbLang').title = lang === 'zh' ? 'Switch to English' : '切换到中文';
+    $('#mbLang').textContent = L().short;
+    $('#mbLang').title = t('mb.langTip');
+    $('#mbLang').setAttribute('aria-label', t('mb.langTip'));
     updateSoundBtn();
     if (world) {
       buildDock();
@@ -89,16 +226,24 @@
       drawGraffiti();
       textCache = {};
       if (endingOn) fillEnding();
+      if (overEv && !$('#panic').hidden) fillPanic();
       renderCalc();
       renderMemoEmpty();
       if (photos.length) renderPhotos();
+      fitAllText();
+      Object.keys(SHARE).forEach(function (m) { if (shareState[m].blob) buildShareTo(m); });
+      var pill = $('#reopenCard');
+      if (!pill.hidden) pill.textContent = t(pill.dataset.which === 'ending' ? 'card.reopen' : 'card.reopenOver');
     }
   }
 
   function setLang(l) {
-    lang = l;
-    try { localStorage.setItem('maclings.lang', l); } catch (e) { /* 无所谓 */ }
-    applyLang();
+    loadLang(l, function (ok) {
+      if (!ok) l = 'en';
+      lang = l;
+      try { localStorage.setItem('maclings.lang', l); } catch (e) { /* 无所谓 */ }
+      applyLang();
+    });
   }
 
   function applyLinks() {
@@ -130,10 +275,15 @@
   function boot() {
     lang = detectLang();
     applyLinks();
+    if (!L().loaded) { var want = lang; lang = 'en'; setLang(want); }
     applyLang();
     W = window.innerWidth; H = window.innerHeight;
     drawWallpaper(); // 宠物还在加载时先有壁纸
-    $('#mbLang').addEventListener('click', function () { setLang(lang === 'en' ? 'zh' : 'en'); sfx('click'); });
+    $('#mbLang').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (menuAnchor === $('#mbLang')) { closeMenu(); return; }
+      openMenu($('#mbLang'), langMenu()); sfx('click');
+    });
     $('#mbSound').addEventListener('click', function () {
       A.setMuted(!A.isMuted());
       updateSoundBtn();
@@ -167,8 +317,12 @@
       iconEls[id] = el;
       return { id: id, fx: parseFloat(el.getAttribute('data-fx')) || 0.5, dy: parseFloat(el.getAttribute('data-dy')) || 0, w: 76, h: 86 };
     });
-    world = new DeskSim.World(types, { W: W, H: H, icons: iconSpecs, dockSlots: types.length + 6 });
-    startTime = performance.now();
+    // 手机、小内存设备最多 16 只（每只都要画、要算），桌面 30 只；跑起来掉帧还会再降（见 watchPerf）
+    world = new DeskSim.World(types, { W: W, H: H, icons: iconSpecs, dockSlots: types.length + 6, maxPets: small ? 16 : DeskSim.MAX_PETS });
+    // 本地调试用的钩子（只在 localhost 上有）：冒烟测试、截图时直接摆出后面回合的场面
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      window.__maclings = { world: world, banner: banner, party: party, note: note, audio: A, best: loadBest };
+    }
     buildDock();
     afterReset();
     bindInput();
@@ -204,23 +358,51 @@
     calcPress('C', true);
     if (visitorKind === 'night') visitorDue = 9; // 重启后深夜访客还会再来
     termLine('sys', 'maclingsd: ' + types.length + ' species found in pets.json: ' + types.map(function (tp) { return tp.name; }).join(', '));
-    termLine('sys', lang === 'zh' ? '警告：这台电脑已被占领' : 'warning: this computer is now occupied');
-    termLine('sys', lang === 'zh' ? '提示：把它们拎起来扔进睡觉.app' : 'tip: grab them and throw them into Bedtime.app');
+    termLine('sys', t('term.warn'));
+    termLine('sys', t('term.tip'));
     $$('.icon[data-folder]').forEach(function (el) { el.parentNode.removeChild(el); });
     Object.keys(iconEls).forEach(function (id) { if (!document.body.contains(iconEls[id])) delete iconEls[id]; });
     folderN = 0;
     var radio = $('#levels input[value="' + world.mischief + '"]');
     if (radio) radio.checked = true;
-    startTime = performance.now();
+    bestAtStart = loadBest();
+    beatNoted = false;
+    A.music(false);
+    document.body.classList.remove('party');
+    fitTerm();
   }
 
   function sizeWin(id) {
     var w = world.win(id);
     var el = winEls[id];
     if (!w || !el) return;
+    if (w.baseH === undefined) w.baseH = w.h;
     el.style.width = w.w + 'px';
     el.style.height = w.h + 'px';
+    if (id === 'terminal') fitTerm();
+    if (FIT_WINS.indexOf(id) >= 0) fitWinText(id);
   }
+
+  // 文字窗口按语言自适应：德语、俄语这类长的放不下就把窗口往下拉高（不超过 Dock 上沿），
+  // 还放不下再把字缩小一两档。换语言、新开一局、窗口尺寸变了时都重算一次。
+  var FIT_WINS = ['readme', 'sticky'];
+  function fitWinText(id) {
+    var w = world.win(id), el = winEls[id];
+    if (!w || !el || el.hidden) return;
+    var body = el.querySelector('.body');
+    if (!body) return;
+    el.classList.remove('tight', 'tighter');
+    var dock = world.win('dock'); var maxH = Math.max(w.baseH, (dock ? dock.y : H) - 16 - w.y);
+    w.h = w.baseH;
+    el.style.height = w.h + 'px';
+    var need = body.scrollHeight - body.clientHeight;
+    if (need > 0) w.h = Math.min(maxH, w.baseH + need + 4);
+    el.style.height = w.h + 'px';
+    if (body.scrollHeight - body.clientHeight > 0) el.classList.add('tight');
+    if (body.scrollHeight - body.clientHeight > 0) { el.classList.remove('tight'); el.classList.add('tighter'); }
+    world.buildSurfaces();
+  }
+  function fitAllText() { if (world) FIT_WINS.forEach(fitWinText); }
 
   function measure() {
     W = window.innerWidth;
@@ -330,12 +512,14 @@
   function drawGraffiti() {
     var g = inkCtx;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    var text = lang === 'zh' ? '这台 Mac 归我们了' : 'THIS MAC IS OURS';
-    var size = clamp(W / (lang === 'zh' ? 14 : 16), 30, 92);
+    var text = t('ink.text');
+    // 按字数定字号：长的语言（德语、俄语……）自动缩小，别冲出屏幕
+    var size = clamp(Math.min(W / (L().display === 'cjk' ? 14 : 16), W * 1.05 / Math.max(8, text.length * (L().display === 'cjk' ? 1 : 0.58))), 26, 92);
     g.save();
+    g.globalAlpha = 0.72; // 背景涂鸦淡一点，别和横幅、窗口里的字抢
     g.translate(W * 0.47, H * (W < 760 ? 0.82 : 0.44));
     g.rotate(-0.12);
-    g.font = '700 ' + size + 'px "Chalkboard SE", "Marker Felt", "Comic Sans MS", "PingFang SC", cursive';
+    g.font = '700 ' + size + 'px ' + L().displayFont;
     g.textAlign = 'center';
     g.lineJoin = 'round';
     g.lineWidth = size / 9;
@@ -501,7 +685,11 @@
       });
     });
 
+    $('#endingClose').addEventListener('click', function () { minimizeCard(); sfx('click'); });
+    $('#panicClose').addEventListener('click', function () { minimizeCard(); sfx('click'); });
+    $('#reopenCard').addEventListener('click', function () { reopenCard(); sfx('click'); });
     $('#restart').addEventListener('click', function () {
+      hidePill();
       $('#panic').hidden = true;
       world.reset();
       buildDock();
@@ -566,7 +754,7 @@
     samples = [p];
 
     // 先看是不是点中了宠物（宠物画在最上层的 canvas 上）
-    if (!target.closest('.panic-box button')) {
+    if (!target.closest('.panic-box')) {
       var pet = world.petAt(p.x, p.y);
       if (pet) {
         e.preventDefault();
@@ -589,6 +777,7 @@
       if (w) {
         e.preventDefault();
         focusWin(id);
+        w.held = true; // 床被主人拖着时不自己挪
         drag = { kind: 'win', w: w, offX: p.x - w.x, offY: p.y - w.y };
         capture(e);
       }
@@ -677,7 +866,9 @@
     var v = velocity();
     if (drag.kind === 'petPending') {
       // 结局里大家在睡觉：只能摸，不能拎出来
-      if (world.phase !== 'ending' && Math.abs(p.x - drag.x0) + Math.abs(p.y - drag.y0) > 7) {
+      // 手指点床上翻身的那只是想哄它：手指一抖就变成拖拽会把它拽出床，触屏上点睡着的宠物放宽一点
+      var slop = pressType !== 'mouse' && drag.pet.state === 'sleep' ? 18 : 7;
+      if (world.phase !== 'ending' && Math.abs(p.x - drag.x0) + Math.abs(p.y - drag.y0) > slop) {
         world.grab(drag.pet, drag.x0, drag.y0);
         drag = { kind: 'pet', pet: drag.pet };
         document.body.classList.add('dragging-pet');
@@ -706,6 +897,8 @@
     } else if (drag.kind === 'pet') {
       world.release(drag.pet, v.x, v.y);
       document.body.classList.remove('dragging-pet');
+    } else if (drag.kind === 'win') {
+      drag.w.held = false;
     } else if (drag.kind === 'icon') {
       if (!drag.moved) {
         var now = performance.now();
@@ -791,7 +984,9 @@
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     A.unlock();
     var k = (e.key || '').toLowerCase();
-    if (k === 'escape') { closeMenu(); closeDialog(); return; }
+    if (k === 'escape') { if (closeShare('ending') || closeShare('over') || minimizeCard()) return; closeMenu(); closeDialog(); return; }
+    // 结局卡片上回车 = 叫醒它们（冲成绩时不用每回合去点按钮）
+    if (k === 'enter' && endingOn) { e.preventDefault(); hideEnding(); return; }
     keyBuf.push(k);
     if (keyBuf.length > KONAMI.length) keyBuf.shift();
     if (keyBuf.join() === KONAMI.join()) { keyBuf = []; party(); return; }
@@ -807,10 +1002,18 @@
     var gp = world.partyGuitar ? petById(world.partyGuitar) : null;
     if (gp) note2('note.partyGuitar', { a: gp.name });
     else { var n = t('note.party'); note(n[0], n[1]); }
-    sfx('party');
+    // 派对音乐跟着 world.partyT 走（见 syncParty）；放不了音乐（静音、还没解锁）时才响原来那段小号
+    if (!A.music(true)) sfx('party');
     document.body.classList.add('party');
     for (var i = 0; i < (lowFx ? 40 : 120); i++) addParticle('confetti', Math.random() * W, MENU_H - Math.random() * 200);
-    setTimeout(function () { document.body.classList.remove('party'); }, 10000);
+  }
+
+  // 每帧对一下派对状态：派对结束就淡出音乐、去掉彩色滤镜；中途取消静音、切回页面时把音乐接上
+  function syncParty() {
+    var on = world.partyT > 0 && !world.over;
+    if (on && !A.musicOn()) A.music(true);
+    else if (!on && A.musicOn()) A.music(false);
+    if (!on && document.body.classList.contains('party')) document.body.classList.remove('party');
   }
 
   var clockClicks = [];
@@ -892,7 +1095,7 @@
       ];
       case 'view': return [
         { label: t('menu.subs'), check: subs, act: function () { var tr = $('.dock-item.translator'); if (tr) tr.click(); } },
-        { label: t('menu.lang'), act: function () { setLang(lang === 'en' ? 'zh' : 'en'); } },
+        { label: t('menu.lang'), act: function () { setTimeout(function () { openMenu($('#mbLang'), langMenu()); }, 0); } },
         { sep: true },
         { label: t('menu.wallpaper'), act: nextWallpaper },
         { label: t('menu.cleanUp'), act: function () { world.cleanUp(); } }
@@ -1054,6 +1257,7 @@
     setTimeout(function () {
       closeDialog();
       hideEnding(true);
+      hidePill();
       $('#panic').hidden = true;
       world.reset();
       buildDock();
@@ -1160,8 +1364,9 @@
       restoreCursor();
       suspend();
       document.title = t('hidden.title');
+      favTick(world.time); // 切走了：标签页图标直接换成“安静”（闭眼、变淡）
     }
-    else { document.title = t('title'); resume(); }
+    else { document.title = t('title'); resume(); fav.check = 0; }
   }
 
   function frame() {
@@ -1180,6 +1385,8 @@
     dt = clamp(dt, 0, 1 / 30);
     world.step(dt);
     handleEvents();
+    syncParty();
+    favTick(world.time);
     director(dt);
     syncDom(ts);
     stepParticles(dt);
@@ -1196,6 +1403,8 @@
     if (avg > 1 / 38) perfSlow++; else perfSlow = 0;
     if (perfSlow >= 3) {
       lowFx = true;
+      // 跑不动：不再加新宠物（已经在的不赶走）
+      world.maxPets = Math.min(world.maxPets, Math.max(18, world.pets.length));
       PetKit.variant.plain = true; // 稀有访客只戴帽子不换色
       document.body.classList.add('lowfx');
       measure();
@@ -1213,10 +1422,35 @@
         case 'log': logLine(e); break;
         case 'sfx': sfx(e.name); break;
         case 'speak': {
+          // 只数多时大家一起说话会吵成一片：同一时间只响一只
+          var now = performance.now();
+          if (now - lastSpeak < 220) break;
+          lastSpeak = now;
           var p = petById(e.id);
           if (p) A.speak(bubbleCode(p, e.kind, e.r), p.type.speech, 1 + (types.indexOf(p.type) % 3) * 0.18);
           break;
         }
+        case 'stir':
+          sfx('stir');
+          once('stir', function () { note2('note.stir'); });
+          break;
+        case 'wriggle': {
+          var wp = petById(e.id);
+          if (drag && drag.pet === wp) { drag = null; samples = []; document.body.classList.remove('dragging-pet'); }
+          once('wriggle', function () { note2('note.wriggle', { a: wp ? wp.name : '' }); });
+          break;
+        }
+        case 'dodged': {
+          var dp = petById(e.id);
+          once('dodge', function () { note2('note.dodge', { a: dp ? dp.name : '' }); });
+          break;
+        }
+        case 'rescued': {
+          var rq = petById(e.id), rp = petById(e.by);
+          once('rescue', function () { note2('note.rescue', { a: rp ? rp.name : '', b: rq ? rq.name : '' }); });
+          break;
+        }
+        case 'bedSize': sizeWin('bed'); break;
         case 'fx': for (var k = 0; k < e.n; k++) addParticle(e.kind, e.x, e.y); break;
         case 'screenShake':
           if (reduceMotion) break;
@@ -1246,14 +1480,21 @@
         }
         case 'clear': {
           var b = t('banner.clear');
-          if (world.endingSeen) banner(b[0], fmt(b[1], { a: e.round }));
+          banner(b[0], fmt(b[1], { a: e.round }));
           winEls.bed.classList.remove('happy'); void winEls.bed.offsetWidth;
           winEls.bed.classList.add('happy');
           break;
         }
-        case 'ending': showEnding(e); countEnding(); restoreCursor(); endJob(true); break;
+        // 金色访客按"连续几局都哄睡成功"算：一局只在第一次通关时记一次
+        case 'ending': showEnding(e); if (e.first) countEnding(); restoreCursor(); endJob(true); break;
         case 'round':
           if (e.name) note2('note.round', { a: e.name, b: e.round });
+          // 这一回合新加的花样，各提示一次
+          (e.news || []).forEach(function (k) {
+            var key = { restless: 'note.restless', dodge: 'note.dodgeNew', bedMove: 'note.bedMove', wriggle: 'note.wriggleNew',
+              rescue: 'note.rescueNew', bedShrink: 'note.bedShrink', drain: 'note.drain' }[k];
+            if (key) once('new.' + k, function () { note2(key); });
+          });
           fillAbout();
           if (visitorKind === 'gold' && !visitorShown) visitorDue = 2.5; // 连续第三次哄睡之后，下一回合来访
           break;
@@ -1284,8 +1525,7 @@
           streak(0);
           restoreCursor();
           endJob(true);
-          $('#panicScore').textContent = t('panic.score', { a: e.round - 1, b: world.kicks });
-          setTimeout(function () { if (world.over) $('#panic').hidden = false; }, 500);
+          showPanic(e);
           break;
         case 'reset':
           notesShown = {};
@@ -1308,7 +1548,7 @@
       var w = world.windows[i];
       var el = winEls[w.id];
       if (!el) continue;
-      if (el._open !== w.open) { el._open = w.open; el.classList.toggle('closed', !w.open); }
+      if (el._open !== w.open) { el._open = w.open; el.classList.toggle('closed', !w.open); if (w.open && w.id === 'terminal') fitTerm(); }
       if (!w.open) continue;
       var sx = 0, sy = 0;
       if (w.shake > 0 && !reduceMotion) { sx = (Math.random() - 0.5) * 10 * w.shake; sy = (Math.random() - 0.5) * 6 * w.shake; }
@@ -1328,6 +1568,8 @@
     // 菜单栏
     var asleep = world.asleepCount();
     setText('#mbZzz', t('mb.zzz', { a: asleep, b: world.pets.length }));
+    var rs = t('mb.round', { a: world.round, s: world.score });
+    if (textCache.round !== rs) { textCache.round = rs; var mr = $('#mbRound'); mr.textContent = rs; mr.title = t('mb.roundTip', { a: world.round, s: world.score }); }
     setText('#bedCount', t('bed.count', { a: asleep, b: world.pets.length }));
     var st = world.stability;
     var bw = st.toFixed(0) + '%';
@@ -1386,19 +1628,29 @@
     var stash = thief && thief.task && thief.task.kind === 'stash' && thief.task.there;
     if (thief && stash && !thief.hidden) drawStolenCursor(g, thief, true);
 
-    // 睡着的先画（在床里），拎着的最后画
-    var order = world.pets.slice().sort(function (a, b) { return rank(a) - rank(b); });
+    // 睡着的先画（在床里，后排先画、前排压在上面），拎着的最后画
+    var order = world.pets.slice().sort(function (a, b) {
+      return rank(a) - rank(b) || (a.state === 'sleep' && b.state === 'sleep' ? (b.bedRow || 0) - (a.bedRow || 0) : 0);
+    });
+    var stirs = [];
     for (var i = 0; i < order.length; i++) {
       var p = order[i];
       if (p.hidden) continue;
       if (p.type.rare && !lowFx && Math.random() < dt * 1.5) addParticle('sparkle', p.x + (Math.random() - 0.5) * world.hw(p) * 2.4, p.y - Math.random() * world.bh(p) * 1.3);
       g.imageSmoothingEnabled = !p.type.pixelated;
       if (p.state === 'float') drawFloatBubble(g, p, true);
-      p.type.draw(g, p.anim.name, p.anim.t, p.x, p.y, p.facing, S, p.rot);
+      // 被窝里翻身：左右扭；拎着快挣脱了：抖起来
+      var jx = 0;
+      var stirring = p.state === 'sleep' && p.stir && !p.waking;
+      if (stirring && !reduceMotion) jx = Math.sin(world.time * 34 + p.id) * 2.2 * S;
+      if (p.state === 'dragged' && world.wriggleIn(p) < 0.8 && !reduceMotion) jx = (Math.random() - 0.5) * 6 * S;
+      p.type.draw(g, p.anim.name, p.anim.t, p.x + jx, p.y, p.facing, S, p.rot);
       if (p.state === 'float') drawFloatBubble(g, p, false);
+      if (p.injury > 0.02) drawBandages(g, p, jx);
       if (p.state === 'sleep' && !p.waking) {
-        drawBlanket(g, p);
-        if (Math.random() < dt * (endingOn ? 0.9 : 0.4)) addParticle('zzz', p.x + world.hw(p) * 0.6, p.y - world.bh(p));
+        drawBlanket(g, p, jx);
+        if (stirring) stirs.push(p); // 提醒标记最后统一画，别被床上别的宠物盖住
+        else if (Math.random() < dt * (endingOn ? 0.9 : 0.4)) addParticle('zzz', p.x + world.hw(p) * 0.6, p.y - world.bh(p));
       }
       if (p.state === 'nap' && Math.random() < dt * 0.5) addParticle('zzz', p.x + world.hw(p) * 0.6, p.y - world.bh(p));
       if (p.state === 'dizzy' && Math.random() < dt * 3) addParticle('stars', p.x, p.y - world.bh(p) * 1.05);
@@ -1413,6 +1665,7 @@
     if (gp && Math.random() < dt * (lowFx ? 2 : 5)) addParticle('note', gp.x + gp.facing * world.hw(gp) * 0.8, gp.y - world.bh(gp) * 0.9);
     drawParticles(g);
     for (var k = 0; k < order.length; k++) if (order[k].bubble && !order[k].hidden) drawBubble(g, order[k]);
+    for (var si = 0; si < stirs.length; si++) drawStirMark(g, stirs[si]);
   }
 
   /* ---------- 创造亚当：定格时的光 ---------- */
@@ -1549,10 +1802,69 @@
     return 1;
   }
 
+  // 翻身的那只头上冒个"?!"，提醒主人点它一下（快醒时变红）
+  function drawStirMark(g, p) {
+    var bh = world.bh(p);
+    var x = p.x + world.hw(p) * 0.7, y = p.y - bh * 1.05;
+    var urgent = p.sleepT < 1;
+    var r = 10 + (urgent && !reduceMotion ? Math.sin(world.time * 18) * 1.5 : 0);
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = urgent ? '#ff6b6b' : '#ffe66d';
+    g.fill();
+    g.lineWidth = 2.5;
+    g.strokeStyle = '#1d1530';
+    g.stroke();
+    g.fillStyle = '#1d1530';
+    g.font = '900 13px ui-rounded, system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('?!', x, y + 1);
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+  }
+
+  // 打完架贴的创可贴（照 App 的 Props.bandages）：头上一个交叉的，伤得重的身上再贴一条
+  function drawBandages(g, p, jx) {
+    var S = world.S, w = world.hw(p) * 2, h = world.bh(p), dir = p.facing;
+    var px = !!p.type.pixelated, sleep = p.state === 'sleep';
+    g.save();
+    g.translate(p.x + (jx || 0), p.y);
+    if (p.rot) g.rotate(p.rot);
+    g.globalAlpha = Math.min(1, p.injury * 6);
+    bandage(g, dir * w * 0.2, -h * 0.74, px ? 0 : Math.PI / 4, true, px, S);
+    if (p.injury > 0.5 && !sleep) bandage(g, -dir * w * 0.22, -h * 0.22, px ? 0 : dir * 0.35, false, px, S);
+    g.restore();
+  }
+  function bandage(g, x, y, ang, cross, px, S) {
+    var L = (px ? 5 : 6) * S * 2, Wd = (px ? 2 : 2.2) * S * 2;
+    g.save();
+    g.translate(x, y);
+    g.rotate(ang);
+    var strips = cross ? [0, Math.PI / 2] : [0];
+    for (var i = 0; i < strips.length; i++) {
+      g.save();
+      g.rotate(strips[i]);
+      g.beginPath();
+      if (px || !g.roundRect) g.rect(-L / 2, -Wd / 2, L, Wd);
+      else g.roundRect(-L / 2, -Wd / 2, L, Wd, Wd / 2);
+      g.fillStyle = '#f4c792';
+      g.fill();
+      g.lineWidth = Math.max(1, S);
+      g.strokeStyle = px ? '#9a6436' : '#1d1530';
+      g.stroke();
+      g.restore();
+    }
+    var pad = (px ? 1 : 1.5) * S * 2;
+    g.fillStyle = '#d99a5e';
+    g.fillRect(-pad / 2, -pad / 2, pad, pad);
+    g.restore();
+  }
+
   // 盖到胸口的小被子
-  function drawBlanket(g, p) {
+  function drawBlanket(g, p, jx) {
     var hw = world.hw(p), bh = world.bh(p);
-    var x = p.x - hw * 1.15, w = hw * 2.3, y = p.y - bh * 0.3, h = bh * 0.3 + 4;
+    var x = p.x + (jx || 0) * 0.6 - hw * 1.15, w = hw * 2.3, y = p.y - bh * 0.3, h = bh * 0.3 + 4;
     g.save();
     roundRect(g, x, y, w, h, 7);
     g.fillStyle = '#ffd6e0';
@@ -1637,20 +1949,21 @@
   // 气泡文字：说话类用宠物自己的语言编码，开着翻译器时下面带字幕
   function phrase(kind, r) {
     var list = SAY[kind] || [['…', '…']];
-    return list[Math.floor(r * list.length) % list.length];
+    var i = Math.floor(r * list.length) % list.length;
+    return [list[i][0], MacI18n.sayIn(lang, kind, i)];
   }
   function bubbleCode(p, kind, r) { return MacI18n.encode(p.type.speech, phrase(kind, r)[0]); }
 
   function drawBubble(g, p) {
     var b = p.bubble;
     var pair = phrase(b.kind, b.r);
-    var plain = pair[lang === 'zh' ? 1 : 0];
+    var plain = pair[1];
     var main = plain, sub = null;
     if (b.speech) { main = MacI18n.encode(p.type.speech, pair[0]); sub = subs ? plain : null; }
     var bh = world.bh(p);
-    g.font = b.speech ? '700 12px ui-monospace, Menlo, monospace' : '700 13px "Chalkboard SE", "Marker Felt", "Comic Sans MS", "PingFang SC", system-ui, sans-serif';
+    g.font = b.speech ? '700 12px ui-monospace, Menlo, monospace' : '700 13px ' + L().hand.replace(', cursive', '') + ', system-ui, sans-serif';
     var tw = g.measureText(main).width;
-    var subFont = '700 11px "Chalkboard SE", "Comic Sans MS", "PingFang SC", system-ui, sans-serif';
+    var subFont = '700 11px ' + L().hand.replace(', cursive', '') + ', system-ui, sans-serif';
     if (sub) { g.font = subFont; tw = Math.max(tw, g.measureText(sub).width); }
     var w = tw + 16, h = sub ? 38 : 24;
     var x = clamp(p.x - w / 2, 4, W - w - 4);
@@ -1673,7 +1986,7 @@
     g.stroke();
     g.fillStyle = '#1d1530';
     g.textBaseline = 'middle';
-    g.font = b.speech ? '700 12px ui-monospace, Menlo, monospace' : '700 13px "Chalkboard SE", "Marker Felt", "Comic Sans MS", "PingFang SC", system-ui, sans-serif';
+    g.font = b.speech ? '700 12px ui-monospace, Menlo, monospace' : '700 13px ' + L().hand.replace(', cursive', '') + ', system-ui, sans-serif';
     g.fillText(main, x + 8, y + (sub ? 12 : h / 2 + 1));
     if (sub) {
       g.font = subFont;
@@ -1812,26 +2125,92 @@
   }
 
   /* ---------- 结局 ---------- */
-  var endingOn = false, endingEv = null;
+  var endingOn = false, endingEv = null, overEv = null;
+
+  function fmtTime(sec) {
+    var s = Math.round(sec || 0);
+    return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+  }
+
+  // 最佳纪录：{ s 得分, r 回合, t 用时秒 }，按得分比
+  function loadBest() {
+    try { var v = JSON.parse(localStorage.getItem('maclings.best') || 'null'); return v && isFinite(v.s) ? v : null; }
+    catch (e) { return null; }
+  }
+  // 记一笔成绩；返回这一局是否超过了开局时的纪录
+  function recordScore(score, round, secs, runM) {
+    if (runM === 0) return false; // 乖巧等级永远不会关机，不进纪录
+    var b = loadBest();
+    if (score > 0 && (!b || score > b.s)) {
+      try { localStorage.setItem('maclings.best', JSON.stringify({ s: score, r: round, t: Math.round(secs) })); } catch (e) { /* 隐私模式 */ }
+    }
+    return !!(bestAtStart && score > bestAtStart.s);
+  }
+  // 这一局刚超过开局时的纪录：提示一次
+  function checkBeat() {
+    if (beatNoted || !bestAtStart || world.score <= bestAtStart.s) return;
+    beatNoted = true;
+    note2('note.newBest', { b: bestAtStart.s });
+    sfx('clear');
+  }
+
   // 结局卡片上随语言变的字（切换语言时重填）
   function fillEnding() {
     var e = endingEv;
     if (!e) return;
-    $('#endingBody').textContent = e.n >= 4 ? t('ending.big', { n: e.n }) : t('ending.body');
-    $('#endingStats').textContent = t('ending.stats', { t: e.tm, y: e.yeets, k: e.kicks });
+    $('#endingBody').textContent = !e.first ? t('ending.nextHint') : e.n >= 4 ? t('ending.big', { n: e.n }) : t('ending.body');
+    var mk = e.mischief < 3 ? ' ' + t('ending.mk', { k: DeskSim.SCORE_K[e.mischief] }) : '';
+    $('#endingStats').textContent = t('ending.stats', { r: e.round, t: e.tm, s: e.score }) + mk;
+    $('#endingGain').textContent = t('ending.gain', { g: e.gain, y: e.yeets, k: e.kicks });
+    fillBest($('#endingBest'), e, 'ending');
     var names = [];
     world.pets.forEach(function (p) { if (names.indexOf(p.type.name) < 0) names.push(p.type.name); });
-    $('#endingSub').textContent = t('ending.sub', { names: names.join(lang === 'zh' ? '、' : ' & ') });
+    $('#endingSub').textContent = t('ending.sub', { names: names.join(L().sep) });
     // 分享图跟着语言重画（预先生成好，点"分享"时不用等，系统分享也不会丢掉用户手势）
-    if (!$('#ending').hidden) makeShare();
+    if (!$('#ending').hidden) makeShare('ending');
+  }
+
+  // 纪录那一行：破纪录时醒目一点；第一次玩时说"第一条纪录"
+  function fillBest(el, e, mode) {
+    var b = loadBest();
+    el.classList.toggle('new', !!e.isNew);
+    if (e.runM === 0) el.textContent = t('ending.noRecord');
+    else if (e.isNew) el.textContent = mode === 'over' ? t('panic.newBest', { s: e.score }) : t('ending.newBest') + ' ' + t('ending.best', { s: b.s, r: b.r, t: fmtTime(b.t) });
+    else if (!bestAtStart && b && b.s === e.score) el.textContent = t('ending.firstBest');
+    else if (b) el.textContent = mode === 'over' ? t('panic.best', { s: b.s, r: b.r }) : t('ending.best', { s: b.s, r: b.r, t: fmtTime(b.t) });
+    else el.textContent = '';
+  }
+
+  // 关机（失败）：这一局的总结、纪录、分享
+  function showPanic(e) {
+    e.tm = fmtTime(e.runTime);
+    e.isNew = recordScore(e.score, e.cleared, e.runTime, e.runM);
+    overEv = e;
+    fillPanic();
+    shareState.over.blob = null;
+    $('#pSharePrev').hidden = true;
+    setTimeout(function () {
+      if (!world.over) return;
+      hidePill();
+      $('#panic').hidden = false;
+      makeShare('over');
+    }, 500);
+  }
+  function fillPanic() {
+    var e = overEv;
+    if (!e) return;
+    $('#panicScore').textContent = t('panic.score', { a: e.cleared, t: e.tm, s: e.score });
+    fillBest($('#panicBest'), e, 'over');
+    if (!$('#panic').hidden) makeShare('over');
   }
 
   function showEnding(e) {
     endingOn = true;
     closeMenu();
-    document.body.classList.add('night');
-    var secs = Math.round((performance.now() - startTime) / 1000);
-    e.tm = Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2);
+    document.body.classList.add('night', 'dim-ink');
+    e.tm = fmtTime(e.runTime);
+    e.isNew = recordScore(e.score, e.round, e.runTime, e.runM);
+    if (e.isNew) checkBeat();
     endingEv = e;
     fillEnding();
     // 卡片别挡住床：放到床的另一边（窄屏放到上面）
@@ -1839,21 +2218,47 @@
     var bed = world.bed;
     if (W < 760) { card.style.left = '50%'; card.style.top = Math.max(MENU_H + 10 + card.offsetHeight / 2, bed.y - 150) + 'px'; }
     else { card.style.left = (bed.x + bed.w / 2 > W / 2 ? W * 0.3 : W * 0.7) + 'px'; card.style.top = '50%'; }
-    shareBlob = null;
+    shareState.ending.blob = null;
     $('#sharePrev').hidden = true;
+    // 第一次慢慢熄灯；之后的回合快一点，冲成绩时不拖节奏
     setTimeout(function () {
       if (!endingOn) return;
+      hidePill();
       card.hidden = false;
-      makeShare();
+      makeShare('ending');
       if (W < 760) card.style.top = (MENU_H + 12 + card.offsetHeight / 2) + 'px';
-    }, 1800);
+      var wb = $('#wakeBtn');
+      if (wb && !('ontouchstart' in window)) wb.focus({ preventScroll: true });
+    }, e.first ? 1800 : 900);
   }
+
+  /* 结局卡片、关机画面都能用 × 收起（想看看桌面、截个图），宠物照睡；底部留个小按钮再打开。
+   * 收起的时候回车照样叫醒（结局）。 */
+  function minimizeCard() {
+    var which = endingOn && !$('#ending').hidden ? 'ending' : (!$('#panic').hidden ? 'panic' : null);
+    if (!which) return false;
+    $('#' + which).hidden = true;
+    document.body.classList.remove('dim-ink');
+    var pill = $('#reopenCard');
+    pill.textContent = t(which === 'ending' ? 'card.reopen' : 'card.reopenOver');
+    pill.dataset.which = which;
+    pill.hidden = false;
+    return true;
+  }
+  function reopenCard() {
+    var pill = $('#reopenCard'), which = pill.dataset.which;
+    pill.hidden = true;
+    if (which === 'ending' && endingOn) { $('#ending').hidden = false; document.body.classList.add('dim-ink'); }
+    else if (which === 'panic' && world.over) $('#panic').hidden = false;
+  }
+  function hidePill() { $('#reopenCard').hidden = true; }
 
   function hideEnding(silent) {
     if (!endingOn) return;
     endingOn = false;
+    hidePill();
     $('#ending').hidden = true;
-    document.body.classList.remove('night');
+    document.body.classList.remove('night', 'dim-ink');
     if (silent !== true) world.wakeUp();
   }
 
@@ -1926,12 +2331,7 @@
   function startMemoJob() {
     var p = world.idlePet();
     if (!p) return false;
-    var list = GOSSIP[lang] || GOSSIP.en;
-    var pool = [];
-    for (var i = 0; i < list.length; i++) if (gossipUsed.indexOf(i) < 0) pool.push(i);
-    if (!pool.length) { gossipUsed = []; pool = list.map(function (x, k) { return k; }); }
-    var gi = pool[Math.floor(Math.random() * pool.length)];
-    gossipUsed.push(gi);
+    var line = nextGossip();
     var w = world.win('memo');
     if (w && !w.open) { openWin('memo'); note2('note.memoOpen', { a: p.name }); }
     world.busy(p, DeskSim.TYPING, 40);
@@ -1944,8 +2344,23 @@
     item.innerHTML = '<span class="txt"></span><span class="sig"></span>';
     box.insertBefore(item, box.firstChild);
     while (box.children.length > 5) box.removeChild(box.lastChild);
-    job = { kind: 'memo', pet: p, steps: [['memo', list[gi]], ['sign']], i: 0, t: 0, acc: 0, buf: '', el: item };
+    job = { kind: 'memo', pet: p, steps: [['memo', line], ['sign']], i: 0, t: 0, acc: 0, buf: '', el: item };
     return true;
+  }
+
+  // 抽一句"坏话"：先洗牌再依次发，发完重洗；新一副的第一句不和上一句一样
+  function nextGossip() {
+    var list = GOSSIP[lang] || GOSSIP.en;
+    var d = gossipDeck[lang];
+    if (!d || !d.left.length) {
+      var idx = list.map(function (x, k) { return k; });
+      for (var i = idx.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp; }
+      var last = d ? d.last : -1;
+      if (idx.length > 1 && idx[0] === last) { idx[0] = idx[idx.length - 1]; idx[idx.length - 1] = last; }
+      d = gossipDeck[lang] = { left: idx, last: last };
+    }
+    d.last = d.left.shift();
+    return list[d.last];
   }
 
   function stepJob(dt) {
@@ -2238,46 +2653,171 @@
   }
 
   /* --- 结局分享图：canvas 画一张，能存 PNG，支持的话走系统分享 --- */
-  var shareBlob = null, shareUrl = '';
+  // 两处能分享：结局卡片（这一回合通关）和关机画面（这一局结束）
+  var SHARE = {
+    ending: { btn: '#shareBtn', prev: '#sharePrev', img: '#shareImg', save: '#shareSave', nat: '#shareNative', to: '#shareTo', file: 'maclings-bedtime.png' },
+    over: { btn: '#pShareBtn', prev: '#pSharePrev', img: '#pShareImg', save: '#pShareSave', nat: '#pShareNative', to: '#pShareTo', file: 'maclings-shutdown.png' }
+  };
+  var shareState = { ending: { blob: null, url: '' }, over: { blob: null, url: '' } };
   function bindShare() {
-    $('#shareBtn').addEventListener('click', function () {
-      var pv = $('#sharePrev');
-      pv.hidden = !pv.hidden;
-      sfx('click');
-      if (!pv.hidden && !shareBlob) makeShare();
-    });
-    $('#shareNative').addEventListener('click', function () {
-      if (!shareBlob || !navigator.share) return;
-      var file = new File([shareBlob], 'maclings-bedtime.png', { type: 'image/png' });
-      var e = endingEv || {};
-      navigator.share({ files: [file], title: 'Maclings', text: t('share.text', { n: e.n, t: e.tm }) }).catch(function () { /* 用户取消（AbortError）之类，不用管 */ });
+    Object.keys(SHARE).forEach(function (mode) {
+      var k = SHARE[mode];
+      $(k.btn).addEventListener('click', function () {
+        var pv = $(k.prev);
+        pv.hidden = !pv.hidden;
+        sfx('click');
+        if (!pv.hidden && !shareState[mode].blob) makeShare(mode);
+      });
+      // 预览右上角的 ×：收起分享面板，回到卡片
+      $(k.prev).querySelector('.share-close').addEventListener('click', function () { closeShare(mode); sfx('click'); });
+      $(k.nat).addEventListener('click', function () {
+        var blob = shareState[mode].blob;
+        if (!blob || !navigator.share) return;
+        var file = new File([blob], k.file, { type: 'image/png' });
+        var e = (mode === 'over' ? overEv : endingEv) || {};
+        navigator.share({ files: [file], title: 'Maclings', text: shareMsg(mode) + ' ' + LINKS.site })
+          .catch(function () { /* 用户取消（AbortError）之类，不用管 */ });
+      });
     });
   }
 
-  function makeShare() {
-    var e = endingEv;
+  /* --- 分享到社交平台：只用各家公开的“分享链接”，不加载任何 SDK、不带追踪参数。
+   * 链接只能带文字和网址，图片带不过去：手机上用系统分享（会带图），电脑上提示“复制图片再贴进去”。
+   * 按当前语言把当地常用的几家排前面，其余收在“更多”里。微信、KakaoTalk、Instagram 没有网页分享链接，靠系统分享。 */
+  var SNS = {
+    x: { name: 'X', bg: '#000', fg: '#fff', mark: '𝕏', url: function (m, u) { return 'https://x.com/intent/post?text=' + enc(m) + '&url=' + enc(u); } },
+    facebook: { name: 'Facebook', bg: '#1877f2', fg: '#fff', mark: 'f', url: function (m, u) { return 'https://www.facebook.com/sharer/sharer.php?u=' + enc(u); } },
+    line: { name: 'LINE', bg: '#06c755', fg: '#fff', mark: 'LINE', url: function (m, u) { return 'https://line.me/R/share?text=' + enc(m + ' ' + u); } },
+    whatsapp: { name: 'WhatsApp', bg: '#25d366', fg: '#fff', mark: 'WA', url: function (m, u) { return 'https://wa.me/?text=' + enc(m + ' ' + u); } },
+    telegram: { name: 'Telegram', bg: '#29a9eb', fg: '#fff', mark: 'TG', url: function (m, u) { return 'https://t.me/share/url?url=' + enc(u) + '&text=' + enc(m); } },
+    weibo: { name: '微博', bg: '#e6162d', fg: '#fff', mark: '微博', url: function (m, u) { return 'https://service.weibo.com/share/share.php?url=' + enc(u) + '&title=' + enc(m); } },
+    vk: { name: 'VK', bg: '#0077ff', fg: '#fff', mark: 'VK', url: function (m, u) { return 'https://vk.com/share.php?url=' + enc(u) + '&title=' + enc(m); } },
+    reddit: { name: 'Reddit', bg: '#ff4500', fg: '#fff', mark: 'r/', url: function (m, u) { return 'https://www.reddit.com/submit?url=' + enc(u) + '&title=' + enc(m); } },
+    bluesky: { name: 'Bluesky', bg: '#1185fe', fg: '#fff', mark: '🦋', url: function (m, u) { return 'https://bsky.app/intent/compose?text=' + enc(m + ' ' + u); } },
+    threads: { name: 'Threads', bg: '#101010', fg: '#fff', mark: '@', url: function (m, u) { return 'https://www.threads.net/intent/post?text=' + enc(m + ' ' + u); } },
+    linkedin: { name: 'LinkedIn', bg: '#0a66c2', fg: '#fff', mark: 'in', url: function (m, u) { return 'https://www.linkedin.com/sharing/share-offsite/?url=' + enc(u); } }
+  };
+  var SNS_ALL = ['x', 'facebook', 'whatsapp', 'line', 'telegram', 'threads', 'bluesky', 'reddit', 'weibo', 'vk', 'linkedin'];
+  // 各语言排前面的几家（大致按当地使用率）
+  var SNS_BY_LANG = {
+    en: ['x', 'reddit', 'bluesky', 'threads', 'facebook'], zh: ['weibo', 'x', 'telegram'], 'zh-TW': ['line', 'facebook', 'threads', 'x'],
+    ja: ['x', 'line', 'bluesky'], ko: ['x', 'facebook', 'threads'], es: ['whatsapp', 'x', 'facebook', 'threads'], pt: ['whatsapp', 'x', 'facebook', 'threads'],
+    fr: ['x', 'whatsapp', 'facebook', 'bluesky'], de: ['whatsapp', 'x', 'bluesky', 'reddit'], it: ['whatsapp', 'facebook', 'x', 'telegram'],
+    nl: ['whatsapp', 'x', 'facebook', 'reddit'], pl: ['facebook', 'x', 'whatsapp', 'reddit'], tr: ['x', 'whatsapp', 'telegram', 'facebook'],
+    ru: ['telegram', 'vk', 'x'], uk: ['telegram', 'x', 'facebook', 'threads'], ar: ['whatsapp', 'x', 'facebook', 'telegram'],
+    hi: ['whatsapp', 'x', 'facebook', 'telegram'], id: ['whatsapp', 'x', 'facebook', 'threads'], vi: ['facebook', 'x', 'threads', 'telegram'],
+    th: ['line', 'facebook', 'x']
+  };
+  function enc(s) { return encodeURIComponent(s); }
+  function shareMsg(mode) {
+    var e = (mode === 'over' ? overEv : endingEv) || {};
+    return t('share.text', { r: mode === 'over' ? e.cleared : e.round, s: e.score, t: e.tm }) + ' #Maclings';
+  }
+  function buildShareTo(mode) {
+    var k = SHARE[mode], box = $(k.to);
+    if (!box) return;
+    var top = SNS_BY_LANG[lang] || SNS_BY_LANG.en;
+    var rest = SNS_ALL.filter(function (id) { return top.indexOf(id) < 0; });
+    box.innerHTML = '';
+    var row = document.createElement('div');
+    row.className = 'sns-row';
+    var add = function (id, more) {
+      var p = SNS[id], a = document.createElement('a');
+      a.className = 'sns' + (more ? ' sns-more' : '');
+      a.href = p.url(shareMsg(mode), LINKS.site);
+      a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.title = a.ariaLabel = p.name;
+      a.setAttribute('aria-label', p.name);
+      a.style.background = p.bg; a.style.color = p.fg;
+      a.textContent = p.mark;
+      if (p.mark.length > 2) a.classList.add('wide');
+      a.addEventListener('click', function () { sfx('click'); });
+      row.appendChild(a);
+    };
+    top.forEach(function (id) { add(id, false); });
+    rest.forEach(function (id) { add(id, true); });
+    var more = document.createElement('button');
+    more.className = 'sns sns-toggle';
+    more.textContent = '…';
+    more.title = t('share.more2');
+    more.setAttribute('aria-label', t('share.more2'));
+    more.addEventListener('click', function () { box.classList.add('all'); more.remove(); sfx('click'); });
+    row.appendChild(more);
+    box.appendChild(row);
+    // 复制图片 / 复制链接：电脑上发帖时贴进去
+    var tools = document.createElement('div');
+    tools.className = 'sns-tools';
+    var blob = shareState[mode].blob;
+    if (blob && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      tools.appendChild(copyBtn(t('share.copyImg'), function () { return navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); }));
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      tools.appendChild(copyBtn(t('share.copyLink'), function () { return navigator.clipboard.writeText(shareMsg(mode) + ' ' + LINKS.site); }));
+    }
+    box.appendChild(tools);
+    var hint = document.createElement('p');
+    hint.className = 'sns-hint';
+    hint.textContent = t('share.hint');
+    box.appendChild(hint);
+  }
+  function copyBtn(label, fn) {
+    var b = document.createElement('button');
+    b.className = 'btn alt sns-copy';
+    b.textContent = label;
+    b.addEventListener('click', function () {
+      sfx('click');
+      // 直接在点击里调用：Safari 只认点击当下发起的剪贴板写入，晚一拍就拒绝
+      var p;
+      try { p = fn(); } catch (err) { p = Promise.reject(err); }
+      Promise.resolve(p).then(function () {
+        b.textContent = t('share.copied');
+        setTimeout(function () { b.textContent = label; }, 1600);
+      }, function () {
+        // 浏览器不让写（权限、不支持图片）：告诉用户可以右键 / 长按预览图自己复制
+        b.textContent = t('share.copyFail');
+        setTimeout(function () { b.textContent = label; }, 3200);
+      });
+    });
+    return b;
+  }
+
+  function closeShare(mode) {
+    var pv = $(SHARE[mode].prev);
+    if (!pv || pv.hidden) return false;
+    pv.hidden = true;
+    $(SHARE[mode].btn).focus();
+    return true;
+  }
+
+  function makeShare(mode) {
+    var e = mode === 'over' ? overEv : endingEv;
     if (!e) return;
+    var k = SHARE[mode], st = shareState[mode];
     var c = document.createElement('canvas');
     c.width = 1080; c.height = 1080;
-    drawShare(c.getContext('2d'), c.width, c.height, e);
+    drawShare(c.getContext('2d'), c.width, c.height, e, mode);
     var done = function (blob) {
       if (!blob) return;
-      shareBlob = blob;
-      if (shareUrl) URL.revokeObjectURL(shareUrl);
-      shareUrl = URL.createObjectURL(blob);
-      $('#shareImg').src = shareUrl;
-      $('#shareSave').href = shareUrl;
-      var nat = $('#shareNative');
+      st.blob = blob;
+      if (st.url) URL.revokeObjectURL(st.url);
+      st.url = URL.createObjectURL(blob);
+      $(k.img).src = st.url;
+      $(k.save).href = st.url;
+      var nat = $(k.nat);
       var ok = false;
-      try { ok = !!(navigator.canShare && navigator.canShare({ files: [new File([blob], 'maclings-bedtime.png', { type: 'image/png' })] })); } catch (err) { ok = false; }
+      try { ok = !!(navigator.canShare && navigator.canShare({ files: [new File([blob], k.file, { type: 'image/png' })] })); } catch (err) { ok = false; }
       nat.hidden = !ok;
+      buildShareTo(mode);
     };
     if (c.toBlob) c.toBlob(done, 'image/png');
   }
 
-  function drawShare(g, w, h, e) {
-    var hand = '"Chalkboard SE", "Marker Felt", "Comic Sans MS", "PingFang SC", cursive';
-    var ui = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "PingFang SC", sans-serif';
+  function drawShare(g, w, h, e, mode) {
+    var over = mode === 'over';
+    var hand = L().hand;
+    var ui = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, ' + L().fallback + ', sans-serif';
+    // 大标题：英文用粗手写体，中文用最粗的黑体（手写体没有中文，落到细楷体就发虚）
+    var display = L().displayFont;
     var mono = 'ui-monospace, "SF Mono", Menlo, monospace';
     var bg = g.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, '#120c2e'); bg.addColorStop(0.6, '#2a1f5c'); bg.addColorStop(1, '#4a2a73');
@@ -2296,35 +2836,71 @@
     g.textAlign = 'left';
     g.fillStyle = '#ff7a59';
     g.font = '800 30px ' + mono;
-    g.fillText(t('share.kicker'), 80, 110);
-    g.font = '700 132px ' + hand;
+    g.fillText(t(over ? 'share.overKicker' : 'share.kicker'), 80, 110);
+    // 大标题：粗字 + 实色描边（描边先画、填色压在上面，笔画不会被吃细）
+    var title = t(over ? 'share.overTitle' : 'ending.title');
+    g.font = '900 ' + (L().display === 'cjk' ? 120 : 132) + 'px ' + display;
     g.lineJoin = 'round';
-    g.lineWidth = 14; g.strokeStyle = '#1d1530';
-    g.strokeText(t('ending.title'), 72, 250);
+    g.lineWidth = 18; g.strokeStyle = '#1d1530';
+    g.strokeText(title, 72, 250);
+    g.fillStyle = '#1d1530';
+    g.fillText(title, 80, 258);
     g.fillStyle = '#ffe66d';
-    g.fillText(t('ending.title'), 72, 250);
+    g.fillText(title, 72, 250);
     g.fillStyle = '#fff8ec';
     g.font = '800 44px ' + ui;
-    g.fillText(t('share.head', { n: e.n }), 80, 330);
+    g.fillText(over ? t('share.overHead', { n: e.n, r: e.cleared }) : t('share.head', { n: e.n }), 80, 330);
+    // 破纪录：右上角盖个章
+    if (e.isNew) {
+      g.save();
+      g.translate(w - 210, 300);
+      g.rotate(-0.18);
+      g.font = '900 40px ' + display;
+      var nb = t('share.newBest');
+      var nw = g.measureText(nb).width + 44;
+      roundRect(g, -nw / 2, -38, nw, 66, 16);
+      g.fillStyle = '#ff6b6b'; g.fill();
+      g.lineWidth = 6; g.strokeStyle = '#1d1530'; g.stroke();
+      g.fillStyle = '#fff8ec';
+      g.textAlign = 'center';
+      g.fillText(nb, 0, 10);
+      g.restore();
+      g.textAlign = 'left';
+    }
     // 床：床头、床垫，宠物盖着被子睡在上面
     var bx = 120, bw = w - 240, by = 640;
     g.fillStyle = '#b77b4f'; g.strokeStyle = '#1d1530'; g.lineWidth = 7;
     roundRect(g, bx - 10, by - 150, 44, 230, 14); g.fill(); g.stroke();
     roundRect(g, bx + bw - 34, by - 100, 44, 180, 14); g.fill(); g.stroke();
-    var sleepers = world.pets.filter(function (p) { return !p.hidden; }).slice(0, 6);
+    // 只数多时床上画 7 只，剩下的写"+N"
+    var all = world.pets.filter(function (p) { return !p.hidden; });
+    var sleepers = all.slice(0, 7);
     var slot = (bw - 80) / Math.max(1, sleepers.length);
     sleepers.forEach(function (p, k) {
       var tp = p.type;
       var S = Math.min(3, (slot * 0.85) / (tp.body.w * 1.5), 190 / tp.body.h);
       var x = bx + 40 + slot * (k + 0.5);
       g.imageSmoothingEnabled = !tp.pixelated;
-      tp.draw(g, tp.resolve('sleep') || tp.resolve('idle'), k * 0.7, x, by + 8, k % 2 ? -1 : 1, S, 0);
+      // 关机报告里它们是醒着开派对的
+      tp.draw(g, over ? tp.resolve('idle') : (tp.resolve('sleep') || tp.resolve('idle')), k * 0.7, x, by + 8, k % 2 ? -1 : 1, S, 0);
+      if (over) return;
       // 被子
       var hw = tp.body.w * S / 2, bh = tp.body.h * S;
       g.fillStyle = '#ffd6e0';
       roundRect(g, x - hw * 1.2, by + 8 - bh * 0.35, hw * 2.4, bh * 0.35 + 6, 12); g.fill();
       g.lineWidth = 5; g.stroke();
     });
+    if (all.length > sleepers.length) {
+      g.save();
+      g.font = '900 56px ' + display;
+      g.textAlign = 'right';
+      g.lineWidth = 10; g.strokeStyle = '#1d1530'; g.lineJoin = 'round';
+      var more = t('share.more', { n: all.length - sleepers.length });
+      g.strokeText(more, bx + bw - 10, by - 150);
+      g.fillStyle = '#ffe66d';
+      g.fillText(more, bx + bw - 10, by - 150);
+      g.restore();
+    }
     g.fillStyle = '#fff8ec';
     roundRect(g, bx, by + 14, bw, 56, 16); g.fill();
     g.lineWidth = 7; g.stroke();
@@ -2334,24 +2910,35 @@
     // Zzz
     g.font = '700 54px ' + hand;
     g.lineWidth = 8;
-    [[0.3, 430], [0.55, 470], [0.75, 410]].forEach(function (z) {
+    if (!over) [[0.3, 430], [0.55, 470], [0.75, 410]].forEach(function (z) {
       g.strokeText('z', w * z[0], z[1]);
       g.fillStyle = '#fff8ec';
       g.fillText('z', w * z[0], z[1]);
     });
     // 数据
-    var stats = [[t('share.time'), e.tm], [t('share.throws'), String(world.throws)], [t('share.yeets'), String(e.yeets)], [t('share.kicks'), String(e.kicks)], [t('share.round'), String(e.round)]];
+    // 能互相比的三项（得分、回合、用时）放前面，得分最大
+    var stats = [[t('share.score'), String(e.score)], [t('share.round'), String(over ? e.cleared : e.round)], [t('share.time'), e.tm],
+      [t('share.throws'), String(world.throws)], [t('share.kicks'), String(world.kicks)]];
     var sy0 = 800, colW = (w - 160) / stats.length;
     stats.forEach(function (st, k) {
       var x = 80 + colW * (k + 0.5);
       g.textAlign = 'center';
-      g.fillStyle = '#ffe66d';
-      g.font = '800 64px ' + mono;
+      g.fillStyle = k === 0 ? '#ff9e7a' : k < 3 ? '#ffe66d' : '#c9bfe0';
+      var fs = k === 0 ? 72 : k < 3 ? 62 : 48;
+      g.font = '800 ' + fs + 'px ' + mono;
+      while (fs > 30 && g.measureText(st[1]).width > colW - 12) { fs -= 4; g.font = '800 ' + fs + 'px ' + mono; }
       g.fillText(st[1], x, sy0 + 60);
       g.fillStyle = '#e6dcc8';
       g.font = '700 24px ' + ui;
       g.fillText(st[0], x, sy0 + 100);
     });
+    // 不是"大闹"等级打的：写明等级，比分时一目了然
+    if (e.runM !== undefined && e.runM < 3) {
+      g.textAlign = 'center';
+      g.fillStyle = '#ff9eb5';
+      g.font = '800 26px ' + ui;
+      g.fillText(t('share.level', { a: t('settings.m' + e.runM), k: DeskSim.SCORE_K[e.runM] }), w / 2, sy0 + 148);
+    }
     g.textAlign = 'left';
     g.fillStyle = 'rgba(255,248,236,.7)';
     g.font = '700 26px ' + ui;
@@ -2405,6 +2992,20 @@
     }
     box.appendChild(d);
     while (box.children.length > 30) box.removeChild(box.firstChild);
+    fitTerm();
+  }
+
+  // 终端里只留放得下的整行：最新的贴着提示符，最上面不会露半行
+  function fitTerm() {
+    var box = $('#termLines');
+    if (!box) return;
+    var room = box.clientHeight;
+    if (!room) return; // 窗口关着：等打开时再裁
+    var used = 0;
+    for (var i = box.children.length - 1; i >= 0; i--) {
+      used += box.children[i].offsetHeight;
+      if (used > room) { while (i-- >= 0) box.removeChild(box.firstChild); break; }
+    }
   }
 
   function note(title, body, ms) {
@@ -2430,13 +3031,18 @@
     b.appendChild(s);
     b.classList.remove('show'); void b.offsetWidth;
     b.classList.add('show');
+    // 横幅亮着的时候把后面的涂鸦大字压淡
+    document.body.classList.add('dim-ink');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () { if (!endingOn) document.body.classList.remove('dim-ink'); }, 2400);
   }
+  var bannerTimer = 0;
 
   /* ---------- 菜单栏小毛病 ---------- */
   function tickClock() {
     var d = new Date();
     var s = String(d.getHours()).padStart(2, '0') + (d.getSeconds() % 2 ? ' ' : ':') + String(d.getMinutes()).padStart(2, '0');
-    if (napClock > 0) { napClock--; s = lang === 'zh' ? '午睡:00' : 'nap:00'; }
+    if (napClock > 0) { napClock--; s = t('nap.clock'); }
     else if (endingOn) s = 'zzz';
     else if (world && world.stability < 30 && Math.random() < 0.5) s = ['25:61', '??:??', 'nap:00', '00:00'][Math.floor(Math.random() * 4)];
     setText('#mbClock', s);

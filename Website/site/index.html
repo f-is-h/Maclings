@@ -8,6 +8,17 @@
 <meta property="og:title" content="Maclings has taken over this computer">
 <meta property="og:description" content="Two tiny pets that move into your Mac. They don’t do anything useful. That’s sort of the point.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://maclings.fi5h.xyz/">
+<meta property="og:site_name" content="Maclings">
+<meta property="og:image" content="https://maclings.fi5h.xyz/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Maclings: two tiny pixel pets, Claude and Codex, on a night-sky desktop">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Maclings has taken over this computer">
+<meta name="twitter:description" content="Two tiny pets took over this Mac. Can you get them all to sleep?">
+<meta name="twitter:image" content="https://maclings.fi5h.xyz/og.png">
+<link rel="canonical" href="https://maclings.fi5h.xyz/">
 <meta name="theme-color" content="#24184a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23ff7a59' stroke='%231d1530' stroke-width='1.2'%3E%3Ccircle cx='10' cy='12.5' r='4.2'/%3E%3Ccircle cx='4.3' cy='8' r='2'/%3E%3Ccircle cx='8' cy='4.6' r='2'/%3E%3Ccircle cx='12' cy='4.6' r='2'/%3E%3Ccircle cx='15.7' cy='8' r='2'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -164,6 +175,7 @@
   <div class="mb-right">
     <button id="mbLang" class="mb-item" aria-label="Language">EN</button>
     <button id="mbSound" class="mb-item" aria-label="Sound"></button>
+    <span id="mbRound" class="mb-round"></span>
     <span id="mbZzz"></span>
     <span class="stab" title="system stability"><span class="stab-label" data-i18n="mb.stab">stability</span> <i class="bar"><i id="mbStab"></i></i></span>
     <button id="mbClock" class="mb-item">--:--</button>
@@ -188,15 +200,20 @@
 <!-- 结局：全员睡着之后 -->
 <div id="ending" hidden>
   <div class="ending-card">
+    <button class="card-close" id="endingClose" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
     <p class="e-title" data-i18n="ending.title">Shhh…</p>
     <p class="e-sub" id="endingSub"></p>
     <p class="e-body" id="endingBody"></p>
     <p class="e-stats" id="endingStats"></p>
+    <p class="e-gain" id="endingGain"></p>
+    <p class="e-best" id="endingBest"></p>
     <p class="e-btns"><a class="btn" data-link="download" target="_blank" rel="noopener" data-i18n="ending.dl">Download</a><button class="btn alt" id="wakeBtn" data-i18n="ending.wake">Wake them up</button></p>
     <p class="e-share"><button class="e-share-btn" id="shareBtn" data-i18n="ending.share">Share my bedtime score</button></p>
     <div class="share-prev" id="sharePrev" hidden>
+      <button class="share-close" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
       <img id="shareImg" alt="">
       <p class="e-btns"><a class="btn" id="shareSave" download="maclings-bedtime.png" data-i18n="ending.save">Save PNG</a><button class="btn alt" id="shareNative" data-i18n="ending.shareNative" hidden>Share…</button></p>
+      <div class="share-to" id="shareTo"></div>
     </div>
     <p class="e-fine" data-i18n="ending.fine"></p>
   </div>
@@ -204,14 +221,26 @@
 
 <div id="panic" hidden>
   <div class="panic-box">
+    <button class="card-close" id="panicClose" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
     <div class="power" aria-hidden="true"></div>
     <p class="big" data-i18n="panic.big">Your computer has been adopted.</p>
     <p data-i18n-html="panic.small"></p>
     <p class="score" id="panicScore"></p>
+    <p class="e-best" id="panicBest"></p>
     <button id="restart" data-i18n="panic.restart">Restart</button>
+    <p class="e-share"><button class="e-share-btn" id="pShareBtn" data-i18n="panic.share">Share this run</button></p>
+    <div class="share-prev" id="pSharePrev" hidden>
+      <button class="share-close" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
+      <img id="pShareImg" alt="">
+      <p class="e-btns"><a class="btn" id="pShareSave" download="maclings-shutdown.png" data-i18n="ending.save">Save PNG</a><button class="btn alt" id="pShareNative" data-i18n="ending.shareNative" hidden>Share…</button></p>
+      <div class="share-to" id="pShareTo"></div>
+    </div>
     <p class="small"><a data-link="download" target="_blank" rel="noopener" data-i18n="panic.dl">Download Maclings</a> &middot; <a data-link="source" target="_blank" rel="noopener">GitHub</a></p>
   </div>
 </div>
+
+<!-- 结局卡片 / 关机画面收起后留在底部的小按钮，点它再打开 -->
+<button id="reopenCard" class="reopen-pill" type="button" hidden></button>
 
 <div id="bootError" hidden></div>
 
@@ -219,6 +248,7 @@
 <script src="audio.js"></script>
 <script src="petkit.js"></script>
 <script src="sim.js"></script>
+<script src="menuicon-frames.js"></script>
 <script src="desktop.js"></script>
 </body>
 </html>
