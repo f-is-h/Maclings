@@ -48,9 +48,13 @@ struct Traits: Codable, Equatable {
 struct Milestone: Codable, Equatable {
     /// 唯一键，比如 "firstPetted"
     let key: String
+    /// 达成的时间。补发的（backfilled）是补发那一刻，真正达成只会更早
     let date: Date
     /// 给人看的一句话
     let note: String
+    /// 1.0.0：旧档案升级时按已有累计数补发的（不知道确切哪天达成）。
+    /// Optional：旧档案里没有这个字段照样能解码；nil 时不写进文件，老里程碑的字节不变
+    var backfilled: Bool? = nil
 }
 
 struct DiaryEntry: Codable, Equatable {
@@ -111,6 +115,19 @@ struct PetStats: Codable, Equatable {
     var imitateCount: Int = 0
     var hideAndSeekGames: Int = 0
     var collisions: Int = 0
+    // 1.0.0 补齐的计数。旧档案里没有这些字段，mergeDefaults 补成 0 / 空；从哪天开始记的见 trackedSince
+    /// 睡着的次数（连续睡满 10 秒才算一次，醒来 30 秒以内又睡着算同一次）
+    var sleepCount: Int = 0
+    /// 被甩飞以后撞上屏幕边缘或菜单栏（一次甩飞最多算一次）
+    var thrownIntoEdgeCount: Int = 0
+    /// 从高处掉下来时打开减速的东西（降落伞、雨伞、草裙、扑腾……），按 FallGear 的 rawValue 分
+    var fallGearCounts: [String: Int] = [:]
+    /// 一起开着 App 的日子（本地日期，一天只算一次）、最近一次算到哪天（yyyy-MM-dd）
+    var activeDays: Int = 0
+    var lastActiveDay: String = ""
+    /// 计数名 → 从什么时候开始记的。只有旧档案升级时才写：那之前没记（或只是按别的数据估的下限）。
+    /// 没有出现在这里的计数都是从领养那天起记全的。以后加等级时按这个判断历史数据可不可信
+    var trackedSince: [String: Date] = [:]
     // 和真实世界
     var lateNightSeconds: Double = 0
     /// 给小组件之家添过几样装饰、最近一样是什么（HomeDecor 的 rawValue）
@@ -228,7 +245,30 @@ final class PetMemory {
         applyStats(event, at: t, newPett: newPett)
         applyCare(event, at: t)
         applyGrowth(event, newPett: newPett)
-        checkMilestones(event)
+        checkMilestones()
+    }
+
+    // MARK: - 只计数、不写日志的高频事件
+
+    // 整段动作、行为、跳一下都很频繁：只累加档案里的计数（随 30 秒一次的快照存盘），
+    // 不写事件日志、不推动偏好成长（record(.gesture) / record(.behavior) 会推偏好，
+    // 那会改动整段动作稀有度和冷却的频率，是另一件事）。
+
+    /// 开始做一段整段动作（Pet.playGesture 调，按动作名计数）
+    func noteGesture(_ name: String) {
+        stats.gestureCounts[name, default: 0] += 1
+        checkMilestones()
+    }
+
+    /// 大脑选中了一个行为（Brain.start 调）
+    func noteBehavior(_ key: String) {
+        stats.behaviorCounts[key, default: 0] += 1
+    }
+
+    /// 自己跳了一下（Pet.jump(to:) 调，height 是起跳点到最高点的高度）
+    func noteJump(height: Double) {
+        stats.jumpCount += 1
+        stats.maxJumpHeight = max(stats.maxJumpHeight, height)
     }
 
     private func applyStats(_ e: PetEvent, at t: Date, newPett: Bool) {
@@ -270,6 +310,9 @@ final class PetMemory {
         case .collided: stats.collisions += 1
         case .lateNight(let s): stats.lateNightSeconds += s
         case .decoratedHome(let item): stats.homeDecorations += 1; stats.lastHomeDecor = item
+        case .fellAsleep: stats.sleepCount += 1
+        case .thrownIntoEdge: stats.thrownIntoEdgeCount += 1
+        case .openedFallGear(let kind): stats.fallGearCounts[kind, default: 0] += 1
         }
     }
 
@@ -332,6 +375,8 @@ final class PetMemory {
     /// - 一次 dt 超过 30 秒（电脑睡眠、卡住）按"离线"补算照顾状态，不计入陪伴时长。
     func tick(dt: Double, awake: Bool, ownerActive: Bool, lateNight: Bool) {
         guard dt > 0 else { return }
+        // 认识满 N 天：每帧比一下（5 个数，很便宜），这样存盘前总是最新的
+        unlockDayMarks(now: now())
         if dt > 30 { applyOffline(seconds: dt); return }
 
         stats.companionSeconds += dt
@@ -360,7 +405,7 @@ final class PetMemory {
         }
     }
 
-    /// 每 5 秒（tick 时间）做一次：写日志、深夜累计、性格回归、被冷落、陪伴天数里程碑
+    /// 每 5 秒（tick 时间）做一次：写日志、深夜累计、性格回归、被冷落、一起开着 App 的日子
     private func housekeep(_ dt: Double) {
         let t = now()
         log?.flush(now: t)
@@ -373,9 +418,32 @@ final class PetMemory {
         // 长期没人照顾：越来越不黏人
         let cold = hoursSinceCared
         if cold > 72 { nudge(\.affection, -(dt / 3600) * 0.0001) }
-        let days = t.timeIntervalSince(identity.adoptedAt) / 86400
-        for m in MilestoneBook.dayMarks where days >= m.days { unlock(m.key) }
+        noteActiveDay(t)
     }
+
+    /// 本地日期 yyyy-MM-dd（只用来判断换没换天），缓存格式器，每 5 秒调一次不浪费
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// 一起开着 App 的日子：换了一天就加 1
+    private func noteActiveDay(_ t: Date) {
+        let day = Self.dayFormatter.string(from: t)
+        guard day != stats.lastActiveDay else { return }
+        stats.lastActiveDay = day
+        stats.activeDays += 1
+        checkMilestones()
+    }
+
+    // MARK: - 年龄
+
+    /// 第一次见面的时间（就是领养时间，旧档案也一直有）
+    var firstMetAt: Date { identity.adoptedAt }
+    /// 认识满几天（领养当天是 0）
+    var ageDays: Int { Int(companionDays) }
 
     // MARK: - 心情
 
@@ -541,7 +609,8 @@ final class PetMemory {
         case .decoratedHome:
             nudge(\.curiosity, 0.0003)
             nudge(\.affection, 0.0002)
-        case .slept, .walked:
+        case .slept, .walked, .fellAsleep, .thrownIntoEdge, .openedFallGear:
+            // 1.0.0 新补的三种只计数，不推性格（甩飞本身已经推过信任）
             break
         }
     }
@@ -577,56 +646,51 @@ final class PetMemory {
     }
 
     /// 触发一个里程碑；已经有了就什么都不做。返回是不是新触发的。
+    /// date 不给就用现在；backfilled 的（升级补发）静默加入：不进新里程碑队列、不回调（不冒爱心、不出声）
     @discardableResult
-    func unlock(_ key: String) -> Bool {
+    func unlock(_ key: String, date: Date? = nil, backfilled: Bool = false) -> Bool {
         guard !milestoneKeys.contains(key) else { return false }
-        let m = Milestone(key: key, date: now(), note: MilestoneBook.note(for: key, name: identity.name))
+        let m = Milestone(key: key, date: MemoryCodec.rounded(date ?? now()), note: MilestoneBook.note(for: key, name: identity.name),
+                          backfilled: backfilled ? true : nil)
         milestoneKeys.insert(key)
         milestones.append(m)
-        newMilestones.append(m)
-        onMilestone?(m)
+        if !backfilled {
+            newMilestones.append(m)
+            onMilestone?(m)
+        }
         return true
     }
 
     func hasMilestone(_ key: String) -> Bool { milestoneKeys.contains(key) }
 
-    private func checkMilestones(_ e: PetEvent) {
-        switch e {
-        case .petted:
-            unlock("firstPetted")
-            if stats.pettedCount >= 100 { unlock("petted100") }
-            if stats.pettedCount >= 1000 { unlock("petted1000") }
-        case .poked: unlock("firstPoked")
-        case .fed: unlock("firstFed")
-        case .watered: unlock("firstWatered")
-        case .bathed: unlock("firstBathed")
-        case .pickedUp: unlock("firstPickedUp")
-        case .thrown: unlock("firstThrown")
-        case .knockedDizzy: unlock("firstDizzy")
-        case .visitedApp: unlock("firstApp")
-        case .floatedOnBubble: unlock("firstBubbleRide")
-        case .bubblePopped: unlock("firstBubblePop")
-        case .sawCursorShake: unlock("firstCursorShake")
-        case .chatted: unlock("firstChat")
-        case .quarreled: unlock("firstQuarrel")
-        case .fought(_, let won):
-            unlock("firstFight")
-            if won { unlock("firstWin") }
-        case .reconciled: unlock("firstReconcile")
-        case .sleptTogether: unlock("firstSleepTogether")
-        case .carried: unlock("firstCarried")
-        case .carriedOther: unlock("firstCarriedOther")
-        case .stoodOnHead: unlock("firstStoodOnHead")
-        case .beenStoodOn: unlock("firstBeenStoodOn")
-        case .imitated: unlock("firstImitated")
-        case .playedHideAndSeek: unlock("firstHideAndSeek")
-        case .lateNight:
-            if stats.lateNightSeconds >= 60 { unlock("firstLateNight") }
-        case .decoratedHome:
-            unlock("firstHomeDecor")
-        case .behavior, .gesture, .slept, .walked, .jumped, .collided:
-            break
+    /// 按累计数检查所有里程碑（条件都在 MilestoneBook.entries，只看统计，和物种无关）
+    private func checkMilestones(backfill: Bool = false) {
+        for e in MilestoneBook.entries where !milestoneKeys.contains(e.key) {
+            if e.reached(stats) { unlock(e.key, backfilled: backfill) }
         }
+    }
+
+    /// 认识满 N 天：日期按领养时间精确算（App 那天没开也是准的），不算补发
+    private func unlockDayMarks(now t: Date) {
+        if let last = MilestoneBook.dayMarks.last, milestoneKeys.contains(last.key) { return }
+        let days = t.timeIntervalSince(identity.adoptedAt) / 86400
+        for m in MilestoneBook.dayMarks where days >= m.days && !milestoneKeys.contains(m.key) {
+            unlock(m.key, date: identity.adoptedAt.addingTimeInterval(m.days * 86400))
+        }
+    }
+
+    /// 读档后调用（MemoryStore.loadPet 在挂好时钟之后）：已经满足条件、但还没有的里程碑补上。
+    /// 旧档案升级、以后的版本新加里程碑都走这里。认识天数的按精确日期补；
+    /// 其余的不知道哪天达成，记成"补发"（日期是现在，界面显示"早于某天"），不冒爱心、不进日记
+    func catchUpMilestones() {
+        unlockDayMarks(now: now())
+        checkMilestones(backfill: true)
+    }
+
+    /// 某一天（yyyy-MM-dd，本地时间）真正达成的里程碑（不含补发的），写日记用
+    func milestones(onDay day: String) -> [Milestone] {
+        // 和日记用同一个 dayKey（格式器设置不同的话，非公历的系统上会对不上）
+        milestones.filter { $0.backfilled != true && DiaryWriter.dayKey($0.date) == day }
     }
 
     func addDiary(_ entry: DiaryEntry) { diary.append(entry) }

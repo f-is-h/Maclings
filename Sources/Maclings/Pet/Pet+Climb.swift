@@ -334,6 +334,7 @@ extension Pet {
         props.fallGear = species.renderer.fallGears.randomElement() ?? .parachute
         props.parachute = 0
         parachuting = true
+        remember(.openedFallGear(kind: props.fallGear.rawValue))
         sound(.surprised, intensity: 0.4)
     }
 

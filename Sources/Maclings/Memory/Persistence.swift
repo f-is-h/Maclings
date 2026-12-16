@@ -122,14 +122,17 @@ enum MemoryMigration {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    /// 把磁盘上的 profile 数据解码成 PetProfile（含迁移和补默认值）
-    static func decodeProfile(_ data: Data) throws -> PetProfile {
+    /// 把磁盘上的 profile 数据解码成 PetProfile（含迁移和补默认值）。
+    /// now：旧档案升级时记"从什么时候开始记"用的时间（读档时传 MemoryStore 的时钟）
+    static func decodeProfile(_ data: Data, now: Date = Date()) throws -> PetProfile {
         guard var obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CocoaError(.coderReadCorrupt)
         }
         let schema = (obj["schema"] as? Int) ?? 1
         if schema > MemoryCodec.currentSchema { throw MemoryError.newerSchema(schema) }
         migrate(&obj)
+        // 1.0.0 之前写的档案：stats 里没有 trackedSince。判断要在补默认值之前做
+        let legacyCounters = ((obj["stats"] as? [String: Any])?["trackedSince"]) == nil
         mergeDefaults(&obj, key: "care", defaults: CareState())
         mergeDefaults(&obj, key: "traits", defaults: Traits())
         mergeDefaults(&obj, key: "stats", defaults: PetStats())
@@ -138,7 +141,23 @@ enum MemoryMigration {
         if obj["diary"] == nil { obj["diary"] = [Any]() }
         if obj["savedAt"] == nil { obj["savedAt"] = MemoryCodec.string(from: Date()) }
         let fixed = try JSONSerialization.data(withJSONObject: obj)
-        return try MemoryCodec.makeDecoder().decode(PetProfile.self, from: fixed)
+        var profile = try MemoryCodec.makeDecoder().decode(PetProfile.self, from: fixed)
+        if legacyCounters { upgradeCounters(&profile, now: MemoryCodec.rounded(now)) }
+        return profile
+    }
+
+    /// 1.0.0 补齐计数时新加（或之前一直没记上）的计数
+    static let countersAdded1_0 = ["gestureCounts", "behaviorCounts", "jumpCount", "sleepCount",
+                                   "thrownIntoEdgeCount", "fallGearCounts", "activeDays"]
+
+    /// 旧档案第一次被 1.0.0 读到：不升 schema，只在 stats 里补数据（旧版 App 读到会忽略多出来的字段）。
+    /// - trackedSince 记下这些计数从现在开始才记全，以后按历史补算等级时知道哪段是空白。
+    /// - 能从别的数据推出下限的先补上：冷却档动作做过的至少 1 次（gestureLastAt 里有就是做过），
+    ///   一起开着 App 的日子至少是写过日记的天数。其余的（睡觉次数、甩到屏幕边、打开降落伞）没有依据，从 0 开始。
+    static func upgradeCounters(_ p: inout PetProfile, now: Date) {
+        for k in countersAdded1_0 where p.stats.trackedSince[k] == nil { p.stats.trackedSince[k] = now }
+        for k in p.stats.gestureLastAt.keys where (p.stats.gestureCounts[k] ?? 0) == 0 { p.stats.gestureCounts[k] = 1 }
+        p.stats.activeDays = max(p.stats.activeDays, Set(p.diary.map(\.day)).count)
     }
 }
 

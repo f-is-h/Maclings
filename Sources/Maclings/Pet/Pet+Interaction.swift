@@ -126,6 +126,19 @@ extension Pet {
         // 高频统计攒一攒再记
         walkedAccum += Double(abs(walkVelocity)) * dt
         if asleep { sleptAccum += dt }
+        // 睡觉次数：连续睡满 10 秒算一次；醒来超过 30 秒再睡着才算新的一次（翻个身、被戳醒又睡着不重复算）
+        if asleep {
+            sleepStreak += dt
+            awakeStreak = 0
+            if !sleepCounted && sleepStreak >= 10 {
+                sleepCounted = true
+                memory.record(.fellAsleep)
+            }
+        } else {
+            awakeStreak += dt
+            sleepStreak = 0
+            if awakeStreak >= 30 { sleepCounted = false }
+        }
         if walkedAccum > 200 { memory.record(.walked(points: walkedAccum)); walkedAccum = 0 }
         if sleptAccum > 30 { memory.record(.slept(seconds: sleptAccum)); sleptAccum = 0 }
         // 被摸：一次摸完（不再是被摸的反应）就记一笔

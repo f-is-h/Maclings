@@ -8,8 +8,9 @@ enum DiaryWriter {
         return f.string(from: d)
     }
 
-    /// today：今天到现在的统计；base：今天开始时的统计
-    static func compose(name: String, day: String, today s: PetStats, base b: PetStats, care: CareState) -> DiaryEntry {
+    /// today：今天到现在的统计；base：今天开始时的统计；milestones：这一天真正达成的里程碑（不含升级补发的）
+    static func compose(name: String, day: String, today s: PetStats, base b: PetStats, care: CareState,
+                        milestones: [Milestone] = []) -> DiaryEntry {
         var lines: [(Utterance, String)] = []
         let petted = s.pettedCount - b.pettedCount
         let fed = s.fedCount - b.fedCount
@@ -66,6 +67,12 @@ enum DiaryWriter {
         if lines.isEmpty {
             lines.append((Utterance(act: .answerMood, topic: .none, mood: 0, intensity: 0),
                           walked > 2000 ? "今天走了好多路。" : "平平静静的一天。"))
+        }
+        // 里程碑放在最前面，不会被下面的"最多 4 句"截掉；只写一句，不催什么
+        if let first = milestones.first {
+            let note = MilestoneBook.note(for: first.key, name: name)
+            let more = milestones.count > 1 ? "今天一共有 \(milestones.count) 件值得记住的事。" : ""
+            lines.insert((Utterance(act: .boast, topic: .none, mood: 2, intensity: 1), "记一下：" + note + more), at: 0)
         }
         let picked = Array(lines.prefix(4))
         let bytes = picked.flatMap { Language.encode($0.0) }
