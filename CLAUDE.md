@@ -14,6 +14,7 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 - 调试模式只看编译配置：debug 编译恒开，release 编译恒关，没有运行时开关。开发用的 `MACLINGS_` 环境变量一律通过 `DevEnv` 读（只在 `#if DEBUG` 下存在），新加的读取处也要包在 `#if DEBUG` 里，只给调试用的整个文件也包起来；release 编译不过就说明漏了。
 - 性格差异用 `Personality.weights` 表达（`"行为key"` 或 `"gesture.<名字>"`），不要在行为里判断物种。
 - `Sources/Maclings/Species/Clawd/ClawdSprites.swift` 是生成文件，**不要手改**，用 `python3 scripts/extract-clawd.py` 重新生成。
+- `Sources/Maclings/UI/MenuBarIconFrames.swift`（菜单栏图标帧）是生成文件，**不要手改**，改 `scripts/menubar-icon.py` 后重新运行；样张和对比页输出到 `build/menubar/`。
 - Clawd 的原版 25 套动画保持逐像素一致（不缩放、不任意角度旋转），选帧参数照搬原版游戏。原版没有的新姿势用方块部件按同样的格子拼；贴墙、倒挂允许 90° / 180° 旋转；挤压按整格变化。
 - Codex 是矢量重画，帧序和每帧时长照搬 ChatGPT 原版。显示时加像素感（`PixelArt`，画到低分辨率再最近邻放大），画法照常写矢量，不要手画像素。例外是走路：按走过的距离迈步、着地的脚钉在地上（原版按时间放会滑步），见 `docs/DEVELOPMENT.md` 7.2。
 

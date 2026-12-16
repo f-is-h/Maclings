@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let world = WorldModel()
     var pets: [Pet] = []
     private var statusItem: NSStatusItem!
+    private var menuBarIcon: MenuBarIcon?
     private var timer: Timer?
     private var unseenSkip = 0
     private var keepAsleepCheck = 30.0
@@ -91,6 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 先更新下面的，再更新骑在上面的（叠得越高越后更新），上面那只才不会慢一帧
         for pet in active.sorted(by: { $0.mountDepth < $1.mountDepth }) { pet.update(dt: dt, ctx: ctx) }
         collisions.resolve(active, dt: dt)
+        menuBarIcon?.tick(dt: dt, now: now, pets: pets.filter { !$0.atHome }, world: world,
+                          quiet: quietMode || SystemEvents.shared.inMeeting, unseen: Pacing.unseen)
         Homes.shared.tick(dt: dt, world: world, residents: pets.map { ($0.id, $0.name, $0.memory != nil, $0.species.home) })
         // 正在探身子的：画到两边空间的舞台窗口上
         Spaces.shared.syncStages()
@@ -224,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Maclings")
+        menuBarIcon = MenuBarIcon(button: statusItem.button)   // 方案 H：跟着宠物的状态换，限频见 MenuBarIcon
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
