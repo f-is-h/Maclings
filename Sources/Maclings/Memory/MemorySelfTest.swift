@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import AppKit
 
 /// 调试模式：MACLINGS_MEMORY_TEST=<临时目录> 在这个目录里跑记忆系统的自检
 /// （存读一致、容错、离线补算、30 天成长模拟、日志合并和滚动），打印摘要后退出。
@@ -75,6 +75,163 @@ enum MemorySelfTest {
             corruption()
             futureSchema()
             gestureTiming()
+            countersAndMilestones()
+            legacyUpgrade()
+        }
+
+        // MARK: 8. 1.0.0 补齐的计数、新里程碑（实时）
+
+        mutating func countersAndMilestones() {
+            print("\n[8] 1.0.0 补齐的计数和新里程碑")
+            let clock = SimClock()
+            let root = base.appendingPathComponent("counters")
+            let store = MemoryStore(root: root)
+            store.clock = { clock.t }
+            let m = store.adopt(speciesID: "claude", name: "小克")
+            _ = m.takeNewMilestones()
+            check(m.stats.trackedSince.isEmpty, "新宠物：trackedSince 为空（所有计数从领养起记全）")
+            store.save()
+            let logURL = root.appendingPathComponent("pets/\(m.id.uuidString)/events.jsonl")
+            func logLines() -> Int {
+                m.flushLog(force: true)
+                return ((try? String(contentsOf: logURL, encoding: .utf8)) ?? "").split(separator: "\n").count
+            }
+            m.record(.poked)   // 先写一行，日志文件存在
+            let before = logLines()
+            for i in 0 ..< 300 { m.noteGesture(i % 3 == 0 ? "laptop" : "wave") }
+            for _ in 0 ..< 50 { m.noteBehavior("walk") }
+            m.noteJump(height: 80); m.noteJump(height: 40)
+            check(m.stats.gestureCounts["laptop"] == 100 && m.stats.gestureCounts["wave"] == 200, "整段动作按名字计数（laptop 100、wave 200）")
+            check(m.stats.behaviorCounts["walk"] == 50 && m.stats.jumpCount == 2 && m.stats.maxJumpHeight == 80, "行为计数、跳的次数和最高")
+            check(logLines() == before, "高频计数不写事件日志（\(before) 行没变）")
+            check(m.traits.preferences.isEmpty, "只计数不推偏好（偏好仍为空）")
+            check(!m.hasMilestone("firstGuitar"), "没弹过吉他：没有吉他里程碑")
+            m.noteGesture("guitar")
+            m.record(.fellAsleep); m.record(.fellAsleep)
+            m.record(.thrown(speed: 900)); m.record(.thrownIntoEdge)
+            m.record(.openedFallGear(kind: "parachute")); m.record(.openedFallGear(kind: "umbrella")); m.record(.openedFallGear(kind: "parachute"))
+            let s = m.stats
+            check(s.sleepCount == 2 && s.thrownIntoEdgeCount == 1 && s.fallGearCounts == ["parachute": 2, "umbrella": 1], "睡觉次数、撞屏幕边、打开减速的东西（按种类）")
+            let fresh = m.takeNewMilestones().map(\.key)
+            let want = ["firstGuitar", "firstSleep", "firstThrown", "firstThrownIntoEdge", "firstFallGear"]
+            check(want.allSatisfy(fresh.contains) && m.milestones.allSatisfy { $0.backfilled == nil }, "实时达成的新里程碑进了队列、没有补发标记（\(fresh.joined(separator: " "))）")
+            for _ in 0 ..< 100 { m.record(.fed(kind: 0)) }
+            for _ in 0 ..< 10 { m.record(.reconciled(with: UUID())) }
+            m.record(.walked(points: 1000 * MilestoneBook.pointsPerMeter))
+            check(m.hasMilestone("fed100") && m.hasMilestone("reconciled10") && m.hasMilestone("walked1km"), "喂 100 顿、和好 10 次、走 1 公里")
+            // 一起开着 App 的日子：跨过零点加 1，同一天只算一次
+            let d0 = m.stats.activeDays
+            for _ in 0 ..< 3 { m.tick(dt: 5, awake: true, ownerActive: true, lateNight: false); clock.advance(5) }
+            check(m.stats.activeDays == d0 + 1, "第一次 tick 记下今天（\(d0) -> \(m.stats.activeDays)）")
+            clock.advance(86400)
+            for _ in 0 ..< 3 { m.tick(dt: 5, awake: true, ownerActive: true, lateNight: false); clock.advance(5) }
+            check(m.stats.activeDays == d0 + 2 && m.hasMilestone("day1"), "过了一天：日子 +1，认识满 1 天")
+            let day1 = m.milestones.first { $0.key == "day1" }
+            check(day1.map { abs($0.date.timeIntervalSince(m.identity.adoptedAt) - 86400) < 0.002 } == true, "认识满 N 天的日期按领养时间精确算")
+            check(m.ageDays == 1 && InfoPages.ageLine(0) == "今天刚认识。" && InfoPages.ageLine(400).contains("1 年零 35 天"), "年龄：认识 \(m.ageDays) 天；文案")
+            // 日记：当天达成的里程碑记一句
+            let today = m.milestones(onDay: DiaryWriter.dayKey(clock.t))
+            let entry = DiaryWriter.compose(name: "小克", day: "x", today: m.stats, base: m.stats, care: m.care, milestones: today)
+            check(!today.isEmpty && entry.translation.hasPrefix("记一下：") && Language.read(entry.text, in: .base64) != nil,
+                  "日记里记一句当天的里程碑：\(entry.translation)")
+            store.save()
+            let again = MemoryStore(root: root)
+            again.clock = { clock.t }
+            again.load()
+            check(sameProfiles(store, again), "新计数、新里程碑存盘读回一致")
+        }
+
+        // MARK: 9. 旧档案升级：补计数、补里程碑
+
+        mutating func legacyUpgrade() {
+            print("\n[9] 旧档案升级（1.0.0 之前写的 profile.json）")
+            let clock = SimClock()
+            let root = base.appendingPathComponent("legacy")
+            let id = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+            let adopted = clock.t.addingTimeInterval(-40 * 86400 - 3600)
+            let firstPettedAt = adopted.addingTimeInterval(600)
+            let A = MemoryCodec.string(from: adopted), P = MemoryCodec.string(from: firstPettedAt)
+            let G = MemoryCodec.string(from: clock.t.addingTimeInterval(-3 * 86400))
+            let saved = MemoryCodec.string(from: clock.t.addingTimeInterval(-3600))
+            // 0.5.0 / 1.0.0 开发版的样子：有计数，没有 trackedSince、sleepCount 等，里程碑只有两个
+            let old = """
+            {"schema":1,"identity":{"id":"\(id.uuidString)","speciesID":"claude","name":"老克","adoptedAt":"\(A)"},
+             "isActive":true,
+             "stats":{"pettedCount":150,"fedCount":3,"reconciles":2,"sleptSeconds":900,"walkedPoints":5000,
+                      "gestureCounts":{},"gestureLastAt":{"guitar":"\(G)"},"gestureNextAt":{}},
+             "milestones":[{"key":"adopted","date":"\(A)","note":"和你相遇了。"},{"key":"firstPetted","date":"\(P)","note":"第一次被摸摸头，老克眯起了眼睛。"}],
+             "diary":[{"day":"2026-01-01","text":"","translation":"a"},{"day":"2026-01-02","text":"","translation":"b"},{"day":"2026-01-02","text":"","translation":"c"}],
+             "savedAt":"\(saved)"}
+            """
+            let dir = root.appendingPathComponent("pets/\(id.uuidString)")
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? Data(old.utf8).write(to: dir.appendingPathComponent("profile.json"))
+
+            let store = MemoryStore(root: root)
+            store.clock = { clock.t }
+            store.load()
+            guard let m = store.memory(id: id) else { check(false, "旧档案读不出来"); return }
+            check(store.loadWarnings.isEmpty, "旧档案缺新字段：照常读入，没有警告")
+            let s = m.stats
+            let now = MemoryCodec.rounded(clock.t)
+            check(MemoryMigration.countersAdded1_0.allSatisfy { s.trackedSince[$0] == now }, "trackedSince 记下新计数从升级这一刻才开始记")
+            check(s.pettedCount == 150 && s.fedCount == 3 && s.walkedPoints == 5000 && s.sleepCount == 0, "已有累计数不变，新计数从 0 开始")
+            check(s.gestureCounts["guitar"] == 1, "冷却表里弹过吉他：动作次数补成至少 1")
+            check(s.activeDays == 2, "一起开着 App 的日子按日记天数估（2 个不同的日子）")
+            let byKey = Dictionary(m.milestones.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+            check(byKey["firstPetted"]?.date == MemoryCodec.rounded(firstPettedAt) && byKey["firstPetted"]?.backfilled == nil, "已有的里程碑日期不变、不算补发")
+            let filled = ["petted100", "firstFed", "firstReconcile", "firstSleep", "firstGuitar"]
+            check(filled.allSatisfy { byKey[$0]?.backfilled == true && byKey[$0]?.date == now }, "按累计数补发：\(filled.joined(separator: " "))（标记补发，日期是升级时）")
+            check(byKey["petted1000"] == nil && byKey["fed100"] == nil && byKey["firstFight"] == nil && byKey["day100"] == nil, "没达到的不补")
+            let dayOK = [(1.0, "day1"), (7, "day7"), (30, "day30")].allSatisfy { d, k in
+                byKey[k].map { $0.backfilled == nil && abs($0.date.timeIntervalSince(adopted) - d * 86400) < 0.002 } == true
+            }
+            check(dayOK, "认识满 1 / 7 / 30 天按领养时间补上精确日期")
+            check(m.takeNewMilestones().allSatisfy { $0.backfilled != true }, "补发的不进新里程碑队列（不冒爱心、不出声）")
+            check(m.milestones(onDay: DiaryWriter.dayKey(clock.t)).isEmpty, "补发的不进今天的日记")
+            let count = m.milestones.count
+            store.save()
+
+            // 存盘后再读：不重复补、trackedSince 不重新盖章、快照一致（时钟不动，免得离线补算改了照顾状态）
+            let again = MemoryStore(root: root)
+            again.clock = { clock.t }
+            again.load()
+            let m2 = again.memory(id: id)
+            check(m2?.milestones.count == count && m2?.stats.trackedSince == s.trackedSince, "再读一次：不重复补发（\(count) 个），trackedSince 不变")
+            let enc = MemoryCodec.makeEncoder(pretty: false)
+            let stamp = Date(timeIntervalSince1970: 0)
+            check((try? enc.encode(m.makeProfile(savedAt: stamp))) == (try? enc.encode(m2?.makeProfile(savedAt: stamp))), "升级后存盘读回，快照一致")
+            let json = (try? String(contentsOf: dir.appendingPathComponent("profile.json"), encoding: .utf8)) ?? ""
+            check(json.contains("\"schema\" : 1") && json.contains("\"backfilled\" : true") && json.components(separatedBy: "\"backfilled\"").count - 1 == filled.count,
+                  "没升 schema；只有补发的里程碑带 backfilled 字段")
+
+            // 成长档案文字
+            let page = InfoPages.profile(memory: m, species: SpeciesRegistry.claude)
+            let text = page.string
+            let total = MilestoneBook.allKeys.count
+            check(text.contains("认识 40 天了") && text.contains("里程碑（已有 \(count) 个）") && text.contains("还有 \(total - count) 件事没发生过") && text.contains("早于") && text.contains("？"),
+                  "成长档案：年龄、已有 \(count) 个（共 \(total)）、补发标\u{201C}早于\u{201D}、没达成的是问号")
+            check(Set(MilestoneBook.allKeys).count == total && MilestoneBook.allKeys.allSatisfy { MilestoneBook.notes[$0] != nil }, "里程碑 key 不重复、都有文案（\(total) 个）")
+            renderPNG(page, to: base.appendingPathComponent("profile.png"))
+        }
+
+        /// 把档案文字画成一张图，自己看排版用（只在自检目录里）
+        func renderPNG(_ text: NSAttributedString, to url: URL) {
+            let width: CGFloat = 460
+            let bounds = text.boundingRect(with: CGSize(width: width - 28, height: 10_000), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            let size = CGSize(width: width, height: ceil(bounds.height) + 28)
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+            rep.size = size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSColor.white.setFill()
+            CGRect(origin: .zero, size: size).fill()
+            text.draw(with: CGRect(x: 14, y: 14, width: width - 28, height: size.height - 28), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+            print("  成长档案样张：\(url.path)")
         }
 
         // MARK: 7. 冷却档整段动作的时间表（1.0.0）

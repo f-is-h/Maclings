@@ -10,10 +10,55 @@
 
   var G = 2300;            // 重力 px/s²
   var MENU_H = 28;         // 菜单栏高度
-  var MAX_PETS = 10;
+  var MAX_PETS = 30;       // 桌面上最多几只（画面层在手机、低端设备上会调低 world.maxPets）
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function sign(v) { return v < 0 ? -1 : 1; }
+
+  /*
+   * 逐回合难度（纯函数，冒烟测试和汇报里的变化表都用它）。前三回合只有"睡醒了会溜"，后面一项一项加：
+   *   sleepK   睡眠时长倍数（另外每多一只宠物多睡 perPet 秒，只数多时也来得及全哄睡）
+   *   stir     醒来前在被窝里翻身多久（这段时间点它一下就能哄回去）
+   *   restless 睡着的每只每秒提前翻身的概率
+   *   dodge    光标靠近时躲开的概率（只对鼠标）
+   *   wriggle  被拎着几秒后挣脱（0 = 不会）
+   *   rescue   醒着的去把同伴拽出被窝的冷却秒数（0 = 不会）
+   *   bedSpeed 睡觉.app 自己左右挪的速度（px/s）
+   *   bedScale 睡觉.app 的宽度倍数
+   *   hurtK    捣乱伤害倍数
+   *   drain    每只醒着的宠物每秒磨掉的稳定度
+   *   regen    回血倍数（按睡着的比例回血）
+   *   energy   走路、爬墙快慢倍数
+   */
+  function difficulty(r) {
+    r = Math.max(1, r | 0);
+    return {
+      sleepK: r === 1 ? 1.3 : r === 2 ? 1.15 : Math.max(0.55, 1 - 0.04 * (r - 3)),
+      perPet: 1.4,
+      stir: r <= 3 ? 3 : Math.max(1.1, 3 - 0.14 * (r - 3)),
+      restless: r < 3 ? 0 : Math.min(0.03, 0.004 * (r - 2)),
+      dodge: r < 4 ? 0 : Math.min(0.75, 0.25 + 0.05 * (r - 4)),
+      wriggle: r < 6 ? 0 : Math.max(1.3, 3.6 - 0.15 * (r - 6)),
+      rescue: r < 7 ? 0 : Math.max(5, 16 - (r - 7)),
+      bedSpeed: r < 5 ? 0 : Math.min(70, 16 + 6 * (r - 5)),
+      bedScale: r < 9 ? 1 : Math.max(0.62, 1 - 0.04 * (r - 8)),
+      hurtK: r === 1 ? 0.6 : r === 2 ? 0.85 : Math.min(1.6, 1 + 0.03 * (r - 3)),
+      drain: r < 4 ? 0 : Math.min(0.2, 0.012 * (r - 3)),
+      regen: Math.max(0.5, 1 - 0.025 * (r - 1)),
+      energy: Math.min(1.35, 1 + 0.025 * (r - 1))
+    };
+  }
+
+  // 活泼等级越低越好过，得分按等级打折（等级 0 不会关机）
+  var SCORE_K = [0.2, 0.5, 0.75, 1];
+
+  // 攀爬：和 App 导出的 climb 一致。一下分两半：前半下伸手（身子不动），后半下把身子拉上去一个岩点（慢起慢停）。
+  // k 是爬了几下（可以带小数），返回身子总共被拉上去几个岩点
+  function climbLift(k) {
+    var n = Math.floor(k), ph = k - n;
+    var u = clamp((ph - 0.5) / 0.5, 0, 1);
+    return n + u * u * (3 - 2 * u);
+  }
 
   // 随手做的小动作里不选这些：要么有前因后果（受伤、生气、戴东西），要么由专门的行为调用
   var NOT_FIDGET = ['gesture.hurt', 'gesture.putOn', 'gesture.takeOff', 'gesture.bathe', 'gesture.shakeDry',
@@ -88,6 +133,7 @@
     this.W = opts.W || 1280;
     this.H = opts.H || 800;
     this.mischief = 3;           // 网站默认"大闹"，可在设置里调低
+    this.maxPets = opts.maxPets || MAX_PETS;
     this.cursor = { x: 0, y: 0, vx: 0, vy: 0, on: false };
     this.trash = null;           // 垃圾桶在屏幕上的矩形，由画面层每次布局后告诉我们
     this.endingSeen = false;
@@ -122,6 +168,9 @@
     this.dock = this.makeWin(L.dock);
     this.windows.push(this.dock);
     this.bed = this.win('bed');
+    this.bedBaseW = this.bed.w;
+    this.bed.dir = 1;
+    this.bed.held = false;       // 主人正拖着床：床不自己挪
     this.ledges = [];
     this.icons = [];
     this.iconSpecs.forEach(function (sp) { self.addIcon(sp); });
@@ -130,12 +179,22 @@
     this.scenes = [];
     this.stability = 100;
     this.round = 1;
+    this.D = difficulty(1);
     this.phase = 'play';         // play / ending / over
-    this.endingSeen = false;     // 重启后结局可以再看一次
+    this.endingSeen = false;     // 看过第一次结局了（之后的结局卡片简短一点）
     this.over = false;
     this.clearing = 0;
     this.spawnIdx = 0;
     this.time = 0;
+    // 成绩：只算真正在玩的时间（结局卡片、定格、关机画面不算）
+    this.runTime = 0;
+    this.roundT = 0;
+    this.score = 0;
+    this.lastGain = 0;           // 上一回合得了多少分
+    this.roundMinM = this.mischief; // 这一回合里最低的活泼等级（得分按它打折，免得中途调高骗分）
+    this.runMinM = this.mischief;   // 这一局里最低的活泼等级（分享图上标出来；乖巧等级不记纪录）
+    this.tuckN = 0;              // 入睡顺序（床位按它排）
+    this.rescueCool = 0;
     this.kicks = 0;
     this.yeets = 0;
     this.throws = 0;             // 用力扔出的次数（结局分享图用）
@@ -223,6 +282,9 @@
       this.dock.px = this.dock.x; this.dock.py = this.dock.y;
     }
     var self = this;
+    // 床的宽度按新视口重算（后面回合会缩小）
+    for (var bi = 0; bi < L.windows.length; bi++) if (L.windows[bi].kind === 'bed') this.bedBaseW = L.windows[bi].w;
+    if (this.bed) this.bed.w = Math.round(this.bedBaseW * this.D.bedScale);
     this.windows.forEach(function (w) {
       if (w.kind === 'dock') return;
       w.w = Math.min(w.w, W - 20);
@@ -288,7 +350,7 @@
   /* ---------- 宠物 ---------- */
 
   World.prototype.spawnPet = function (type, x, delay) {
-    if (this.pets.length >= MAX_PETS) return null;
+    if (this.pets.length >= this.maxPets) return null;
     var same = this.pets.filter(function (q) { return q.type === type; }).length;
     var p = {
       id: this.nextId++, type: type,
@@ -298,7 +360,7 @@
       state: 'air', anim: { name: null, t: 0 }, owner: null, task: null,
       chute: type.can.parachute, rot: 0, stunned: false, bedImmune: 0,
       sleepT: 0, waking: false, dizzyT: 0, wall: null, hangT: 0,
-      bubble: null, stomp: null, idleGap: 0.5, hidden: false,
+      bubble: null, stomp: null, idleGap: 0.5, hidden: false, injury: 0,
       shakeN: 0, shakeDir: 0, shakeT: 0, pats: 0, afterLand: null, reach: false
     };
     this.pets.push(p);
@@ -345,8 +407,11 @@
 
   World.prototype.hurt = function (amount, why) {
     if (this.over || this.phase !== 'play') return;
-    amount *= HURT_K[this.mischief];
-    if (this.round === 1) amount *= 0.6; // 第一回合手下留情，让人先摸清玩法
+    amount *= HURT_K[this.mischief] * this.D.hurtK; // 第一回合手下留情，后面越来越狠
+    // 人多分摊：醒着的超过 6 只后，总伤害按只数的平方根涨（还是越多越危险）。
+    // 不然每回合开局全员醒着，伤害随只数平方涨，再强的人也会在十几回合撞墙，30 只永远见不到
+    var aw = this.awakeN || 0;
+    if (aw > 6) amount *= Math.sqrt(6 / aw);
     if (amount <= 0) return;
     this.stability = clamp(this.stability - amount, 0, 100);
     if (why) this.emit('hurt', { amount: amount, why: why });
@@ -380,6 +445,15 @@
     if (this.partyT > 0) this.partyT -= dt;
     if (this.napCool > 0) this.napCool -= dt;
     if (this.sceneCool > 0) this.sceneCool -= dt;
+    if (this.rescueCool > 0) this.rescueCool -= dt;
+    if (this.phase === 'play' && !this.over) {
+      this.runTime += dt;
+      this.roundT += dt;
+      this.roundMinM = Math.min(this.roundMinM, this.mischief);
+      this.runMinM = Math.min(this.runMinM, this.mischief);
+      this.moveBed(dt);
+    }
+    this.arrangeBed(dt);
 
     for (var k = 0; k < this.pets.length; k++) this.stepPet(this.pets[k], dt);
     for (var s = this.scenes.length - 1; s >= 0; s--) {
@@ -476,10 +550,17 @@
   World.prototype.stepPet = function (p, dt) {
     p.anim.t += dt;
     if (p.bedImmune > 0) p.bedImmune -= dt;
+    // 伤慢慢好：睡觉好得快，大约一两分钟揭掉
+    if (p.injury > 0) p.injury = Math.max(0, p.injury - dt * (p.state === 'sleep' ? 1 / 25 : 1 / 75));
     if (p.bubble) { p.bubble.t -= dt; if (p.bubble.t <= 0) p.bubble = null; }
     if (p.shakeT > 0) { p.shakeT -= dt; if (p.shakeT <= 0) p.shakeN = 0; }
     switch (p.state) {
-      case 'dragged': this.setAnim(p, 'dragged'); break;
+      case 'dragged':
+        this.setAnim(p, 'dragged');
+        // 后面的回合拎久了会扭来扭去挣脱
+        p.heldT = (p.heldT || 0) + dt;
+        if (this.phase === 'play' && this.D.wriggle > 0 && p.heldT > this.D.wriggle) this.wriggleFree(p);
+        break;
       case 'air': this.stepAir(p, dt); break;
       case 'ground': this.stepGround(p, dt); break;
       case 'climb': this.stepClimb(p, dt); break;
@@ -584,6 +665,15 @@
       var cdx = this.cursor.x - p.x, cdy = this.cursor.y - (p.y - bh);
       var tol = p.steal ? 40 : 26; // 来偷光标的手长一点
       if (Math.abs(cdx) < hw + 10 && Math.abs(cdy) < tol) { this.startCursor(p); return; }
+    }
+
+    // 跳过去救同伴：碰到被窝里那只就把它拽出来
+    if (p.rescue) {
+      var q = p.rescue;
+      if (q.state !== 'sleep' || q.waking) p.rescue = null;
+      else if (Math.abs(q.x - p.x) < hw + this.hw(q) && Math.abs((q.y - this.bh(q) / 2) - (p.y - bh / 2)) < (bh + this.bh(q)) * 0.6) {
+        this.yank(p, q);
+      }
     }
 
     // 掉进 Dock 里的垃圾桶
@@ -707,6 +797,7 @@
     p.rot = 0;
     p.thrown = false;
     p.reach = false;
+    p.rescue = null;
     p.chuteTried = false;
     var wasChute = p.chute;
     p.chute = false;
@@ -790,6 +881,8 @@
       p.y = sy(s, p.x);
     }
 
+    if (this.dodgeCursor(p, dt)) return;
+
     // 偷光标：拿到手的往屏幕边上藏；还没拿到的接着去够
     if (!p.task && p.carry) p.task = { kind: 'stash', t: 0 };
     else if (!p.task && p.steal) p.task = { kind: 'steal', t: 0 };
@@ -804,7 +897,7 @@
     }
     var t = p.task;
     t.t = (t.t || 0) + dt;
-    var speed = p.type.personality.walkSpeed * this.S;
+    var speed = p.type.personality.walkSpeed * this.S * this.D.energy;
 
     switch (t.kind) {
       case 'idle':
@@ -898,6 +991,7 @@
         break;
       }
       case 'steal': this.doSteal(p, s, t, speed, dt); break;
+      case 'rescue': this.doRescue(p, s, t, speed, dt); break;
       case 'stash': this.doStash(p, s, t, speed, dt); break;
       case 'scene':
         if (!t.scene || t.scene.dead) p.task = null; // 剧情由 stepScene 驱动
@@ -937,7 +1031,18 @@
     }
     p.x = nx;
     p.y = sy(s, p.x);
+    if (!p.walkAnim) this.gait(p, Math.abs(step), dt);
+    // 在床顶上走来走去会吵到下面睡着的（跑比走吵）
+    if (s.owner === this.bed && s.owner) this.bedNoise(p.x, (speed > p.type.personality.walkSpeed * this.S * 1.5 ? 0.6 : 0.22) * dt);
     return false;
+  };
+
+  // 走、跑、倒挂按位移推进帧：动画导出时身体每秒走 ref 点，这一帧走了 dist 像素，就只播 dist / (ref × S) 秒的帧。
+  // （stepPet 开头已经按时间加过 dt，这里换成按位移）
+  World.prototype.gait = function (p, dist, dt) {
+    var ref = p.type.gaitRef ? p.type.gaitRef(p.anim.name) : 0;
+    if (!ref) return;
+    p.anim.t = Math.max(0, p.anim.t - dt + dist / (ref * this.S));
   };
 
   // 走路时前面有没有窗口 / Dock 的侧壁挡着
@@ -973,8 +1078,10 @@
     this.setAnim(p, 'run');
     var dx = t.dir * 70 * this.S * dt;
     this.nudgeWindow(w, dx);
+    var ox = p.x;
     p.x = t.dir > 0 ? w.x - this.hw(p) : w.x + w.w + this.hw(p);
     p.x = clamp(p.x, this.hw(p), this.W - this.hw(p));
+    this.gait(p, Math.abs(p.x - ox), dt);
     this.hurt(1.2 * dt, 'push');
     if (t.t > t.dur) {
       p.task = { kind: 'anim', name: p.type.firstOf(HAPPY) || 'idle', t: 0, dur: 1 };
@@ -1014,6 +1121,7 @@
       w.shake = Math.max(w.shake, 0.7);
       this.hurt(1.5, 'stomp');
       this.emit('sfx', { name: 'stomp' });
+      if (w.kind === 'bed') this.bedNoise(p.x, 1);
       if (st.left === 3) {
         this.say(p, 'stomp', 0.7);
         this.log('stomp', p.name, w.id);
@@ -1321,7 +1429,13 @@
     p.wall = { x: wallX, w: w, side: dir };
     p.x = wallX - dir * this.hw(p); // 动画里墙在 foot.x + body.w/2，朝左时镜像
     p.climbT = 0;
+    p.climbK = 0;
     this.setAnim(p, 'climb', true);
+  };
+
+  // 一下爬多快：一下至少 0.5 秒（和 App 一样），腿快的爬得快一点
+  World.prototype.climbRate = function (p) {
+    return clamp(1.5 * p.type.personality.walkSpeed / 50 * this.D.energy, 1, p.type.climbStep / 0.5);
   };
 
   World.prototype.stepClimb = function (p, dt) {
@@ -1329,14 +1443,22 @@
     var bh = this.bh(p);
     p.climbT = (p.climbT || 0) + dt;
     this.setAnim(p, 'climb');
-    var speed = p.type.personality.walkSpeed * this.S * 0.9;
+    // 身子只在每一下的后半段被拉上去，帧和位移用同一个相位，手脚才钉得住墙
+    var step = p.type.climbStep;
+    var k0 = p.climbK || 0;
+    var k1 = k0 + dt * this.climbRate(p) / step;
+    p.climbK = k1;
+    var lift = (climbLift(k1) - climbLift(k0)) * p.type.climbStride * this.S;
+    var info = p.type.info(p.anim.name);
+    var per = info ? Math.max(1, Math.round(info.frames / info.fps / step)) : 2; // 一圈动画是几下（导出的是两下）
+    p.anim.t = (k1 % per) * step;
     if (wl.w) {
       var w = wl.w;
       if (!w.open) { this.toAir(p, 0, 0); return; }
       p.y += w.dy;
       wl.x = wl.side > 0 ? w.x : w.x + w.w;
       p.x = wl.x - wl.side * this.hw(p);
-      p.y -= speed * dt;
+      p.y -= lift;
       if (p.y > w.y + w.h + bh * 0.5) { this.toAir(p, 0, 0); return; }
       if (p.y <= w.y + 2) {
         // 翻上窗口顶
@@ -1352,7 +1474,7 @@
       }
     } else {
       // 屏幕边：爬到顶就倒挂在菜单栏下面
-      p.y -= speed * dt;
+      p.y -= lift;
       if (p.y - bh <= MENU_H + 2) {
         if (p.type.can.hang) { this.startHang(p); p.facing = -wl.side; }
         else this.toAir(p, -wl.side * 120, 0);
@@ -1360,7 +1482,7 @@
       }
     }
     // 偶尔没力气了手一滑（高处会开伞）
-    if (p.climbT > 1.2 && this.rand() < dt * 0.07) {
+    if (p.climbT > 1.2 && this.rand() < dt * 0.035) {
       this.toAir(p, -wl.side * 80, 0);
       this.say(p, 'slip', 0.7);
       this.log('slip', p.name);
@@ -1385,7 +1507,9 @@
     var hw = this.hw(p);
     this.setAnim(p, 'hang');
     p.y = MENU_H + this.bh(p);
-    p.x += p.facing * p.type.personality.walkSpeed * this.S * 0.5 * dt;
+    var hx = p.x;
+    p.x += p.facing * p.type.personality.walkSpeed * this.S * 0.5 * this.D.energy * dt;
+    this.gait(p, Math.abs(p.x - hx), dt);
     if (p.x < hw) { p.x = hw; p.facing = 1; }
     if (p.x > this.W - hw) { p.x = this.W - hw; p.facing = -1; }
     this.hurt(0.6 * dt);
@@ -1443,10 +1567,10 @@
   };
 
   /* --- 床上睡觉 --- */
+  // 睡多久：后面回合更精神（睡得短），但只数多时每多一只多睡一会儿，全员哄睡始终来得及
   World.prototype.sleepDuration = function (p) {
     var base = 6 + 5 * p.type.personality.sleepiness;
-    var k = this.round === 1 ? 1.3 : Math.max(0.4, 1 - 0.09 * (this.round - 1));
-    return base * k * (0.85 + this.rand() * 0.3);
+    return (base * this.D.sleepK + this.D.perPet * (this.pets.length - 1)) * (0.85 + this.rand() * 0.3);
   };
 
   World.prototype.tuckIn = function (p) {
@@ -1462,11 +1586,17 @@
     p.stomp = null;
     p.afterLand = null;
     p.hidden = false;
+    p.rescue = null;
     p.x = clamp(p.x, bed.x + 20 + this.hw(p) * 0.6, bed.x + bed.w - 20 - this.hw(p) * 0.6);
     p.y = this.mattressY();
     p.sleepT = this.sleepDuration(p);
     p.sleepMax = p.sleepT;
     p.waking = false;
+    p.stir = false;
+    p.rouse = false;
+    p.soothes = 0;
+    p.noiseSaid = false;
+    p.tuckN = ++this.tuckN;
     this.setAnim(p, 'sleep', true);
     this.say(p, 'sleep', 0.5);
     this.emit('sfx', { name: 'plop' });
@@ -1478,16 +1608,197 @@
     return this.bed.y + this.bed.h - 30;
   };
 
+  // 床位：按入睡顺序一排排躺好（只数多时往上叠一排），慢慢挪过去，不瞬移
+  World.prototype.arrangeBed = function (dt) {
+    var bed = this.bed;
+    if (!bed) return;
+    var list = [];
+    for (var i = 0; i < this.pets.length; i++) if (this.pets[i].state === 'sleep') list.push(this.pets[i]);
+    if (!list.length) return;
+    list.sort(function (a, b) { return (a.tuckN || 0) - (b.tuckN || 0); });
+    // 挨着躺、可以互相压一点（只数多时床才装得下）
+    var hw = this.hw(list[0]), bh = this.bh(list[0]);
+    var inner = Math.max(hw * 2, bed.w - 40);
+    // 最多叠 4 排：再多就每排挤得更紧（30 只挤在缩小的床上也不会高出窗口）
+    var cap = Math.max(1, Math.floor(inner / (hw * 1.35)), Math.ceil(list.length / 4));
+    var rows = Math.ceil(list.length / cap);
+    var my = this.mattressY();
+    // 排距：最高一排的头顶别超过标题栏
+    var room = my - (bed.y + 30 + bh * 0.8);
+    var rowH = rows > 1 ? clamp(room / (rows - 1), bh * 0.12, bh * 0.36) : 0;
+    var k = Math.min(1, dt * 7);
+    for (var r = 0; r * cap < list.length; r++) {
+      // 同一排里按现在的左右顺序分位置，免得互相穿过去
+      var row = list.slice(r * cap, (r + 1) * cap).sort(function (a, b) { return a.x - b.x; });
+      var gap = inner / row.length;
+      for (var j = 0; j < row.length; j++) {
+        var p = row[j];
+        var tx = bed.x + 20 + gap * (j + 0.5) + (r % 2 ? gap * 0.25 : 0);
+        p.x += bed.dx + (tx - p.x) * k;
+        p.bedRow = r;
+        p.y = my - r * rowH;
+      }
+    }
+  };
+
+  // 后面的回合床会自己左右挪（主人拖着时不挪）
+  World.prototype.moveBed = function (dt) {
+    var bed = this.bed, v = this.D.bedSpeed;
+    if (!bed || !bed.open || bed.held || v <= 0) return;
+    var lo = 8, hi = Math.max(lo, this.W - bed.w - 8);
+    bed.x += bed.dir * v * dt;
+    if (bed.x < lo) { bed.x = lo; bed.dir = 1; }
+    if (bed.x > hi) { bed.x = hi; bed.dir = -1; }
+  };
+
+  // 新回合按难度改床宽（以中心缩放），画面层收到 bedSize 后改 DOM 尺寸
+  World.prototype.applyBedSize = function () {
+    var bed = this.bed;
+    var w = Math.round(this.bedBaseW * this.D.bedScale);
+    if (w === bed.w) return;
+    bed.x += (bed.w - w) / 2;
+    bed.w = w;
+    bed.px = bed.x;
+    this.buildSurfaces();
+    this.emit('bedSize', { w: w });
+  };
+
+  // 床顶上有动静：脚下附近睡着的被吵到。amt=1 是跺一脚（直接开始翻身，已经在翻身的再缩短），
+  // 小数是走路跑步的持续噪音（按 dt 累积缩短睡眠）。前两回合只吵到翻身，不会直接吵醒。
+  World.prototype.bedNoise = function (x, amt) {
+    if (this.phase !== 'play' || this.clearing > 0) return;
+    var d = this.D, range = 170 * this.S;
+    for (var i = 0; i < this.pets.length; i++) {
+      var q = this.pets[i];
+      if (q.state !== 'sleep' || q.waking || q.rouse) continue;
+      var near = 1 - Math.abs(q.x - x) / range;
+      if (near <= 0) continue;
+      if (amt >= 1) {
+        if (q.stir) { if (this.round >= 3) q.sleepT -= 0.8 * near; }
+        else if (q.sleepT > d.stir) {
+          q.sleepT = Math.min(q.sleepT, d.stir + (1 - near) * 4);
+          if (near > 0.5) q.sleepT = Math.min(q.sleepT, d.stir);
+        }
+        if (q.sleepT <= d.stir && !q.noiseSaid) { q.noiseSaid = true; this.say(q, 'stir', 0.9); }
+      } else {
+        q.sleepT -= amt * near;
+        if (this.round < 3) q.sleepT = Math.max(q.sleepT, d.stir * 0.5);
+      }
+    }
+  };
+
+  // 摸摸床上的：翻身的哄回去（越哄越不管用），睡得好好的就掖掖被子（多睡一小会儿，不超过本来的时长）
+  World.prototype.soothe = function (p) {
+    if (p.rouse || p.waking || this.phase !== 'play') return;
+    var d = this.D;
+    var k = Math.pow(0.8, p.soothes || 0);
+    if (p.stir) {
+      p.stir = false;
+      p.soothes = (p.soothes || 0) + 1;
+      p.sleepT = d.stir + Math.max(2.5, 7 * k);
+      this.emit('soothed', { id: p.id });
+      this.log('soothe', p.name);
+    } else {
+      p.sleepT = Math.min(Math.max(p.sleepT, p.sleepMax || p.sleepT), p.sleepT + 1.5 * k);
+    }
+  };
+
+  // 被同伴拽出被窝
+  World.prototype.yank = function (p, q) {
+    this.toAir(q, sign(q.x - p.x) * (260 + this.rand() * 120), -760);
+    q.bedImmune = 1.3;
+    q.afterLand = q.type.firstOf(['gesture.confused', 'gesture.angry', 'gesture.yawn']);
+    p.rescue = null;
+    p.vx *= -0.4;
+    p.bedImmune = Math.max(p.bedImmune, 0.6);
+    this.say(q, 'rescued', 1);
+    this.fx('stars', q.x, q.y - this.bh(q), 4);
+    this.emit('sfx', { name: 'boing' });
+    this.emit('rescued', { id: q.id, by: p.id });
+    this.log('rescue', p.name, q.name);
+  };
+
+  // 拎太久，扭着挣脱了
+  World.prototype.wriggleFree = function (p) {
+    this.toAir(p, (this.rand() < 0.5 ? -1 : 1) * (180 + this.rand() * 140), -420);
+    p.bedImmune = 0.5;
+    p.heldT = 0;
+    this.say(p, 'wriggle', 1);
+    this.emit('wriggle', { id: p.id });
+    this.emit('sfx', { name: 'shake' });
+    this.log('wriggle', p.name);
+  };
+
+  // 拎着的还有几秒挣脱（画面层用来抖一抖提醒）；不会挣脱时返回 Infinity
+  World.prototype.wriggleIn = function (p) {
+    if (p.state !== 'dragged' || this.D.wriggle <= 0 || this.phase !== 'play') return Infinity;
+    return this.D.wriggle - (p.heldT || 0);
+  };
+
+  // 光标凑近时一蹦躲开（只对鼠标；每次靠近只掷一次骰子）。返回 true 表示这一帧跳走了
+  World.prototype.dodgeCursor = function (p, dt) {
+    if (p.dodgeCool > 0) p.dodgeCool -= dt;
+    var c = this.cursor;
+    if (this.D.dodge <= 0 || !c.on || this.phase !== 'play' || p.steal || p.carry) return false;
+    var hw = this.hw(p), bh = this.bh(p);
+    var near = Math.abs(c.x - p.x) < hw + 46 * this.S && c.y > p.y - bh - 46 * this.S && c.y < p.y + 20;
+    if (!near) { p.dodgeArmed = true; return false; }
+    if (!p.dodgeArmed || p.dodgeCool > 0) return false;
+    p.dodgeArmed = false;
+    if (this.rand() >= this.D.dodge) return false;
+    if (p.task && p.task.kind === 'scene') this.cancelScene(p);
+    var dir = c.x < p.x ? 1 : -1;
+    if (p.x < hw * 3) dir = 1; else if (p.x > this.W - hw * 3) dir = -1;
+    p.facing = dir;
+    this.hop(p, dir * (320 + this.rand() * 160), -(520 + this.rand() * 160));
+    p.dodgeCool = 2.2;
+    this.say(p, 'dodge', 0.8);
+    this.emit('dodged', { id: p.id });
+    this.log('dodge', p.name);
+    return true;
+  };
+
+  // 去救床上的同伴：走到床附近，算好抛物线跳过去
+  World.prototype.doRescue = function (p, s, t, speed, dt) {
+    var q = t.target;
+    if (!q || q.state !== 'sleep' || q.waking || t.t > 8) { p.task = null; return; }
+    var dx = q.x - p.x;
+    var reach = 240 * this.S;
+    if (Math.abs(dx) > reach && !t.hopNow) {
+      if (this.walkTo(p, s, q.x - sign(dx) * reach * 0.6, speed * 1.5, dt) || t.t > 4) t.hopNow = true;
+      return;
+    }
+    // 落点：被窝里那只的身体中间
+    var tx = q.x, ty = q.y - this.bh(q) * 0.4;
+    var up = Math.max(60 * this.S, p.y - ty + 50 * this.S);
+    var vy = -Math.sqrt(2 * G * up);
+    var disc = vy * vy - 2 * G * (p.y - ty);
+    var T = disc > 0 ? (-vy + Math.sqrt(disc)) / G : 0.6;
+    p.facing = sign(dx);
+    this.hop(p, clamp((tx - p.x) / Math.max(0.2, T), -1100, 1100), vy);
+    p.rescue = q;
+    p.bedImmune = T + 0.6;
+    this.say(p, 'rescue', 1);
+  };
+
   World.prototype.stepSleep = function (p, dt) {
     var bed = this.bed;
     if (!bed.open) { this.toAir(p, 0, 0); return; }
-    p.x += bed.dx;
-    p.y = this.mattressY();
     if (!p.waking) {
       this.setAnim(p, 'sleep');
       if (this.phase === 'ending') return; // 结局里一直睡
+      if (this.clearing > 0) return;       // 全员睡着的那几秒不翻身
+      var d = this.D;
       p.sleepT -= dt;
+      // 睡不踏实：提前翻身（后面的回合）
+      if (!p.stir && p.sleepT > d.stir && d.restless > 0 && this.rand() < d.restless * dt) p.sleepT = d.stir;
+      if (!p.stir && !p.rouse && p.sleepT <= d.stir && p.sleepT > 0) {
+        p.stir = true;
+        this.say(p, 'stir', 0.7);
+        this.emit('stir', { id: p.id });
+      }
       if (p.sleepT <= 0) {
+        p.stir = false;
         p.waking = true;
         var yawn = p.type.firstOf(['gesture.yawn', 'gesture.stretch']);
         if (yawn) this.setAnim(p, yawn, true);
@@ -1619,6 +1930,9 @@
           sc.left.facing = -1; sc.right.facing = 1;
           sc.cloud = null;
           sc.phase = 'sulk'; sc.t = 0;
+          // 打完都挂彩：贴创可贴（伤得重的身上再贴一条），过一阵自己好
+          var hurtA = this.rand() < 0.5;
+          a.injury = hurtA ? 1 : 0.4; b.injury = hurtA ? 0.4 : 1;
           this.fx('stars', mid, a.y - this.bh(a), 5);
           this.say(a, 'sulk', 0.8);
           this.log('sulk', a.name, b.name);
@@ -1731,6 +2045,18 @@
         add(1.1 * P.playfulness, function () { return { kind: 'prank', target: q, phase: 'sneak' }; });
       }
     }
+    // 后面的回合：去把床上睡着的同伴拽出来（全场共用一个冷却）
+    if (this.D.rescue > 0 && this.rescueCool <= 0 && M >= 1 && this.phase === 'play' && this.bed.open) {
+      var sleepers = this.pets.filter(function (q) { return q.state === 'sleep' && !q.waking; });
+      if (sleepers.length) {
+        add(3 * P.sociability, function () {
+          self.rescueCool = self.D.rescue;
+          sleepers.sort(function (a, b) { return Math.abs(a.x - p.x) - Math.abs(b.x - p.x); });
+          self.log('rescueGo', p.name, sleepers[0].name);
+          return { kind: 'rescue', target: sleepers[0], t: 0 };
+        });
+      }
+    }
     add((p.owner ? 1.2 : 0.7) * P.adventurousness, function () {
       var dir = r() < 0.5 ? -1 : 1;
       p.facing = dir;
@@ -1805,31 +2131,53 @@
     // 先判崩溃（回血放在后面，不然稳定度永远到不了 0）
     if (this.stability <= 0) { this.panic(); return; }
     var asleep = this.asleepCount();
-    this.stability = clamp(this.stability + dt * (0.12 + 0.6 * asleep), 0, 100);
+    var n = this.pets.length;
+    var d = this.D;
+    // 按睡着的比例回血（只数多不再白送）；醒着的越多，磨掉的越多
+    this.stability = clamp(this.stability + dt * (0.15 + 2.4 * (n ? asleep / n : 0) * d.regen), 0, 100);
+    // 一回合拖得比标准时间久，越拖越乱（避免一直僵持）
+    var over = 1 + Math.max(0, this.roundT - (15 + 8 * n)) / 30;
+    this.awakeN = n - asleep;
+    if (d.drain > 0 && this.clearing <= 0) this.hurt(this.awakeN * d.drain * over * dt);
     // 全员同时睡着
     if (this.clearing > 0) {
       this.clearing -= dt;
       if (this.clearing <= 0) {
-        if (asleep !== this.pets.length) return; // 这几秒里又有谁醒了：不算
-        if (!this.endingSeen) {
-          this.endingSeen = true;
-          this.phase = 'ending';
-          this.emit('ending', { n: this.pets.length, time: this.time, yeets: this.yeets, kicks: this.kicks, round: this.round });
-          this.emit('sfx', { name: 'lullaby' });
-          this.log('ending');
-        } else {
-          this.nextRound();
-        }
+        if (asleep !== n) return; // 这几秒里又有谁醒了：不算
+        this.finishRound();
       }
-    } else if (asleep > 0 && asleep === this.pets.length) {
+    } else if (asleep > 0 && asleep === n) {
       this.clearing = 2.4;
-      this.stability = clamp(this.stability + 20, 0, 100);
+      this.stability = clamp(this.stability + 25, 0, 100); // 全员睡着：喘口气
       this.emit('clear', { round: this.round, n: asleep });
       this.emit('sfx', { name: 'clear' });
       this.log('clear', null, this.round);
       // 睡满这几秒再说
-      for (var i = 0; i < this.pets.length; i++) this.pets[i].sleepT = Math.max(this.pets[i].sleepT, 3);
+      for (var i = 0; i < this.pets.length; i++) { this.pets[i].sleepT = Math.max(this.pets[i].sleepT, 3); this.pets[i].stir = false; }
     }
+  };
+
+  // 这一回合的得分：只数 × 100 + 快的奖励（比标准时间每快 1 秒 10 分）+ 剩下的稳定度 × 2，再按活泼等级打折
+  World.prototype.roundScore = function (n, secs, stab, m) {
+    var par = 15 + 8 * n;
+    return Math.round((100 * n + Math.max(0, par - secs) * 10 + Math.floor(stab) * 2) * SCORE_K[m]);
+  };
+
+  // 全员睡着：结算这一回合，出结局卡片（点"叫醒"进下一回合）
+  World.prototype.finishRound = function () {
+    var n = this.pets.length;
+    this.lastGain = this.roundScore(n, this.roundT, this.stability, Math.min(this.roundMinM, this.mischief));
+    this.score += this.lastGain;
+    var first = !this.endingSeen;
+    this.endingSeen = true;
+    this.phase = 'ending';
+    this.emit('ending', {
+      n: n, round: this.round, first: first, yeets: this.yeets, kicks: this.kicks,
+      gain: this.lastGain, score: this.score, runTime: this.runTime, roundT: this.roundT, mischief: Math.min(this.roundMinM, this.mischief),
+      runM: Math.min(this.runMinM, this.mischief)
+    });
+    this.emit('sfx', { name: 'lullaby' });
+    this.log('ending');
   };
 
   // 结局之后接着玩：大家醒来，再搬进来一只
@@ -1842,7 +2190,7 @@
   World.prototype.panic = function () {
     this.over = true;
     this.phase = 'over';
-    this.emit('panic', { round: this.round });
+    this.emit('panic', { round: this.round, cleared: this.round - 1, score: this.score, runTime: this.runTime, n: this.pets.length, runM: Math.min(this.runMinM, this.mischief) });
     this.emit('sfx', { name: 'panic' });
     var self = this;
     // 宠物们开派对：全醒，跳起来
@@ -1853,25 +2201,47 @@
   };
 
   World.prototype.nextRound = function () {
+    var prev = this.D;
     this.round++;
-    var type = this.types[this.spawnIdx % this.types.length];
-    this.spawnIdx++;
-    var newbie = this.spawnPet(type, 80 + this.rand() * (this.W - 160), 0);
-    this.emit('round', { round: this.round, name: newbie ? newbie.name : null });
+    this.D = difficulty(this.round);
+    this.roundT = 0;
+    this.roundMinM = this.mischief;
+    this.applyBedSize();
+    // 满员之后不再来新的，难度接着往上走
+    var newbie = null;
+    if (this.pets.length < this.maxPets) {
+      var type = this.types[this.spawnIdx % this.types.length];
+      this.spawnIdx++;
+      newbie = this.spawnPet(type, 80 + this.rand() * (this.W - 160), 0);
+    }
+    // 这一回合新加了哪些花样（画面层第一次遇到时提示一下）
+    var news = [];
+    var D = this.D;
+    if (D.restless > 0 && !prev.restless) news.push('restless');
+    if (D.dodge > 0 && !prev.dodge) news.push('dodge');
+    if (D.bedSpeed > 0 && !prev.bedSpeed) news.push('bedMove');
+    if (D.wriggle > 0 && !prev.wriggle) news.push('wriggle');
+    if (D.rescue > 0 && !prev.rescue) news.push('rescue');
+    if (D.bedScale < 1 && prev.bedScale >= 1) news.push('bedShrink');
+    if (D.drain > 0 && !prev.drain) news.push('drain');
+    this.emit('round', { round: this.round, name: newbie ? newbie.name : null, news: news });
     // 新来的把大家吵醒（陆续醒）
     for (var i = 0; i < this.pets.length; i++) {
       var p = this.pets[i];
-      if (p.state === 'sleep') p.sleepT = 0.4 + this.rand() * 2.2;
+      if (p.state === 'sleep') { p.sleepT = 0.4 + this.rand() * 2.2; p.stir = false; p.rouse = true; }
     }
   };
 
   /* ---------- 玩家输入接口 ---------- */
   World.prototype.petAt = function (x, y) {
-    for (var i = this.pets.length - 1; i >= 0; i--) {
-      var p = this.pets[i];
-      if (p.hidden) continue;
-      var hw = Math.max(this.hw(p), 22) + 6, bh = this.bh(p);
-      if (x > p.x - hw && x < p.x + hw && y > p.y - bh - 12 && y < p.y + 8) return p;
+    // 床上挤成一堆时，优先点中正在翻身的那只（要哄的就是它）
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = this.pets.length - 1; i >= 0; i--) {
+        var p = this.pets[i];
+        if (p.hidden || (pass === 0 && !(p.state === 'sleep' && p.stir))) continue;
+        var hw = Math.max(this.hw(p), 22) + 6, bh = this.bh(p);
+        if (x > p.x - hw && x < p.x + hw && y > p.y - bh - 12 && y < p.y + 8) return p;
+      }
     }
     return null;
   };
@@ -1891,6 +2261,9 @@
     p.offX = p.x - x;
     p.offY = p.y - y;
     p.steal = false;
+    p.rescue = null;
+    p.stir = false;
+    p.heldT = 0;
     p.lastX = undefined;
     p.shakeN = 0; p.shakeDir = 0; p.shakeT = 0;
     this.say(p, 'grab', 0.5);
@@ -1938,6 +2311,7 @@
     p.pats = (p.pats || 0) + 1;
     this.fx('hearts', p.x, p.y - this.bh(p) * 1.1, 3);
     this.emit('sfx', { name: 'pat' });
+    if (p.state === 'sleep') this.soothe(p);
     if (p.state === 'sleep' || p.state === 'nap' || p.state === 'float') { this.say(p, 'zzz', 1); return; }
     this.say(p, p.pats % 6 === 0 ? 'clingy' : 'pat', 0.8);
     this.react(p, HAPPY);
@@ -2114,7 +2488,7 @@
     return l;
   };
 
-  var api = { World: World, layout: layout, MENU_H: MENU_H, TYPING: TYPING, GUITAR: GUITAR };
+  var api = { World: World, layout: layout, difficulty: difficulty, climbLift: climbLift, SCORE_K: SCORE_K, MENU_H: MENU_H, MAX_PETS: MAX_PETS, TYPING: TYPING, GUITAR: GUITAR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.DeskSim = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -418,7 +418,8 @@ extension AppDelegate {
         guard let mem = pet.memory else { return }
         // 今天还没过完：先给一篇预览
         let preview = DiaryWriter.compose(name: pet.name, day: diaryDay + L("（今天，还没写完）", " (today, still writing)", "（今日・書きかけ）"), today: mem.stats,
-                                          base: diaryBase[mem.id] ?? mem.stats, care: mem.care)
+                                          base: diaryBase[mem.id] ?? mem.stats, care: mem.care,
+                                          milestones: mem.milestones(onDay: diaryDay))
         let text = NSMutableAttributedString(attributedString: InfoPages.diary(pet))
         var t = RichText()
         t.heading(preview.day)
@@ -441,7 +442,8 @@ extension AppDelegate {
     func writeDiary(_ pet: Pet) {
         guard let mem = pet.memory else { return }
         let entry = DiaryWriter.compose(name: pet.name, day: diaryDay, today: mem.stats,
-                                        base: diaryBase[mem.id] ?? mem.stats, care: mem.care)
+                                        base: diaryBase[mem.id] ?? mem.stats, care: mem.care,
+                                        milestones: mem.milestones(onDay: diaryDay))
         if mem.diary.last?.day != entry.day { mem.addDiary(entry) }
         diaryBase[mem.id] = mem.stats
     }

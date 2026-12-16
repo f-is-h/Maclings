@@ -64,12 +64,20 @@
     var body = def.body || {};
     this.body = { w: num(body.width, 48), h: num(body.height, 48) };
     this.pixelated = def.pixelated !== false;
+    // 动画按位移播放要用的参数（App 导出这些动画时用的速度和步幅）。pet.json 没写就用 App 的默认值：
+    // 跑步按 108 点/秒导出、倒挂按 50 点/秒导出；攀爬一下 0.9 秒、爬一个岩点（Clawd 15 点，Codex 16 点）
+    this.runSpeed = num(def.runSpeed, 108);
+    this.hangSpeed = num(def.hangSpeed, 50);
+    this.climbStride = num(def.climbStride, 15.5);
+    this.climbStep = num(def.climbStep, 0.9);
 
     var p = def.personality || {};
     this.personality = {};
     var k;
     for (k in DEFAULT_PERSONALITY) this.personality[k] = num(p[k], DEFAULT_PERSONALITY[k]);
     for (k in p) if (!(k in this.personality) && typeof p[k] === 'number') this.personality[k] = p[k];
+    // walk 动画导出时的速度（稀有变体会改性格里的 walkSpeed，但用的还是原物种这张图，所以单独记一份）
+    this.walkRef = this.personality.walkSpeed;
 
     this.anims = {};
     this.gestures = [];
@@ -158,6 +166,14 @@
 
   PetType.prototype.info = function (name) {
     return this.anims[name] || null;
+  };
+
+  // 走、跑、倒挂这几段动画导出时身体每秒移动多少点：按位移推进帧时，走过这么远就该播完 1 秒的帧
+  PetType.prototype.gaitRef = function (name) {
+    if (name === 'walk') return this.walkRef;
+    if (name === 'run') return this.runSpeed;
+    if (name === 'hang') return this.hangSpeed;
+    return 0;
   };
 
   // 一段动画播一遍要多久（秒）

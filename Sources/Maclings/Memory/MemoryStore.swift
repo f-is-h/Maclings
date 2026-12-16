@@ -159,14 +159,14 @@ final class MemoryStore {
         var profile: PetProfile?
         var usedBackup = false
         do {
-            profile = try MemoryMigration.decodeProfile(try Data(contentsOf: file))
+            profile = try MemoryMigration.decodeProfile(try Data(contentsOf: file), now: t)
         } catch MemoryError.newerSchema(let v) {
             isReadOnly = true
             loadWarnings.append("\(dir.lastPathComponent) 是更新版本（schema \(v)）写的，本次只读")
             return nil
         } catch {
             quarantine(file, reason: "\(dir.lastPathComponent)/profile.json 损坏")
-            if let data = fm.contents(atPath: bak.path), let p = try? MemoryMigration.decodeProfile(data) {
+            if let data = fm.contents(atPath: bak.path), let p = try? MemoryMigration.decodeProfile(data, now: t) {
                 profile = p
                 usedBackup = true
                 loadWarnings.append("\(dir.lastPathComponent) 已回退到备份（可能少了最近一天的变化）")
@@ -180,6 +180,8 @@ final class MemoryStore {
         m.clock = clock
         m.log = EventLog(dir: dir)
         m.applyOffline(seconds: t.timeIntervalSince(profile.savedAt))
+        // 已经满足条件但还没有的里程碑（旧档案升级、新版本新加的）静默补上；要在挂好时钟之后
+        m.catchUpMilestones()
         if usedBackup { written[file] = nil }
         return m
     }

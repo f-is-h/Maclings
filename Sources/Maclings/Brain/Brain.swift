@@ -110,6 +110,8 @@ final class Brain {
         current = a
         currentScore = c.score
         a.start(pet, ctx)
+        // 档案计数：只累加，不写日志、不推偏好（见 PetMemory.noteBehavior）
+        pet.memory?.noteBehavior(a.key)
         if Brain.logging {
             let g = pet.gesture.map { " \($0.name) \(String(format: "%.1fs", pet.gestureDuration))" } ?? ""
             print(String(format: "%8.1f", pet.age), pet.species.id, a.key + g)

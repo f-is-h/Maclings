@@ -10,8 +10,21 @@
   --hand: "Chalkboard SE", "Marker Felt", "Comic Sans MS", "Segoe Print", cursive;
   --ui: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* 大字标题：英文用粗手写体；中文手写体没有字形，会落到细楷体发虚，换成最粗的黑体 */
+  --display: "Chalkboard SE", "Marker Felt", "Comic Sans MS", "Segoe Print", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* 实色描边（8 个方向的零模糊阴影）+ 往右下的实色投影：不用 -webkit-text-stroke（居中描边会把笔画吃细） */
+  --outline: -3px -3px 0 var(--ink), 0 -3px 0 var(--ink), 3px -3px 0 var(--ink), 3px 0 0 var(--ink),
+    3px 3px 0 var(--ink), 0 3px 0 var(--ink), -3px 3px 0 var(--ink), -3px 0 0 var(--ink);
   --cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='34' viewBox='0 0 30 34'><path d='M4 3 L4 27 L10 21 L14.5 31 L20 28.5 L15.5 19 L24 19 Z' fill='%23fff8ec' stroke='%231d1530' stroke-width='3' stroke-linejoin='round'/></svg>") 4 3, auto;
 }
+
+/* 中文页面的大字整句用黑体（标点也跟着走，不和手写体混排） */
+html[lang|="zh"] { --display: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+/* 阿拉伯语：窗口、卡片里的文字从右往左排；桌面布局（菜单栏、Dock、红绿灯）还是 Mac 的样子不镜像，终端日志保持左对齐 */
+html[data-dir="rtl"] .win:not(.terminal):not(.calc):not(.bed) .body,
+html[data-dir="rtl"] .win .title,
+html[data-dir="rtl"] .panic-box, html[data-dir="rtl"] .ending-card, html[data-dir="rtl"] .dialog-box,
+html[data-dir="rtl"] #banner, html[data-dir="rtl"] .icon span { direction: rtl; }
 
 * { box-sizing: border-box; }
 
@@ -149,8 +162,10 @@ body:not(.ready) #desktop { visibility: hidden; }
   flex-direction: column;
   justify-content: flex-end;
 }
-.terminal .lines { overflow: hidden; }
-.terminal .lines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 日志区占满提示符上面的空间，最新一行贴着提示符；提示符那一行不参与挤压（以前两边一起被压，最后一行只露一半） */
+.terminal .lines { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.terminal .lines div { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.terminal .prompt { flex: none; }
 .terminal .lines .ts { color: #6b6188; }
 .terminal .lines .who { font-weight: 700; }
 .terminal .caret { animation: blink 1s steps(1) infinite; }
@@ -344,6 +359,7 @@ body:not(.ready) #desktop { visibility: hidden; }
 #mbSound svg { width: 17px; height: 17px; display: block; }
 #mbSound.off { opacity: .6; }
 #mbLang { min-width: 30px; justify-content: center; border: 2px solid var(--ink); padding: 0 6px; line-height: 16px; }
+.mb-round { padding: 0 6px; border-radius: 6px; background: var(--ink); color: var(--yellow); line-height: 18px; }
 .stab { display: flex; align-items: center; gap: 6px; }
 .stab .bar {
   display: inline-block;
@@ -395,21 +411,25 @@ body:not(.ready) #desktop { visibility: hidden; }
   transform: translate(-50%, -50%) rotate(-6deg) scale(.4);
   opacity: 0;
   pointer-events: none;
-  font-family: var(--hand);
+  font-family: var(--display);
+  font-weight: 900;
   font-size: clamp(34px, 7vw, 86px);
+  letter-spacing: .02em;
   color: var(--yellow);
-  -webkit-text-stroke: 3px var(--ink);
-  text-shadow: 6px 6px 0 var(--ink);
+  text-shadow: var(--outline), 7px 7px 0 var(--orange);
   white-space: nowrap;
   text-align: center;
-  line-height: 1;
-  padding: 16px 30px 14px;
-  background: rgba(29, 21, 48, .9);
+  line-height: 1.05;
+  padding: 18px 34px 16px;
+  background: var(--ink);
   border: 4px solid var(--yellow);
   border-radius: 22px 18px 24px 16px;
   box-shadow: 8px 8px 0 var(--orange);
 }
-#banner small { display: block; font-size: .32em; -webkit-text-stroke: 1.5px var(--ink); color: var(--paper); margin-top: 10px; }
+#banner small { display: block; font: 800 .3em/1.2 var(--ui); letter-spacing: 0; color: var(--paper); text-shadow: none; margin-top: 10px; }
+/* 横幅、结局卡片出来时，后面的涂鸦大字退到很淡，不跟标题抢 */
+#ink { transition: opacity .4s; }
+body.dim-ink #ink { opacity: .22; }
 #banner.show { animation: stamp 2.4s cubic-bezier(.2, 1.6, .4, 1) forwards; }
 @keyframes stamp {
   0% { opacity: 0; transform: translate(-50%, -50%) rotate(-14deg) scale(2.4); }
@@ -444,18 +464,31 @@ body.shake #desktop { animation: shake .35s; }
 @keyframes shake { 25% { transform: translate(-6px, 3px); } 50% { transform: translate(5px, -3px); } 75% { transform: translate(-3px, 2px); } }
 
 /* ---------- 崩溃画面 ---------- */
+/* 关机画面压在宠物画布之上（成绩和分享都在这儿，不能被开派对的宠物挡住）；底色半透，后面的派对还看得见 */
 #panic {
   position: fixed; inset: 0;
-  z-index: 95;
+  z-index: 101;
   display: grid;
   place-items: center;
-  background: rgba(16, 11, 30, .84);
+  background: rgba(16, 11, 30, .6);
   color: var(--paper);
   text-align: center;
   cursor: var(--cursor);
+  pointer-events: none;
 }
 #panic[hidden] { display: none; }
-.panic-box { max-width: 560px; padding: 24px; }
+.panic-box {
+  max-width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 22px 26px;
+  background: rgba(29, 21, 48, .95);
+  border: 4px solid var(--paper);
+  border-radius: 22px 18px 24px 16px;
+  box-shadow: 8px 8px 0 var(--orange);
+  pointer-events: auto;
+  touch-action: pan-y;
+}
 .panic-box .power {
   width: 70px; height: 70px;
   margin: 0 auto 18px;
@@ -474,9 +507,11 @@ body.shake #desktop { animation: shake .35s; }
   background: var(--paper);
   border-radius: 4px;
 }
-.panic-box .big { font-family: var(--hand); font-size: 30px; margin: 0 0 10px; }
+.panic-box .big { font-family: var(--display); font-weight: 900; font-size: 32px; margin: 0 0 12px; text-shadow: 3px 3px 0 var(--ink); }
 .panic-box p { font-size: 13px; line-height: 1.6; opacity: .85; }
-.panic-box .score { font: 700 14px var(--mono); color: var(--yellow); opacity: 1; }
+.panic-box .score { font: 800 16px var(--mono); color: var(--yellow); opacity: 1; margin-bottom: 4px; }
+.panic-box .e-best { opacity: 1; }
+.panic-box .share-prev img { max-height: 30vh; }
 .panic-box a { color: var(--yellow); }
 #restart {
   margin: 12px 0;
@@ -661,18 +696,36 @@ body.night #menubar { filter: brightness(.6); }
   box-shadow: 8px 8px 0 #6c8cff;
 }
 .e-title {
-  margin: 0;
-  font-family: var(--hand);
-  font-size: 52px;
-  line-height: 1.05;
+  margin: 4px 0 6px;
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 54px;
+  line-height: 1.1;
   color: var(--yellow);
-  -webkit-text-stroke: 2px var(--ink);
-  text-shadow: 4px 4px 0 var(--ink);
+  text-shadow: var(--outline), 6px 6px 0 #6c8cff;
   transform: rotate(-4deg);
 }
 .e-sub { margin: 4px 0 8px; font: 800 17px var(--ui); }
 .e-body { margin: 0 0 8px; font-size: 14px; line-height: 1.45; opacity: .9; }
-.e-stats { margin: 0 0 12px; font: 700 12px var(--mono); color: var(--yellow); }
+.e-stats { margin: 0 0 4px; font: 800 15px var(--mono); color: var(--yellow); }
+.e-gain { margin: 0 0 4px; font: 700 11.5px var(--mono); opacity: .75; }
+.e-best { margin: 0 0 12px; font: 800 12.5px var(--ui); color: #c9bfe0; }
+.e-best:empty { display: none; }
+.e-best.new {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 3px 10px;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 2.5px solid var(--ink);
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--orange);
+  transform: rotate(-2deg);
+  animation: bestPop .6s cubic-bezier(.3, 1.8, .5, 1);
+}
+@keyframes bestPop { from { transform: rotate(-2deg) scale(.4); } }
 .e-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 0 0 10px; }
 .e-btns .btn { font-family: var(--ui); }
 .e-fine { margin: 0; font-family: var(--hand); font-size: 12px; opacity: .65; }
@@ -776,6 +829,12 @@ body.cursor-stolen, body.cursor-stolen * { cursor: none !important; }
   cursor: pointer;
 }
 .share-prev[hidden], #shareNative[hidden] { display: none; }
+.share-prev { position: relative; }
+.share-close { position: absolute; top: -6px; right: -4px; z-index: 2; width: 34px; height: 34px; border-radius: 50%;
+  border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); font: 900 22px/1 var(--ui);
+  box-shadow: 2px 2px 0 var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0 0 2px; }
+.share-close:hover { background: var(--yellow); }
+.share-close:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
 .share-prev img {
   display: block;
   width: auto;
@@ -798,7 +857,9 @@ body.lowfx .win { box-shadow: 5px 5px 0 var(--ink); }
 
 /* ---------- 窄屏（手机） ---------- */
 @media (max-width: 760px) {
-  .mb-item.wide, .stab-label, #mbClock { display: none; }
+  /* 窄屏放不下：睡着几只床上有写，菜单栏只留回合和得分 */
+  .mb-item.wide, .stab-label, #mbClock, #mbZzz { display: none; }
+  .mb-round { font-size: 10.5px; padding: 0 4px; }
   .mb-left { gap: 2px; }
   .mb-right { gap: 6px; font-size: 11px; }
   .stab .bar { width: 42px; }
@@ -815,3 +876,39 @@ body.lowfx .win { box-shadow: 5px 5px 0 var(--ink); }
   .dock-item .tip { display: none; }
   .e-title { font-size: 42px; }
 }
+
+/* 长语言放不下时缩字（见 desktop.js fitWinText） */
+.win.tight .body { font-size: 92%; line-height: 1.28; }
+.win.tighter .body { font-size: 84%; line-height: 1.22; }
+.win.tight .body p, .win.tighter .body p, .win.tight .body li, .win.tighter .body li { margin-top: .25em; margin-bottom: .25em; }
+
+/* 分享到社交平台：一排圆形品牌色小按钮，“…”展开其余；复制图片 / 链接在下面 */
+.share-to { margin: 8px 0 0; }
+.sns-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sns { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%;
+  border: 2.5px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); font: 900 16px/1 var(--ui); text-decoration: none; cursor: pointer; }
+.sns.wide { width: auto; min-width: 38px; padding: 0 9px; border-radius: 19px; font-size: 13px; }
+.sns:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+.sns:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.sns-toggle { background: var(--paper, #fff8ec); color: var(--ink); }
+.sns-more { display: none; }
+.share-to.all .sns-more { display: inline-flex; }
+.sns-tools { display: flex; justify-content: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.sns-copy { font-size: 13px; padding: 4px 12px; }
+.sns-hint { margin: 6px 0 0; font-family: var(--hand); font-size: 12px; opacity: .65; text-align: center; }
+
+/* 结局卡片 / 关机画面右上角的 ×，和收起后底部的小按钮 */
+.ending-card, .panic-box { position: relative; }
+.card-close { position: absolute; top: 10px; right: 10px; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
+  border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); font: 900 22px/1 var(--ui);
+  box-shadow: 2px 2px 0 var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0 0 2px; }
+html[data-dir="rtl"] .card-close { right: auto; left: 10px; }
+.card-close:hover { background: var(--yellow); }
+.card-close:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.reopen-pill { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 102; pointer-events: auto;
+  border: 2.5px solid var(--ink); border-radius: 999px; background: var(--yellow); color: var(--ink); font: 800 15px/1 var(--ui);
+  padding: 10px 18px; box-shadow: 3px 3px 0 var(--ink); cursor: pointer; animation: pill-bob 2.4s ease-in-out infinite; }
+.reopen-pill[hidden] { display: none; }
+.reopen-pill:hover { background: #fff1a0; }
+@keyframes pill-bob { 0%, 100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .reopen-pill { animation: none; } }

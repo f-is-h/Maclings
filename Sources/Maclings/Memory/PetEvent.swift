@@ -13,6 +13,8 @@ enum PetEvent: Codable, Equatable {
     case pickedUp
     case thrown(speed: Double)
     case knockedDizzy
+    /// 1.0.0：被甩飞以后撞上了屏幕边缘或菜单栏
+    case thrownIntoEdge
 
     // MARK: 自己的生活
     /// 选中了一个行为（key）
@@ -27,6 +29,10 @@ enum PetEvent: Codable, Equatable {
     case floatedOnBubble
     case bubblePopped
     case sawCursorShake
+    /// 1.0.0：睡着了（一段睡眠记一次；睡了多久仍由 .slept 累加）
+    case fellAsleep
+    /// 1.0.0：从高处掉下来时打开了减速的东西（FallGear 的 rawValue）
+    case openedFallGear(kind: String)
 
     // MARK: 和同伴
     case chatted(with: UUID, act: String)

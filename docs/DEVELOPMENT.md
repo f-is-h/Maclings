@@ -445,10 +445,22 @@
 ### 8.1 长期记忆（`Memory/`）
 
 - 数据目录 `~/Library/Application Support/Maclings/`（环境变量 `MACLINGS_DATA_DIR` 可改）：`store.json`、`relationships.json`、`pets/<uuid>/profile.json`（+ 每天一份 `.bak`）、`pets/<uuid>/events.jsonl`（事件日志，超过 5MB 滚动）。
-- 所有经历通过 `pet.remember(PetEvent)` 进入记忆：写日志、累加 `PetStats`、推动 `Traits` 成长、检查里程碑（`MilestoneBook`，26 个）。高频事件（走路、被摸、睡觉、深夜）每分钟合并一行。
+- 所有经历通过 `pet.remember(PetEvent)` 进入记忆：写日志、累加 `PetStats`、推动 `Traits` 成长、检查里程碑（`MilestoneBook`，42 个，见下面"成长记录和里程碑"）。高频事件（走路、被摸、睡觉、深夜）每分钟合并一行。
 - 成长很慢、有上限、会缓慢回归中性；30 天正常相处大约让黏人、社交涨 0.2。`personality(from:)` = 物种默认 + 成长偏移 + 偏好权重。
 - 照顾：饱 8 小时、渴 6 小时、脏 36 小时见底（睡着减半）；App 没开时也会降，但最多降到 0.35。
-- 1.0.0：`PetStats.gestureLastAt` / `gestureNextAt`（动作名 → 时间）记冷却档整段动作上次开始、下次可做的时间（见 5.2「稀有度分档」）。旧档案没有这两个字段，`mergeDefaults` 补成空字典，没升 schema（旧版 App 读新档案会忽略多出来的字段）。
+- 1.0.0：`PetStats.gestureLastAt` / `gestureNextAt`（动作名 → 时间）记冷却档整段动作上次开始、下次可做的时间（见 5.2「稀有度分档」）。旧档案没有这两个字段，`mergeDefaults` 补成空字典，没升 schema（旧版 App 能读新档案，但存盘时会丢掉它不认识的字段；再装回新版会重新走一遍升级）。
+- **成长记录和里程碑（1.0.0）**：1.0.0 不做数字等级，但从这一版起把成长原始数据记全，以后加等级时能按历史补算。
+  - 只计数、不写日志：整段动作、行为、自己跳很频繁，分别由 `Pet.playGesture` → `PetMemory.noteGesture(名字)`、`Brain.start` → `noteBehavior(key)`、`Pet.jump(to:)` → `noteJump(height:)` 累加 `gestureCounts` / `behaviorCounts` / `jumpCount`、`maxJumpHeight`。只改内存里的统计，随 30 秒一次的快照存盘，不往 `events.jsonl` 写行，也**不推偏好**（`record(.gesture)` / `record(.behavior)` 会推 `gesture.<名字>` 偏好，那会改变整段动作稀有度和冷却的频率，要接通得另外评估）。在这之前生产代码里没有发出点，这三项一直是 0。
+  - 新事件（各自一行日志，很少发生）：`.fellAsleep`（`Pet.updateMemory` 里连续睡满 10 秒算一次，醒来超过 30 秒再睡着才算新的一次；`isSleeping` 和在小组件之家里睡都算）→ `sleepCount`；`.thrownIntoEdge`（被甩飞（速度 > 500）的那一趟在空中撞上屏幕左右边或菜单栏，或者飞到了另一块不重叠的屏幕上，一趟只记一次；`Pet.thrownFlight` 在落地、被拎起、不经落地离开空中时清掉）→ `thrownIntoEdgeCount`；`.openedFallGear(kind:)`（`openFallGear()`，降落伞、雨伞、草裙、扑腾都算）→ `fallGearCounts`。这三种只计数、不推性格。单屏时宠物飞不出屏幕（空中碰边会弹回来），多显示器时飞过交界会直接到另一块屏幕上（`visibleFrame(near:)` 按位置换屏，不反弹），所以"被扔出屏幕"按"撞上屏幕边或飞到另一块屏幕"记。
+  - 一起开着 App 的日子：`housekeep` 每 5 秒比一次本地日期，换了一天 `activeDays` 加 1（`lastActiveDay` 记到哪天）。
+  - 年龄：`PetMemory.firstMetAt` 就是 `identity.adoptedAt`（旧档案也一直有），`ageDays` = 认识满几天。档案里显示"认识 N 天了"（满一年显示"N 年零 M 天"）。
+  - 其余要求的累计数早就有：被摸、喂食、喂水、洗澡、拎起、甩飞、打架、和好、睡了多久、走过的距离、聊天（说话的那只记一句）。
+  - 里程碑：`MilestoneBook.entries` 是有序的条件表，每条只看 `PetStats`（物种无关），每次 `record` / `noteGesture` 后整表比一遍；认识满 1 / 7 / 30 / 100 / 365 天在 `tick` 里比，日期按领养时间精确算（那天 App 没开也是准的）。1.0.0 新加 8 个：`firstSleep`、`firstGuitar`（传说档动作）、`firstFallGear`、`firstThrownIntoEdge`、`fed100`、`reconciled10`、`walked1km`（1 点按 1/72 英寸算）、`activeDays30`。加新里程碑只改 `entries` 和 `notes`，**不要改名、删除已有的 key**（档案里存的是 key）。达成时冒爱心、出一声（原来就有），不弹窗；当天达成的在日记最前面记一句（`DiaryWriter.compose(milestones:)`，用 `PetMemory.milestones(onDay:)` 取，补发的不算）。
+  - 成长档案（`InfoPages.profile(memory:species:)`）：头部是第一次见面的日期，"年龄"一节写认识几天、一起开着 App 的日子；统计里加了撞屏幕边、睡着次数、飘下来次数、走了约几米；里程碑写"已有几个"（不写总数，不像清单），没发生的只显示成一排问号，不写条件、不催。
+  - **旧档案升级**（不升 schema；旧版 App 能读新档案，但存盘时会丢掉它不认识的字段，再装回新版会重新盖 `trackedSince`、补发的里程碑失去 `backfilled` 标记）：
+    - 判断依据是 `stats` 里没有 `trackedSince`（在 `mergeDefaults` 之前判断）。`MemoryMigration.upgradeCounters` 给 `countersAdded1_0` 里的每个计数记下 `trackedSince[计数] = 读档时间`（"从这时起才记全"，以后补算等级时据此知道哪段是空白）；冷却表 `gestureLastAt` 里有的动作次数补成至少 1；`activeDays` 至少是写过日记的天数（界面上注明"按日记估算"）。睡觉次数、撞屏幕边、打开降落伞没有依据，从 0 开始。
+    - 读档后 `MemoryStore.loadPet` 在挂好时钟之后调 `catchUpMilestones()`：条件已经满足、还没有的里程碑补上。认识天数的按精确日期补；其余的不知道哪天达成，日期记成读档时间、带 `backfilled: true`（`Milestone` 新加的 Optional 字段，nil 时不写进文件，老里程碑的字节不变），界面显示"早于 某天"。补发的不进 `newMilestones`、不回调 `onMilestone`（升级后第一次启动不会连冒爱心），也不进日记。以后的版本新加里程碑也走这条路。
+    - 取舍：补发日期用"升级时"并标"早于"，而不是猜一个更早的日子；第一次弹吉他本可以用 `gestureLastAt` 里的时间，但那是"最近一次"不是"第一次"，所以同样标"早于"。
 - 存盘：每 30 秒、系统睡眠前、正常退出和 SIGTERM 时（`saveAndClose`）。文件损坏会备份并跳过，不影响其他宠物。
 - 启动时按记忆恢复宠物名单；"送回家"只是 `isActive = false`，菜单里能叫回来。
 - **关系会自己恢复，不会一路掉到底**（0.4.0 修正，之前两只掉到好感 −1、积怨 1 之后每 35 秒打一架、整夜不停）：
@@ -823,7 +835,7 @@
 | 临时数据目录 | `MACLINGS_DATA_DIR=<目录>`（只有 debug 版认） | 测试时用，不碰用户的正式记忆。release 版不认，会写正式数据 |
 | 音效导出 | `MACLINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
 | 语言自检 | `MACLINGS_LANG_TEST=1` | 编码往返、损坏检测、翻译、模拟对话 |
-| 记忆自检 | `MACLINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟 |
+| 记忆自检 | `MACLINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟；1.0.0 起还有补齐的计数（只计数不写日志、不推偏好）、新里程碑、认识天数的精确日期、日记里记一句、旧档案升级（补计数、补发里程碑、不重复、不升 schema）、成长档案文字，并把档案画成 `<临时目录>/memtest/profile.png` 自查排版 |
 | 探针 | `swiftc -O -o .build/probe scripts/probe.swift`，然后 `.build/probe [秒数]` | 每 2 秒打印每只宠物的位置和脚下的窗口，不看屏幕也能确认没卡住 |
 
 可执行文件用 `.build/debug/Maclings`（`swift build` 后），或者 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app/Contents/MacOS/Maclings`。`scripts/build.sh` 默认打的是 release，上面的环境变量对它都不起作用。

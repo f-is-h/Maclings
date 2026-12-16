@@ -166,6 +166,14 @@ final class Pet {
     var walkedAccum: Double = 0
     var pettedAccum: Double = 0
     var sleptAccum: Double = 0
+    /// 睡觉次数的去抖：连续睡了多久、醒了多久、这一觉记过没有（见 updateMemory）
+    var sleepStreak: Double = 0
+    var awakeStreak: Double = 0
+    var sleepCounted = false
+    /// 被甩飞、还没落地：这一趟撞上屏幕边（或飞到另一块屏幕上）就记一次"被甩到屏幕边"
+    var thrownFlight = false
+    /// 甩出去时所在屏幕的可见区域（多显示器时飞过交界不会反弹，而是换到另一块屏幕）
+    var thrownFrame: CGRect?
     /// 正在做的整段动作（挥手、草裙舞……）
     private(set) var gesture: Gesture?
     private(set) var gestureTime = 0.0
@@ -469,6 +477,8 @@ final class Pet {
             parachuting = false
             props.parachute = max(0, props.parachute - dt * 4)
         }
+        // 甩飞的那一趟不经落地就离开了空中（扒住墙、抓住光标、落到同伴身上……）：不再算
+        if support != .air { thrownFlight = false }
         switch support {
         case .dragged:
             let target = w.cursor + dragOffset
@@ -490,12 +500,16 @@ final class Pet {
                 noLandOn = nil
             }
             // 撞墙反弹
+            var hitEdge = false
             if pos.x < b.minX + half {
                 pos.x = b.minX + half
+                // 只算朝着这条边飞过来的（从压着屏幕边的地方往里甩不算）
+                hitEdge = vel.dx < 0
                 vel.dx = abs(vel.dx) * 0.45
                 tilt.velocity += 3
             } else if pos.x > b.maxX - half {
                 pos.x = b.maxX - half
+                hitEdge = vel.dx > 0
                 vel.dx = -abs(vel.dx) * 0.45
                 tilt.velocity -= 3
             }
@@ -503,7 +517,13 @@ final class Pet {
             let top = b.maxY - metrics.height
             if pos.y > top {
                 pos.y = top
+                if vel.dy > 0 { hitEdge = true }
                 vel.dy = -abs(vel.dy) * 0.3
+            }
+            // 被甩飞的这一趟撞上了屏幕边，或者飞到了另一块屏幕上（和原来那块不重叠；Dock 显隐只改大小，不算）：记一次
+            if thrownFlight && (hitEdge || (thrownFrame.map { !$0.intersects(b) } ?? false)) {
+                thrownFlight = false
+                remember(.thrownIntoEdge)
             }
             // Dock 是实心的一块：从两边低处横着过来撞到侧面就弹开（从上面掉下来由下面的落地检测接住）
             if let d = w.dock(near: pos), pos.y < d.maxY - 1, pos.x > d.minX, pos.x < d.maxX,
@@ -742,6 +762,7 @@ final class Pet {
     /// 落下来以后的收尾（落在地上、窗口上、同伴头上都走这里）：收起降落伞类的道具、清掉下落中的状态
     func finishFall() {
         fallRolled = false
+        thrownFlight = false
         if parachuting || props.parachute > 0 {
             parachuting = false
             props.parachute = 0
@@ -798,6 +819,7 @@ final class Pet {
     func jump(to target: CGPoint) {
         let g = Pet.gravity
         let apex = max(target.y, pos.y) + 50
+        memory?.noteJump(height: Double(apex - pos.y))
         let vy = sqrt(2 * g * (apex - pos.y))
         let t = vy / g + sqrt(2 * (apex - target.y) / g)
         leaveGround(owned: true)
@@ -819,6 +841,8 @@ final class Pet {
         gestureTime = 0
         gestureDuration = Double.random(in: range)
         noteGestureStarted(g)
+        // 档案计数（按动作名）：只累加内存里的统计，随 30 秒一次的快照存盘，不会每次都写盘
+        memory?.noteGesture(g.name)
         return true
     }
 
@@ -929,6 +953,7 @@ final class Pet {
         hideBehind = nil
         parachuting = false
         fallRolled = false
+        thrownFlight = false
         support = .dragged
         remember(.pickedUp)
         sound(.surprised, intensity: 0.4)
@@ -948,6 +973,8 @@ final class Pet {
             // 轻轻放在窗口侧边旁边：自己伸手扒住
             if vel.length < 350, grabWindowSideIfNear() { return }
             if vel.length > 500 {
+                thrownFlight = true
+                thrownFrame = lastContext?.world.visibleFrame(near: pos)
                 remember(.thrown(speed: Double(vel.length)))
                 sound(.jump, intensity: 0.8)
             }

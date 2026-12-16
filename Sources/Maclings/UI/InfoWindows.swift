@@ -95,15 +95,27 @@ enum InfoPages {
         return t.out
     }
 
-    /// 成长档案：身份、陪伴、性格变化、统计、里程碑
+    /// 成长档案：身份、年龄、陪伴、性格变化、统计、里程碑
     static func profile(_ pet: Pet) -> NSAttributedString {
+        guard let m = pet.memory else { return NSAttributedString() }
+        return profile(memory: m, species: pet.species)
+    }
+
+    /// 只读记忆和物种（自检也用它生成文字和样张）
+    static func profile(memory m: PetMemory, species: PetSpecies) -> NSAttributedString {
         var t = RichText()
-        guard let m = pet.memory else { return t.out }
         let df = DateFormatter()
         df.dateStyle = .medium
         df.timeStyle = .none
         t.title("\(m.identity.name) 的成长档案")
-        t.line("\(pet.species.displayName) · 领养于 \(df.string(from: m.identity.adoptedAt)) · 相处第 \(Int(m.companionDays) + 1) 天", secondary: true)
+        t.line("\(species.displayName) · 第一次见面 \(df.string(from: m.firstMetAt))", secondary: true)
+
+        // 年龄：从第一次见面算起，只是纪念，没有等级
+        let s = m.stats
+        t.heading("年龄")
+        t.line(ageLine(m.ageDays))
+        let estimated = s.trackedSince["activeDays"] != nil
+        t.line("一起开着 App 的日子：\(s.activeDays) 天" + (estimated ? "（升级到 1.0.0 之前的按日记估算，可能偏少）" : ""), secondary: true)
 
         t.heading("现在")
         t.bar("饱  ", m.care.fullness)
@@ -112,7 +124,7 @@ enum InfoPages {
         t.bar("心情", (m.mood + 1) / 2, left: "低", right: "高")
 
         t.heading("性格（和刚领养时比）")
-        let base = pet.species.personality
+        let base = species.personality
         let now = m.personality(from: base)
         func delta(_ a: Double, _ b: Double) -> String {
             let d = b - a
@@ -128,27 +140,57 @@ enum InfoPages {
         t.bar("脾气  ", tr.temper, left: "温和", right: "火爆")
         t.bar("信任你", (tr.ownerTrust + 1) / 2, left: "躲着", right: "黏着")
 
-        let s = m.stats
         t.heading("统计")
         t.line(String(format: "一起待了 %.1f 小时（你在电脑前时醒着 %.1f 小时）", s.companionSeconds / 3600, s.awakeWithOwnerSeconds / 3600))
         t.line("被摸 \(s.pettedCount) 次 · 被戳 \(s.pokedCount) 次 · 被喂 \(s.fedCount) 次 · 喝水 \(s.wateredCount) 次 · 洗澡 \(s.bathedCount) 次")
-        t.line(String(format: "被拎起 %d 次 · 被甩飞 %d 次（最快 %.0f）· 摔晕 %d 次", s.pickedUpCount, s.thrownCount, s.maxThrowSpeed, s.dizzyCount))
-        t.line(String(format: "走了 %.0f 点 · 睡了 %.1f 小时 · 坐鼻涕泡飘起来 %d 次", s.walkedPoints, s.sleptSeconds / 3600, s.bubbleFloats))
+        t.line(String(format: "被拎起 %d 次 · 被甩飞 %d 次（最快 %.0f，撞上屏幕边 %d 次）· 摔晕 %d 次",
+                      s.pickedUpCount, s.thrownCount, s.maxThrowSpeed, s.thrownIntoEdgeCount, s.dizzyCount))
+        let fallGears = s.fallGearCounts.values.reduce(0, +)
+        t.line(String(format: "走了约 %.0f 米 · 睡着 %d 次、一共 %.1f 小时 · 从高处飘下来 %d 次 · 坐鼻涕泡飘起来 %d 次",
+                      s.walkedPoints / MilestoneBook.pointsPerMeter, s.sleepCount, s.sleptSeconds / 3600, fallGears, s.bubbleFloats))
         t.line("聊天 \(s.chats) 句 · 吵架 \(s.quarrels) 次 · 打架 \(s.fights) 次（赢 \(s.fightsWon)）· 和好 \(s.reconciles) 次 · 一起睡 \(s.sleptTogether) 次")
         t.line("站在同伴头上 \(s.stoodOnHeadCount) 次 · 被背 \(s.carriedCount) 次 · 背别人 \(s.carriedOtherCount) 次")
         if !s.appsVisited.isEmpty {
             let top = s.appsVisited.sorted { $0.value > $1.value }.prefix(5).map { "\($0.key)（\($0.value)）" }
             t.line("最常待的窗口：" + top.joined(separator: "、"))
         }
-        let favorite = s.gestureCounts.sorted { $0.value > $1.value }.prefix(3).map(\.key)
+        let favorite = s.gestureCounts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(3)
+            .map { "\(Gesture.special($0.key).displayName)（\($0.value)）" }
         if !favorite.isEmpty { t.line("最常做的动作：" + favorite.joined(separator: "、")) }
+        if let since = s.trackedSince["gestureCounts"] {
+            t.line("睡觉次数、动作次数、撞屏幕边、飘下来这几项从 \(df.string(from: since)) 起才开始记。", secondary: true)
+        }
 
-        t.heading("里程碑")
+        // 里程碑：只是纪念。没发生的显示成问号，不写条件，也不催
+        let reached = Set(m.milestones.map(\.key))
+        let unknown = MilestoneBook.allKeys.filter { !reached.contains($0) }.count
+        // 只写已有几个，不写总数：不像一张要完成的清单
+        t.heading("里程碑（已有 \(m.milestones.count) 个）")
         if m.milestones.isEmpty { t.line("还没有。", secondary: true) }
-        for ms in m.milestones.reversed() {
-            t.line("\(df.string(from: ms.date))  \(ms.note)")
+        for ms in m.milestones.sorted(by: { $0.date > $1.date }) {
+            let when = ms.backfilled == true ? "早于 " + df.string(from: ms.date) : df.string(from: ms.date)
+            let note = MilestoneBook.notes[ms.key] != nil ? MilestoneBook.note(for: ms.key, name: m.identity.name) : ms.note
+            t.line("\(when)  \(note)")
+        }
+        if unknown > 0 {
+            t.line("")
+            t.line(String(repeating: "？ ", count: unknown).trimmingCharacters(in: .whitespaces), secondary: true)
+            t.line("还有 \(unknown) 件事没发生过，慢慢来。", secondary: true)
+        }
+        if m.milestones.contains(where: { $0.backfilled == true }) {
+            t.line("写着\u{201C}早于\u{201D}的是升级时按以前的记录补上的，不知道具体是哪天。", secondary: true)
         }
         return t.out
+    }
+
+    /// "认识 N 天"
+    static func ageLine(_ days: Int) -> String {
+        if days <= 0 { return "今天刚认识。" }
+        if days >= 365 {
+            let y = days / 365, d = days % 365
+            return "认识 \(days) 天了" + (d == 0 ? "（整整 \(y) 年）。" : "（\(y) 年零 \(d) 天）。")
+        }
+        return "认识 \(days) 天了。"
     }
 
     /// 日记：用它自己的文字写的，下面是翻译
