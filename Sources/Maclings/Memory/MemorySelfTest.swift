@@ -128,11 +128,11 @@ enum MemorySelfTest {
             check(m.stats.activeDays == d0 + 2 && m.hasMilestone("day1"), "过了一天：日子 +1，认识满 1 天")
             let day1 = m.milestones.first { $0.key == "day1" }
             check(day1.map { abs($0.date.timeIntervalSince(m.identity.adoptedAt) - 86400) < 0.002 } == true, "认识满 N 天的日期按领养时间精确算")
-            check(m.ageDays == 1 && InfoPages.ageLine(0) == "今天刚认识。" && InfoPages.ageLine(400).contains("1 年零 35 天"), "年龄：认识 \(m.ageDays) 天；文案")
+            check(m.ageDays == 1 && !InfoPages.ageLine(0).contains("0") && InfoPages.ageLine(400).contains("400") && InfoPages.ageLine(400).contains("35"), "年龄：认识 \(m.ageDays) 天；文案")
             // 日记：当天达成的里程碑记一句
             let today = m.milestones(onDay: DiaryWriter.dayKey(clock.t))
             let entry = DiaryWriter.compose(name: "小克", day: "x", today: m.stats, base: m.stats, care: m.care, milestones: today)
-            check(!today.isEmpty && entry.translation.hasPrefix("记一下：") && Language.read(entry.text, in: .base64) != nil,
+            check(!today.isEmpty && entry.translation.contains(MilestoneBook.note(for: today[0].key, name: "小克")) && Language.read(entry.text, in: .base64) != nil,
                   "日记里记一句当天的里程碑：\(entry.translation)")
             store.save()
             let again = MemoryStore(root: root)
@@ -209,7 +209,7 @@ enum MemorySelfTest {
             let page = InfoPages.profile(memory: m, species: SpeciesRegistry.claude)
             let text = page.string
             let total = MilestoneBook.allKeys.count
-            check(text.contains("认识 40 天了") && text.contains("里程碑（已有 \(count) 个）") && text.contains("还有 \(total - count) 件事没发生过") && text.contains("早于") && text.contains("？"),
+            check(text.contains(InfoPages.ageLine(40)) && text.contains("\(count)") && text.contains("\(total - count)") && text.contains(InfoPages.beforeDate("")) && text.contains("？"),
                   "成长档案：年龄、已有 \(count) 个（共 \(total)）、补发标\u{201C}早于\u{201D}、没达成的是问号")
             check(Set(MilestoneBook.allKeys).count == total && MilestoneBook.allKeys.allSatisfy { MilestoneBook.notes[$0] != nil }, "里程碑 key 不重复、都有文案（\(total) 个）")
             renderPNG(page, to: base.appendingPathComponent("profile.png"))

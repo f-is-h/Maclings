@@ -75,8 +75,10 @@ enum DiaryWriter {
         // 里程碑放在最前面，不会被下面的"最多 4 句"截掉；只写一句，不催什么
         if let first = milestones.first {
             let note = MilestoneBook.note(for: first.key, name: name)
-            let more = milestones.count > 1 ? "今天一共有 \(milestones.count) 件值得记住的事。" : ""
-            lines.insert((Utterance(act: .boast, topic: .none, mood: 2, intensity: 1), "记一下：" + note + more), at: 0)
+            let more = milestones.count > 1
+                ? L("今天一共有 \(milestones.count) 件值得记住的事。", " Today had \(milestones.count) memorable things in all.", "今日はおぼえておきたいことが全部で \(milestones.count) 個あった。")
+                : ""
+            lines.insert((Utterance(act: .boast, topic: .none, mood: 2, intensity: 1), L("记一下：", "Note to self: ", "メモ：") + note + more), at: 0)
         }
         let picked = Array(lines.prefix(4))
         let bytes = picked.flatMap { Language.encode($0.0) }
