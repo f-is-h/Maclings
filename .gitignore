@@ -2,3 +2,5 @@
 build/
 .swiftpm/
 .DS_Store
+*.p12
+*-Sparkle-Ed25519.key

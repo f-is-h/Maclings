@@ -1,30 +1,303 @@
 import AppKit
 import ApplicationServices
+import ServiceManagement
 
 /// 食物的名字（和道具层画的四种食物对应）
 enum Props {
-    static let foodNames = ["小鱼干", "饭团", "草莓", "曲奇"]
+    static var foodNames: [String] {
+        [L("小鱼干", "Dried fish", "煮干し"), L("饭团", "Rice ball", "おにぎり"),
+         L("草莓", "Strawberry", "いちご"), L("曲奇", "Cookie", "クッキー")]
+    }
+}
+
+/// 公开的链接（关于、赞助、主页）
+enum Links {
+    static let website = URL(string: "https://maclings.fi5h.xyz")!
+    static let github = URL(string: "https://github.com/f-is-h/Maclings")!
+    static let releases = URL(string: "https://github.com/f-is-h/Maclings/releases")!
+    static let issues = URL(string: "https://github.com/f-is-h/Maclings/issues")!
+    static func sponsor(_ placement: String) -> URL {
+        URL(string: "https://github.com/sponsors/f-is-h?frequency=one-time&metadata_project=maclings&metadata_source=app&metadata_placement=\(placement)")!
+    }
 }
 
 extension AppDelegate {
+    // MARK: - 菜单栏菜单（menuNeedsUpdate 每次打开时调用）
+
+    func buildStatusMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let here = pets.filter { Spaces.shared.isActive($0) }
+
+        // 每只宠物一个子菜单（和右键菜单一样）：它躲在窗口后面、飘在天上时也能照顾到
+        for pet in pets {
+            let it = NSMenuItem(title: pet.name, action: nil, keyEquivalent: "")
+            it.submenu = petMenu(pet, header: false)
+            if !Spaces.shared.isActive(pet) { it.title += L("（在别的桌面）", " (on another desktop)", "（別のデスクトップ）") }
+            menu.addItem(it)
+        }
+        if here.count > 1 {
+            let all = NSMenuItem(title: L("照顾大家", "Care for everyone", "みんなのお世話"), action: nil, keyEquivalent: "")
+            let m = NSMenu()
+            m.addItem(ClosureMenuItem(title: L("分零食", "Hand out snacks", "おやつを配る")) { [weak self] in
+                guard let self else { return }
+                for p in self.pets where Spaces.shared.isActive(p) { self.care(p, EatAction(kind: .random(in: 0..<Props.foodNames.count))) }
+            })
+            m.addItem(ClosureMenuItem(title: L("一起喂水", "Water for everyone", "みんなにお水")) { [weak self] in
+                guard let self else { return }
+                for p in self.pets where Spaces.shared.isActive(p) { self.care(p, DrinkAction()) }
+            })
+            m.addItem(ClosureMenuItem(title: L("一起洗澡", "Bath time for everyone", "みんなでお風呂")) { [weak self] in
+                guard let self else { return }
+                for p in self.pets where Spaces.shared.isActive(p) { self.care(p, BathAction()) }
+            })
+            all.submenu = m
+            menu.addItem(all)
+        }
+        if pets.isEmpty {
+            let empty = NSMenuItem(title: L("桌面上没有宠物，从下面叫它们回来吧", "No pets on the desktop. Call them back below.",
+                                            "デスクトップにペットがいません。下から呼び戻せます"), action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+        }
+        menu.addItem(ClosureMenuItem(title: L("翻译器…", "Translator…", "翻訳機…")) { [weak self] in self?.showTranslator() })
+        menu.addItem(.separator())
+
+        menu.addItem(adoptMenu())
+        menu.addItem(ClosureMenuItem(title: L("召回所有宠物（到这个桌面）", "Call everyone here (this desktop)", "全員をこのデスクトップに呼ぶ")) { [weak self] in
+            guard let self else { return }
+            // 多桌面：顺便把家搬到你现在这个桌面，留在别的桌面上的也一起叫过来
+            Spaces.shared.gatherHere()
+            for pet in self.pets { self.drop(pet) }
+        })
+        menu.addItem(.separator())
+
+        let quiet = ClosureMenuItem(title: L("安静模式", "Quiet mode", "おとなしくモード")) { [weak self] in self?.quietMode.toggle() }
+        quiet.state = quietMode ? .on : .off
+        quiet.toolTip = L("不出声、不爬上爬下、不捣乱，多睡觉。开会时会自动安静。",
+                          "No sounds, no climbing, no mischief, more naps. Turns on by itself during meetings.",
+                          "音を出さず、よじ登らず、いたずらもせず、よく寝ます。会議中は自動でおとなしくなります。")
+        menu.addItem(quiet)
+        menu.addItem(mischiefMenu())
+        menu.addItem(soundMenu())
+        menu.addItem(weatherMenu())
+        menu.addItem(moreSettingsMenu())
+        #if DEBUG
+        if pets.count >= 2 { menu.addItem(showOffMenu()) }
+        menu.addItem(pixelArtMenu())
+        #endif
+        menu.addItem(.separator())
+
+        if Updater.shared.isAvailable {
+            let up = NSMenuItem(title: L("检查更新…", "Check for Updates…", "アップデートを確認…"), action: #selector(checkForUpdates(_:)), keyEquivalent: "")
+            up.target = self
+            menu.addItem(up)
+        }
+        let about = NSMenuItem(title: L("关于 Maclings", "About Maclings", "Maclings について"), action: #selector(showAbout(_:)), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+        menu.addItem(ClosureMenuItem(title: L("赞助 Maclings ♥", "Sponsor Maclings ♥", "Maclings を応援する ♥")) {
+            NSWorkspace.shared.open(Links.sponsor("menu"))
+        })
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: L("退出 Maclings", "Quit Maclings", "Maclings を終了"), action: #selector(quitFromMenu(_:)), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
+    }
+
+    private func adoptMenu() -> NSMenuItem {
+        let add = NSMenuItem(title: L("领养 / 叫回宠物", "Adopt / call back", "迎える・呼び戻す"), action: nil, keyEquivalent: "")
+        let addMenu = NSMenu()
+        let away = store.pets.filter { !$0.isActive }
+        for m in away {
+            let name = m.identity.name
+            addMenu.addItem(ClosureMenuItem(title: L("叫 \(name) 回来", "Call \(name) back", "\(name) を呼び戻す")) { [weak self] in self?.bringOut(m) })
+        }
+        if !away.isEmpty { addMenu.addItem(.separator()) }
+        for species in SpeciesRegistry.all {
+            let n = species.displayName
+            addMenu.addItem(ClosureMenuItem(title: L("领养一只新的 \(n)", "Adopt a new \(n)", "新しい \(n) を迎える")) { [weak self] in self?.adopt(species) })
+        }
+        add.submenu = addMenu
+        return add
+    }
+
+    private func moreSettingsMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: L("更多设置", "More settings", "その他の設定"), action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        m.addItem(loginItem())
+        m.addItem(languageMenu())
+        m.addItem(.separator())
+        m.addItem(homeMenuItem())
+        let homeOnly = ClosureMenuItem(title: L("每个桌面住各自的宠物（切过去会来串门）", "Each desktop has its own pets (they visit when you switch)",
+                                                "デスクトップごとに別のペット（切り替えると遊びに来ます）")) { Spaces.shared.enabled.toggle() }
+        homeOnly.state = Spaces.shared.enabled ? .on : .off
+        m.addItem(homeOnly)
+        m.addItem(stageMenuItem())
+        m.addItem(.separator())
+        m.addItem(permissionsMenu())
+        m.addItem(ClosureMenuItem(title: L("在 Finder 中显示宠物的数据", "Show pet data in Finder", "ペットのデータを Finder で表示")) { [weak self] in
+            guard let self else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([self.store.root])
+        })
+        if Updater.shared.isAvailable {
+            let auto = ClosureMenuItem(title: L("自动检查更新", "Check for updates automatically", "自動でアップデートを確認")) {
+                Updater.shared.automaticallyChecks.toggle()
+            }
+            auto.state = Updater.shared.automaticallyChecks ? .on : .off
+            m.addItem(auto)
+        }
+        item.submenu = m
+        return item
+    }
+
+    // MARK: - 关于、更新
+
+    @objc func showAbout(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
+        let credits = NSMutableAttributedString()
+        let center = NSMutableParagraphStyle()
+        center.alignment = .center
+        func add(_ s: String, link: URL? = nil, secondary: Bool = false) {
+            var a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .paragraphStyle: center,
+                                                    .foregroundColor: secondary ? NSColor.secondaryLabelColor : NSColor.labelColor]
+            if let link { a[.link] = link }
+            credits.append(NSAttributedString(string: s, attributes: a))
+        }
+        add(L("两只住进你 Mac 里的小宠物。没什么用，这就是重点。\n\n", "Two tiny pets that moved into your Mac.\nThey don't do anything useful. That's sort of the point.\n\n",
+              "Mac に住みついた小さなペットたち。\n役には立ちません。そこがいいところ。\n\n"))
+        add(L("网站", "Website", "ウェブサイト"), link: Links.website)
+        add("  ·  ")
+        add("GitHub", link: Links.github)
+        add("  ·  ")
+        add(L("反馈问题", "Report an issue", "不具合を報告"), link: Links.issues)
+        add("  ·  ")
+        add(L("赞助 ♥", "Sponsor ♥", "応援する ♥"), link: Links.sponsor("about"))
+        add("\n\n")
+        add(L("宠物的成长记录存在：\n", "Your pets' memories live in:\n", "ペットの思い出の保存場所：\n"), secondary: true)
+        add((store.root.path as NSString).abbreviatingWithTildeInPath + "\n\n", secondary: true)
+        add(L("粉丝作品。Clawd 属于 Anthropic，Codex 属于 OpenAI，本项目和两家公司都没有关系。",
+              "A fan project. Clawd belongs to Anthropic and Codex belongs to OpenAI. Not affiliated with either company.",
+              "ファン作品です。Clawd は Anthropic、Codex は OpenAI のキャラクターで、本プロジェクトは両社と関係ありません。"), secondary: true)
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    @objc func checkForUpdates(_ sender: Any?) { Updater.shared.check(sender) }
+
+    // MARK: - 开机启动、语言
+
+    /// 登录时启动（SMAppService.mainApp，系统设置的"登录项"里能看到）
+    private func loginItem() -> NSMenuItem {
+        let svc = SMAppService.mainApp
+        let it = ClosureMenuItem(title: L("登录时启动", "Open at login", "ログイン時に開く")) {
+            do {
+                switch svc.status {
+                case .enabled: try svc.unregister()
+                case .requiresApproval: SMAppService.openSystemSettingsLoginItems()
+                default: try svc.register()
+                }
+            } catch {
+                NSApp.activate(ignoringOtherApps: true)
+                let a = NSAlert()
+                a.messageText = L("没能设置登录时启动", "Couldn't set Maclings to open at login", "ログイン時に開く設定ができませんでした")
+                a.informativeText = L("可以在“系统设置 → 通用 → 登录项”里手动添加 Maclings。",
+                                      "You can add Maclings yourself in System Settings → General → Login Items.",
+                                      "「システム設定 → 一般 → ログイン項目」で Maclings を追加できます。") + "\n\n" + error.localizedDescription
+                a.runModal()
+            }
+        }
+        switch svc.status {
+        case .enabled: it.state = .on
+        case .requiresApproval:
+            it.state = .mixed
+            it.title += L("（等你在系统设置里同意）", " (approve in System Settings)", "（システム設定で許可してください）")
+        default: it.state = .off
+        }
+        return it
+    }
+
+    private func languageMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "Language / 语言 / 言語", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        let auto = ClosureMenuItem(title: L("跟随系统", "Same as system", "システムに合わせる") + "（\(Lang.system.nativeName)）") {
+            Lang.override = nil
+        }
+        auto.state = Lang.override == nil ? .on : .off
+        m.addItem(auto)
+        m.addItem(.separator())
+        for l in Lang.allCases {
+            let it = ClosureMenuItem(title: l.nativeName) { Lang.override = l }
+            it.state = Lang.override == l ? .on : .off
+            m.addItem(it)
+        }
+        item.submenu = m
+        return item
+    }
+
+    // MARK: - 系统权限
+
+    private func permissionsMenu() -> NSMenuItem {
+        let perm = NSMenuItem(title: L("系统权限", "Permissions", "システムの権限"), action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        let note = NSMenuItem(title: L("都是可选的：不给也能玩，给了会多一些花样", "All optional. They play fine without these; each one unlocks a few extra tricks.",
+                                       "どれも任意です。なくても遊べて、許可すると少し芸が増えます"), action: nil, keyEquivalent: "")
+        note.isEnabled = false
+        m.addItem(note)
+        m.addItem(.separator())
+        m.addItem(permissionItem(L("辅助功能", "Accessibility", "アクセシビリティ"),
+                                 L("推一下窗口、打字时凑到光标旁边", "nudge windows, sit by your text cursor", "ウインドウを押す、文字カーソルのそばに座る"),
+                                 granted: Permissions.accessibility, request: Permissions.requestAccessibility))
+        m.addItem(permissionItem(L("输入监控", "Input Monitoring", "入力監視"),
+                                 L("你打字时过来看（只记节奏，不记按了什么）", "come watch you type (rhythm only, never which keys)", "タイプ中に見に来る（リズムだけ、キーは記録しません）"),
+                                 granted: Permissions.inputMonitoring, request: Permissions.requestInputMonitoring))
+        m.addItem(permissionItem(L("屏幕录制", "Screen Recording", "画面収録"),
+                                 L("看清前台调度的缩略图（截图不保存）", "see Stage Manager thumbnails clearly (nothing is saved)", "ステージマネージャのサムネイルを見分ける（保存しません）"),
+                                 granted: Permissions.screenRecording, request: Permissions.requestScreenRecording))
+        m.addItem(permissionItem(L("自动化（Finder）", "Automation (Finder)", "オートメーション（Finder）"),
+                                 L("活泼等级「大闹」时推桌面图标，推完推回去", "push desktop icons at the Wild level, then put them back", "「大あばれ」レベルでデスクトップのアイコンを押して戻す"),
+                                 granted: DesktopIcons.shared.canMove, request: { DesktopIcons.shared.requestPermission() }))
+        m.addItem(.separator())
+        m.addItem(ClosureMenuItem(title: L("一次申请全部", "Request all at once", "まとめて許可を求める")) {
+            Permissions.requestAll()
+            DesktopIcons.shared.requestPermission()
+        })
+        perm.submenu = m
+        return perm
+    }
+
+    private func permissionItem(_ name: String, _ use: String, granted: Bool, request: @escaping () -> Void) -> NSMenuItem {
+        let state = granted ? L("已授权", "allowed", "許可済み") : L("点击申请", "click to request", "クリックで申請")
+        let item = ClosureMenuItem(title: "\(name)：\(state)") { if !granted { request() } }
+        item.toolTip = use
+        item.state = granted ? .on : .off
+        // 用途写在第二行，不用把鼠标停上去才知道
+        let text = NSMutableAttributedString(string: "\(name) — \(state)\n", attributes: [.font: NSFont.menuFont(ofSize: 0)])
+        text.append(NSAttributedString(string: use, attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+        item.attributedTitle = text
+        return item
+    }
+
     // MARK: - 每只宠物的右键菜单：照顾、档案、日记（debug 编译里还有摸头、睡觉、做动作、表演）
 
-    func petMenu(_ pet: Pet) -> NSMenu {
+    /// header：第一行加粗显示名字（右键菜单用；菜单栏里当子菜单时父项已经是名字了）
+    func petMenu(_ pet: Pet, header: Bool = true) -> NSMenu {
         let m = NSMenu()
-        // 第一行是名字：同一个物种有好几只时靠它分辨
-        let title = NSMenuItem(title: pet.name, action: nil, keyEquivalent: "")
-        title.attributedTitle = NSAttributedString(string: pet.name, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
-        title.isEnabled = false
-        m.addItem(title)
+        if header {
+            // 第一行是名字：同一个物种有好几只时靠它分辨
+            let title = NSMenuItem(title: pet.name, action: nil, keyEquivalent: "")
+            title.attributedTitle = NSAttributedString(string: pet.name, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
+            title.isEnabled = false
+            m.addItem(title)
+        }
         if let mem = pet.memory {
             let c = mem.care
-            let status = String(format: "饱 %d%% · 不渴 %d%% · 干净 %d%%", Int(c.fullness * 100), Int(c.hydration * 100), Int(c.cleanliness * 100))
+            let f = Int(c.fullness * 100), h = Int(c.hydration * 100), cl = Int(c.cleanliness * 100)
+            let status = L("饱 \(f)% · 不渴 \(h)% · 干净 \(cl)%", "Full \(f)% · Watered \(h)% · Clean \(cl)%", "おなか \(f)% · のど \(h)% · きれい \(cl)%")
             let info = NSMenuItem(title: status, action: nil, keyEquivalent: "")
             info.isEnabled = false
             m.addItem(info)
             m.addItem(.separator())
         }
-        let food = NSMenuItem(title: "喂零食", action: nil, keyEquivalent: "")
+        let food = NSMenuItem(title: L("喂零食", "Give a snack", "おやつをあげる"), action: nil, keyEquivalent: "")
         let foodMenu = NSMenu()
         for (k, name) in Props.foodNames.enumerated() {
             foodMenu.addItem(ClosureMenuItem(title: name) { [weak self, weak pet] in
@@ -34,20 +307,20 @@ extension AppDelegate {
         }
         food.submenu = foodMenu
         m.addItem(food)
-        m.addItem(ClosureMenuItem(title: "喂水") { [weak self, weak pet] in
+        m.addItem(ClosureMenuItem(title: L("喂水", "Give water", "お水をあげる")) { [weak self, weak pet] in
             guard let pet else { return }
             self?.care(pet, DrinkAction())
         })
-        m.addItem(ClosureMenuItem(title: "洗澡") { [weak self, weak pet] in
+        m.addItem(ClosureMenuItem(title: L("洗澡", "Give a bath", "お風呂に入れる")) { [weak self, weak pet] in
             guard let pet else { return }
             self?.care(pet, BathAction())
         })
         m.addItem(.separator())
-        m.addItem(ClosureMenuItem(title: "成长档案…") { [weak self, weak pet] in
+        m.addItem(ClosureMenuItem(title: L("成长档案…", "Profile…", "成長の記録…")) { [weak self, weak pet] in
             guard let pet else { return }
             self?.showProfile(pet)
         })
-        m.addItem(ClosureMenuItem(title: "日记…") { [weak self, weak pet] in
+        m.addItem(ClosureMenuItem(title: L("日记…", "Diary…", "日記…")) { [weak self, weak pet] in
             guard let pet else { return }
             self?.showDiary(pet)
         })
@@ -75,10 +348,15 @@ extension AppDelegate {
         }
         #endif
         m.addItem(.separator())
-        m.addItem(ClosureMenuItem(title: "送 \(pet.name) 回家") { [weak pet] in
+        // 不叫"回家"：小组件之家里的"回家睡觉"才是回家。这里是从桌面上收起来，记忆都在，随时能叫回来
+        let rest = ClosureMenuItem(title: L("让 \(pet.name) 先去休息（收起来）", "Let \(pet.name) take a break (hide)", "\(pet.name) をひと休みさせる（しまう）")) { [weak pet] in
             guard let pet else { return }
             pet.onRemove?(pet)
-        })
+        }
+        rest.toolTip = L("从桌面上收起来，记忆都还在。从菜单栏“领养 / 叫回宠物”叫回来。",
+                         "Takes it off the desktop. Its memories stay; call it back from “Adopt / call back” in the menu bar.",
+                         "デスクトップからしまいます。思い出は残ります。メニューバーの「迎える・呼び戻す」から呼び戻せます。")
+        m.addItem(rest)
         return m
     }
 
@@ -107,12 +385,17 @@ extension AppDelegate {
     }
     #endif
 
-    /// 照顾：宠物站稳了才能吃喝洗澡；正在和同伴做事时先打断
-    func care(_ pet: Pet, _ action: PetAction) {
+    /// 照顾：宠物站稳了才能吃喝洗澡；正在和同伴做事时先打断。
+    /// 在空中、坐在鼻涕泡上飘着、被拎着：先叫下来（戳破泡泡），等落了地再做，最多等 8 秒
+    func care(_ pet: Pet, _ action: PetAction, tries: Int = 0) {
         guard pet.isAlive else { return }
         if !pet.isGrounded || pet.isCarried {
-            // 在空中、飘着：先叫下来
-            pet.popBubble()
+            if tries == 0 { pet.popBubble() }
+            guard tries < 16 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak pet] in
+                guard let self, let pet, self.pets.contains(where: { $0 === pet }) else { return }
+                self.care(pet, action, tries: tries + 1)
+            }
             return
         }
         pet.session?.end()
@@ -122,19 +405,19 @@ extension AppDelegate {
     // MARK: - 窗口
 
     func showTranslator() {
-        let w = window("translator", title: "翻译器", size: CGSize(width: 520, height: 600))
+        let w = window("translator", title: L("翻译器", "Translator", "翻訳機"), size: CGSize(width: 520, height: 600))
         w.show(InfoPages.translator(), scrollToEnd: true)
         ChatLog.shared.onAppend = { [weak w] _ in w?.update(InfoPages.translator(), scrollToEnd: true) }
     }
 
     func showProfile(_ pet: Pet) {
-        window("profile-\(pet.id)", title: "\(pet.name) 的成长档案").show(InfoPages.profile(pet))
+        window("profile-\(pet.id)", title: L("\(pet.name) 的成长档案", "\(pet.name)'s profile", "\(pet.name) の成長の記録")).show(InfoPages.profile(pet))
     }
 
     func showDiary(_ pet: Pet) {
         guard let mem = pet.memory else { return }
         // 今天还没过完：先给一篇预览
-        let preview = DiaryWriter.compose(name: pet.name, day: diaryDay + "（今天，还没写完）", today: mem.stats,
+        let preview = DiaryWriter.compose(name: pet.name, day: diaryDay + L("（今天，还没写完）", " (today, still writing)", "（今日・書きかけ）"), today: mem.stats,
                                           base: diaryBase[mem.id] ?? mem.stats, care: mem.care)
         let text = NSMutableAttributedString(attributedString: InfoPages.diary(pet))
         var t = RichText()
@@ -142,7 +425,7 @@ extension AppDelegate {
         t.mono(preview.text)
         t.line(preview.translation)
         text.append(t.out)
-        window("diary-\(pet.id)", title: "\(pet.name) 的日记").show(text)
+        window("diary-\(pet.id)", title: L("\(pet.name) 的日记", "\(pet.name)'s diary", "\(pet.name) の日記")).show(text)
     }
 
     @discardableResult
@@ -166,14 +449,15 @@ extension AppDelegate {
     // MARK: - 声音
 
     func soundMenu() -> NSMenuItem {
-        let item = NSMenuItem(title: "声音", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: L("声音", "Sound", "サウンド"), action: nil, keyEquivalent: "")
         let m = NSMenu()
         let e = SoundEngine.shared
-        let on = ClosureMenuItem(title: "开启声音") { e.enabled.toggle() }
+        let on = ClosureMenuItem(title: L("开启声音", "Sound on", "音を出す")) { e.enabled.toggle() }
         on.state = e.enabled ? .on : .off
         m.addItem(on)
         m.addItem(.separator())
-        for (name, v) in [("很小声", Float(0.015)), ("小声", 0.05), ("中等", 0.15), ("大声", 0.4)] {
+        for (name, v) in [(L("很小声", "Very quiet", "とても小さく"), Float(0.015)), (L("小声", "Quiet", "小さく"), 0.05),
+                          (L("中等", "Medium", "ふつう"), 0.15), (L("大声", "Loud", "大きく"), 0.4)] {
             let it = ClosureMenuItem(title: name) { e.volume = v }
             it.state = abs(e.volume - v) < 0.01 ? .on : .off
             m.addItem(it)
@@ -185,7 +469,7 @@ extension AppDelegate {
     // MARK: - 活泼等级
 
     func mischiefMenu() -> NSMenuItem {
-        let item = NSMenuItem(title: "活泼等级", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: L("活泼等级", "Mischief level", "やんちゃ度"), action: nil, keyEquivalent: "")
         let m = NSMenu()
         for lv in Mischief.levels {
             let it = ClosureMenuItem(title: "\(lv.name)：\(lv.note)") {
@@ -223,14 +507,17 @@ extension AppDelegate {
     /// 让宠物把桌面上的一个小组件当家（门和装饰挂在小组件下沿）。默认开
     func homeMenuItem() -> NSMenuItem {
         let n = Homes.shared.totalDecor
-        let title = n > 0 ? "小组件之家（已经挂了 \(n) 样）" : "小组件之家"
+        let base = L("小组件之家", "Widget homes", "ウィジェットのおうち")
+        let title = n > 0 ? base + L("（已经挂了 \(n) 样）", " (\(n) decorations so far)", "（飾り \(n) 個）") : base
         let it = ClosureMenuItem(title: title) { [weak self] in
             Homes.enabled.toggle()
             // 关掉时在家里的先出来
             if !Homes.enabled { self?.pets.forEach { if $0.atHome || $0.ropeX != nil { $0.brain.cancel($0) } } }
         }
         it.state = Homes.enabled ? .on : .off
-        it.toolTip = "每只宠物各把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件或下面的装饰被窗口挡住时不回家。"
+        it.toolTip = L("每只宠物各把桌面上的一个小组件当家：门开在小组件下沿，顺着绳梯爬上去睡觉，每天往家外面挂一样装饰。小组件或下面的装饰被窗口挡住时不回家。",
+                       "Each pet moves into one of your desktop widgets: a door under the widget, a rope ladder up to bed, and a new decoration every day. They skip going home when a window covers it.",
+                       "ペットがそれぞれデスクトップのウィジェットをおうちにします。ウィジェットの下にドア、なわばしごで登って寝て、毎日ひとつ飾りが増えます。ウインドウで隠れているときは帰りません。")
         return it
     }
 
@@ -239,13 +526,15 @@ extension AppDelegate {
     /// 前台调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
     func stageMenuItem() -> NSMenuItem {
         let c = StageCalibrator.shared
-        var title = "让宠物看清前台调度的缩略图"
-        if c.enabled && !c.hasPermission { title += "（等待屏幕录制权限）" }
+        var title = L("让宠物看清前台调度的缩略图", "Let pets see Stage Manager thumbnails", "ステージマネージャのサムネイルを見分ける")
+        if c.enabled && !c.hasPermission { title += L("（等待屏幕录制权限）", " (waiting for Screen Recording)", "（画面収録の許可待ち）") }
         let it = ClosureMenuItem(title: title) {
             if c.enabled { c.enabled = false } else { c.enable() }
         }
         it.state = c.enabled ? .on : .off
-        it.toolTip = "需要屏幕录制权限：只截前台调度缩略图那一小块，用来量出它斜着的顶边，让宠物站得更准。截图不保存、不上传。"
+        it.toolTip = L("需要屏幕录制权限：只截前台调度缩略图那一小块，用来量出它斜着的顶边，让宠物站得更准。截图不保存、不上传。",
+                       "Needs Screen Recording: it only captures the small Stage Manager strip to measure the slanted thumbnail tops so pets stand on them properly. Nothing is saved or uploaded.",
+                       "画面収録が必要です：ステージマネージャの小さな領域だけを撮って、斜めのサムネイルの上辺を測り、ペットがきちんと立てるようにします。保存もアップロードもしません。")
         return it
     }
 
@@ -628,13 +917,13 @@ extension AppDelegate {
         let wx = Weather.shared
         let item = NSMenuItem(title: wx.summary, action: nil, keyEquivalent: "")
         let m = NSMenu()
-        let on = ClosureMenuItem(title: "按天气换装") { wx.enabled.toggle() }
+        let on = ClosureMenuItem(title: L("按天气换装", "Dress for the weather", "天気に合わせて着替える")) { wx.enabled.toggle() }
         on.state = wx.enabled ? .on : .off
         m.addItem(on)
         m.addItem(.separator())
         let cur = wx.city
         for c in Weather.presets {
-            let it = ClosureMenuItem(title: c.name) { wx.city = c }
+            let it = ClosureMenuItem(title: Weather.displayName(c)) { wx.city = c }
             it.state = c == cur ? .on : .off
             m.addItem(it)
         }
@@ -643,9 +932,10 @@ extension AppDelegate {
             it.state = .on
             m.addItem(it)
         }
-        m.addItem(ClosureMenuItem(title: "其他城市…") { Self.askCity() })
+        m.addItem(ClosureMenuItem(title: L("其他城市…", "Other city…", "ほかの都市…")) { Self.askCity() })
         m.addItem(.separator())
-        let note = NSMenuItem(title: "天气数据来自 Open-Meteo，只发送城市的经纬度", action: nil, keyEquivalent: "")
+        let note = NSMenuItem(title: L("天气数据来自 Open-Meteo，只发送城市的经纬度", "Weather from Open-Meteo. Only the city's coordinates are sent.",
+                                       "天気は Open-Meteo から。送るのは都市の緯度経度だけです"), action: nil, keyEquivalent: "")
         note.isEnabled = false
         m.addItem(note)
         item.submenu = m
@@ -656,22 +946,29 @@ extension AppDelegate {
     static func askCity() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "输入城市名"
-        alert.informativeText = "中文、日文、英文都可以，例如：横滨、Kyoto、London"
+        alert.messageText = L("输入城市名", "Enter a city", "都市名を入力")
+        alert.informativeText = L("中文、日文、英文都可以，例如：横滨、Kyoto、London", "Any language works, e.g. Yokohama, 京都, London",
+                                  "日本語・英語・中国語どれでも OK。例：横浜、Kyoto、London")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         alert.accessoryView = field
-        alert.addButton(withTitle: "确定")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("确定", "OK", "OK"))
+        alert.addButton(withTitle: L("取消", "Cancel", "キャンセル"))
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let name = field.stringValue.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        Weather.lookup(name) { city in
-            if let city {
+        Weather.lookup(name) { result in
+            switch result {
+            case .found(let city):
                 Weather.shared.city = city
-            } else {
+            case .notFound, .failed:
                 let a = NSAlert()
-                a.messageText = "没有找到“\(name)”"
+                if case .failed = result {
+                    a.messageText = L("没能连上天气服务", "Couldn't reach the weather service", "天気サービスにつながりませんでした")
+                    a.informativeText = L("检查一下网络，过一会儿再试。", "Check your connection and try again in a bit.", "ネットワークを確認して、少ししてからもう一度どうぞ。")
+                } else {
+                    a.messageText = L("没有找到“\(name)”", "Couldn't find “\(name)”", "「\(name)」が見つかりませんでした")
+                }
                 a.runModal()
             }
         }

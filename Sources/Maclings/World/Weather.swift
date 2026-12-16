@@ -35,6 +35,18 @@ final class Weather {
         City(name: "首尔", lat: 37.5665, lon: 126.9780),
     ]
 
+    /// 城市在当前界面语言里的名字：预设城市按坐标认（存的名字是中文），其他城市用地名搜索时的名字
+    static func displayName(_ c: City) -> String {
+        let names: [String: (String, String)] = [
+            "东京": ("Tokyo", "東京"), "大阪": ("Osaka", "大阪"), "札幌": ("Sapporo", "札幌"), "福冈": ("Fukuoka", "福岡"),
+            "那霸": ("Naha", "那覇"), "上海": ("Shanghai", "上海"), "北京": ("Beijing", "北京"), "台北": ("Taipei", "台北"),
+            "首尔": ("Seoul", "ソウル"),
+        ]
+        guard let p = presets.first(where: { abs($0.lat - c.lat) < 0.01 && abs($0.lon - c.lon) < 0.01 }),
+              let n = names[p.name] else { return c.name }
+        return L(p.name, n.0, n.1)
+    }
+
     private(set) var real: Now?
     /// 调试菜单 / 环境变量假装的天气，优先于真实值
     var fake: Now? { didSet { onChange?() } }
@@ -129,18 +141,21 @@ final class Weather {
     }
 
     /// 按名字查城市（Open-Meteo 的地名搜索），回调在主线程
-    static func lookup(_ name: String, done: @escaping (City?) -> Void) {
+    enum LookupResult { case found(City), notFound, failed }
+
+    static func lookup(_ name: String, done: @escaping (LookupResult) -> Void) {
         var u = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
         u.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "count", value: "1"),
-                        URLQueryItem(name: "language", value: "zh")]
-        URLSession.shared.dataTask(with: u.url!) { data, _, _ in
+                        URLQueryItem(name: "language", value: Lang.current.rawValue)]
+        URLSession.shared.dataTask(with: u.url!) { data, _, error in
             var city: City?
             if let data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let r = (obj["results"] as? [[String: Any]])?.first,
                let lat = (r["latitude"] as? NSNumber)?.doubleValue, let lon = (r["longitude"] as? NSNumber)?.doubleValue {
                 city = City(name: (r["name"] as? String) ?? name, lat: lat, lon: lon)
             }
-            DispatchQueue.main.async { done(city) }
+            let result: LookupResult = city.map { .found($0) } ?? (data == nil || error != nil ? .failed : .notFound)
+            DispatchQueue.main.async { done(result) }
         }.resume()
     }
 
@@ -154,8 +169,18 @@ final class Weather {
     var cold: Bool { now.map { $0.temp <= 8 || $0.sky == .snow } ?? false }
 
     var summary: String {
-        guard let n = now else { return enabled ? "天气：还没取到" : "天气：已关闭" }
-        let sky = ["clear": "晴", "cloudy": "多云", "fog": "雾", "rain": "雨", "snow": "雪", "thunder": "雷雨"][n.sky.rawValue] ?? ""
-        return "天气：\(fake != nil ? "（假装）" : city.name) \(sky) \(Int(n.temp.rounded()))°C"
+        let head = L("天气：", "Weather: ", "天気：")
+        guard let n = now else { return head + (enabled ? L("还没取到", "not yet", "取得中") : L("已关闭", "off", "オフ")) }
+        let sky: String
+        switch n.sky.rawValue {
+        case "clear": sky = L("晴", "clear", "晴れ")
+        case "cloudy": sky = L("多云", "cloudy", "くもり")
+        case "fog": sky = L("雾", "foggy", "霧")
+        case "rain": sky = L("雨", "rain", "雨")
+        case "snow": sky = L("雪", "snow", "雪")
+        case "thunder": sky = L("雷雨", "thunderstorm", "雷雨")
+        default: sky = ""
+        }
+        return head + "\(fake != nil ? "（假装）" : Self.displayName(city)) \(sky) \(Int(n.temp.rounded()))°C"
     }
 }

@@ -105,25 +105,60 @@ enum Gesture: Hashable {
         }
     }
 
-    /// 菜单里显示的中文名
+    /// 菜单 / 成长档案里显示的名字（跟随界面语言）
     var displayName: String {
-        let names: [String: String] = [
-            // 通用意图
-            "wave": "挥手", "cheer": "欢呼", "excited": "兴奋", "think": "思考", "idea": "想到了",
-            "lookAround": "东张西望", "facepalm": "捂脸", "sad": "难过", "talk": "说话",
-            "laugh": "大笑", "angry": "生气跺脚", "punch": "出拳", "hurt": "被打中",
-            "coverEars": "捂耳朵", "peace": "剪刀手", "putOn": "戴上", "takeOff": "摘下", "eat": "吃东西", "drink": "喝水", "bathe": "搓澡",
-            "shakeDry": "甩干", "yawn": "打哈欠", "stretch": "伸懒腰", "sulk": "生闷气",
-            "peekBack": "偷偷回头看", "confused": "歪头不解", "scared": "害怕发抖",
-            "reclineReach": "半躺伸手（亚当）", "flyReach": "飞来伸手（上帝）",
-            // 物种特写
-            "breakdance": "霹雳舞", "confetti": "撒彩带", "dance": "跳舞", "desktop": "敲台式电脑",
-            "hula": "草裙舞", "laptop": "敲笔记本", "meditate": "打坐", "point": "指一指",
-            "spark": "冒火花", "sway": "摇摆", "turnAround": "转身",
-            "tapFoot": "不耐烦地点脚", "kick": "踢一脚", "march": "踏步", "tiptoe": "踮脚张望", "paw": "刨地",
-            "guitar": "弹电吉他",
-        ]
-        return names[name] ?? name
+        let n = name
+        // 通用意图
+        switch n {
+        case "wave": return L("挥手", "Wave", "手をふる")
+        case "cheer": return L("欢呼", "Cheer", "バンザイ")
+        case "excited": return L("兴奋", "Excited", "わくわく")
+        case "think": return L("思考", "Think", "考える")
+        case "idea": return L("想到了", "Idea", "ひらめいた")
+        case "lookAround": return L("东张西望", "Look around", "きょろきょろ")
+        case "facepalm": return L("捂脸", "Facepalm", "顔をおおう")
+        case "sad": return L("难过", "Sad", "しょんぼり")
+        case "talk": return L("说话", "Talk", "おしゃべり")
+        case "laugh": return L("大笑", "Laugh", "大笑い")
+        case "angry": return L("生气跺脚", "Stomp angrily", "怒ってじだんだ")
+        case "punch": return L("出拳", "Punch", "パンチ")
+        case "hurt": return L("被打中", "Get hit", "やられた")
+        case "coverEars": return L("捂耳朵", "Cover ears", "耳をふさぐ")
+        case "peace": return L("剪刀手", "Peace sign", "ピース")
+        case "putOn": return L("戴上", "Put on", "つける")
+        case "takeOff": return L("摘下", "Take off", "はずす")
+        case "eat": return L("吃东西", "Eat", "もぐもぐ")
+        case "drink": return L("喝水", "Drink", "おみずを飲む")
+        case "bathe": return L("搓澡", "Scrub", "ごしごし洗う")
+        case "shakeDry": return L("甩干", "Shake dry", "ぶるぶる乾かす")
+        case "yawn": return L("打哈欠", "Yawn", "あくび")
+        case "stretch": return L("伸懒腰", "Stretch", "のびのび")
+        case "sulk": return L("生闷气", "Sulk", "ぷんすか")
+        case "peekBack": return L("偷偷回头看", "Peek back", "こっそり振り返る")
+        case "confused": return L("歪头不解", "Head tilt", "首をかしげる")
+        case "scared": return L("害怕发抖", "Tremble", "こわくてぷるぷる")
+        case "reclineReach": return L("半躺伸手（亚当）", "Reclining reach (Adam)", "寝そべって手をのばす（アダム）")
+        case "flyReach": return L("飞来伸手（上帝）", "Flying reach (God)", "飛んで手をのばす（神さま）")
+        // 物种特写
+        case "breakdance": return L("霹雳舞", "Breakdance", "ブレイクダンス")
+        case "confetti": return L("撒彩带", "Confetti", "紙ふぶき")
+        case "dance": return L("跳舞", "Dance", "ダンス")
+        case "desktop": return L("敲台式电脑", "Type on desktop", "デスクトップPCをカタカタ")
+        case "hula": return L("草裙舞", "Hula", "フラダンス")
+        case "laptop": return L("敲笔记本", "Type on laptop", "ノートPCをカタカタ")
+        case "meditate": return L("打坐", "Meditate", "めいそう")
+        case "point": return L("指一指", "Point", "ゆびさし")
+        case "spark": return L("冒火花", "Sparks", "ぱちぱち火花")
+        case "sway": return L("摇摆", "Sway", "ゆらゆら")
+        case "turnAround": return L("转身", "Turn around", "くるっと回る")
+        case "tapFoot": return L("不耐烦地点脚", "Impatient foot tap", "いらいら足ぶみ")
+        case "kick": return L("踢一脚", "Kick", "ひとけり")
+        case "march": return L("踏步", "March", "足ぶみ")
+        case "tiptoe": return L("踮脚张望", "Tiptoe peek", "つま先立ちでのぞく")
+        case "paw": return L("刨地", "Paw the ground", "地面をほりほり")
+        case "guitar": return L("弹电吉他", "Play electric guitar", "エレキギターをひく")
+        default: return n
+        }
     }
 }
 

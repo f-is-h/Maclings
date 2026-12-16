@@ -81,12 +81,12 @@ enum InfoPages {
     /// 翻译器：它们说过的话，原文 + 翻译
     static func translator() -> NSAttributedString {
         var t = RichText()
-        t.title("翻译器")
-        t.line("它们之间说的话人类读不懂：Claude 用摩斯码，Codex 用二进制。这里是翻译。", secondary: true)
+        t.title(L("翻译器", "Translator", "ほんやく"))
+        t.line(L("它们之间说的话人类读不懂：Clawd 用摩斯码，Codex 用二进制。这里是翻译。", "Humans can't read what they say to each other: Clawd uses Morse code, Codex uses binary. Here's the translation.", "ふたりの会話は人間には読めません。Clawd はモールス信号、Codex は2進数で話します。ここでほんやくします。"), secondary: true)
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
         let entries = ChatLog.shared.entries
-        if entries.isEmpty { t.line("\n还没有说过话。") }
+        if entries.isEmpty { t.line(L("\n还没有说过话。", "\nNothing said yet.", "\nまだ何も話していません。")) }
         for e in entries {
             t.heading("\(f.string(from: e.date))  \(e.speaker) → \(e.listener)")
             t.mono(e.text)
@@ -155,9 +155,9 @@ enum InfoPages {
     static func diary(_ pet: Pet) -> NSAttributedString {
         var t = RichText()
         guard let m = pet.memory else { return t.out }
-        t.title("\(m.identity.name) 的日记")
-        t.line("每天一篇，用它自己的文字写（Base64），下面是翻译。", secondary: true)
-        if m.diary.isEmpty { t.line("\n还没有写过日记。今天结束时会写第一篇。") }
+        t.title(L("\(m.identity.name) 的日记", "\(m.identity.name)'s Diary", "\(m.identity.name) の日記"))
+        t.line(L("每天一篇，用它自己的文字写（Base64），下面是翻译。", "One entry a day, written in its own script (Base64). Translation below.", "1日1ページ、ふたり自身の文字（Base64）で書きます。下はほんやく。"), secondary: true)
+        if m.diary.isEmpty { t.line(L("\n还没有写过日记。今天结束时会写第一篇。", "\nNo diary yet. The first entry gets written at the end of today.", "\nまだ日記はありません。今日の終わりに最初の1ページを書きます。")) }
         for d in m.diary.reversed() {
             t.heading(d.day)
             t.mono(d.text)

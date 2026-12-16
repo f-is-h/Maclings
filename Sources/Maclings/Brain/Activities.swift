@@ -316,9 +316,9 @@ final class ComplainAction: PetAction {
         duration = max(voiced, Double(text.count) * 0.04 + 0.6) + 1.2
         pet.speech = SpeechState(text: text, shown: 0, age: 0, mood: -1)
         pet.playGesture(.intent(.sad))
-        ChatLog.shared.append(.init(date: Date(), speaker: pet.name, listener: "主人", text: text,
+        ChatLog.shared.append(.init(date: Date(), speaker: pet.name, listener: L("主人", "Human", "ご主人"), text: text,
                                     script: pet.species.script,
-                                    translation: Language.translate(u, speaker: pet.name, listener: "主人")))
+                                    translation: Language.translate(u, speaker: pet.name, listener: L("主人", "Human", "ご主人"))))
     }
 
     func update(_ pet: Pet, _ ctx: BrainContext, dt: Double) -> Bool {
