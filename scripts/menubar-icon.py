@@ -715,9 +715,9 @@ def h_frames():
     k['work'] = k_work(True, True)
     anim['k']['work'] = [('work-1', 140), ('work-2', 140), ('work-1', 140), ('work-2', 140), ('work', 0)]
 
-    k['quiet-1'] = h_k(eyes='closed', alpha=0.8)
-    k['quiet-2'] = h_k(eyes='closed', alpha=0.65)
-    k['quiet'] = h_k(eyes='closed', alpha=0.45)
+    k['quiet-1'] = h_k(eyes='closed', alpha=0.9)
+    k['quiet-2'] = h_k(eyes='closed', alpha=0.82)
+    k['quiet'] = h_k(eyes='closed', alpha=0.75)
     anim['k']['quiet'] = [('quiet-1', 220), ('quiet-2', 220), ('quiet', 0)]
 
     # ---- Codex（没有手；干活时两侧冒出两只小手，和脑袋隔 1 格）
@@ -754,9 +754,9 @@ def h_frames():
     x['work'] = x_work(True, True)
     anim['x']['work'] = [('work-1', 140), ('work-2', 140), ('work-1', 140), ('work-2', 140), ('work', 0)]
 
-    x['quiet-1'] = h_x(face='--', alpha=0.8)
-    x['quiet-2'] = h_x(face='--', alpha=0.65)
-    x['quiet'] = h_x(face='--', alpha=0.45)
+    x['quiet-1'] = h_x(face='--', alpha=0.9)
+    x['quiet-2'] = h_x(face='--', alpha=0.82)
+    x['quiet'] = h_x(face='--', alpha=0.75)
     anim['x']['quiet'] = [('quiet-1', 220), ('quiet-2', 220), ('quiet', 0)]
 
     for p, d in (('k', k), ('x', x)):

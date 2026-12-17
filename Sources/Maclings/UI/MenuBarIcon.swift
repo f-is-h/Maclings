@@ -53,7 +53,9 @@ final class MenuBarIcon {
         guard checkCountdown <= 0 else { return }
         checkCountdown = 1
 
-        let ownerQuiet = quiet || unseen || pets.contains { world.isFullscreen(near: $0.pos) }
+        // 只有开会和安静模式算“安静”。全屏时菜单栏本来就藏起来了，锁屏、熄屏时也没人看，
+        // 这些情况下照常按宠物的状态走（只是不播动画），免得图标老是灰着
+        let ownerQuiet = quiet
         var raw: [String: State] = [:]
         for pet in pets {
             let p = pet.species.id == "codex" ? "x" : "k"
@@ -173,20 +175,23 @@ final class MenuBarIcon {
             let v = Int(c) - 48
             return v <= 0 ? 0 : v >= 9 ? 255 : UInt8(v * 255 / 10)
         }
-        let im = NSImage(size: NSSize(width: w, height: h))
+        // 宠物是从格子底边探头的，身体压在 18pt 的下半截，按 18pt 居中会显得比别的图标低。
+        // 底下补 4pt 透明，整体往上挪 2pt，身体就落在菜单栏中线附近（所有帧都一样补，换帧不会跳）
+        let pad = 4, fh = h + pad
+        let im = NSImage(size: NSSize(width: w, height: fh))
         for scale in [1, 2] {
-            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w * scale, pixelsHigh: h * scale,
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w * scale, pixelsHigh: fh * scale,
                                              bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                              colorSpaceName: .deviceRGB, bytesPerRow: w * scale * 4, bitsPerPixel: 32),
                   let buf = rep.bitmapData else { continue }
-            for y in 0..<(h * scale) {
+            for y in 0..<(fh * scale) {
                 for x in 0..<(w * scale) {
-                    let a = alpha[(y / scale) * w + x / scale]
+                    let a = y / scale < h ? alpha[(y / scale) * w + x / scale] : 0
                     let o = (y * w * scale + x) * 4
                     buf[o] = 0; buf[o + 1] = 0; buf[o + 2] = 0; buf[o + 3] = a   // 预乘：黑色 RGB 恒为 0
                 }
             }
-            rep.size = NSSize(width: w, height: h)
+            rep.size = NSSize(width: w, height: fh)
             im.addRepresentation(rep)
         }
         im.isTemplate = true
