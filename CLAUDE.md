@@ -1,6 +1,6 @@
 # Maclings
 
-macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没有实用功能，只负责可爱和调皮。
+macOS 桌面宠物（Swift，macOS 14+，SwiftPM，唯一的第三方依赖是自动更新用的 Sparkle）。没有实用功能，只负责可爱和调皮。
 完整的架构、扩展步骤、参数和踩坑记录见 `docs/DEVELOPMENT.md`，动手前先读相关章节。
 
 ## 约定
@@ -10,6 +10,7 @@ macOS 桌面宠物（Swift，macOS 14+，SwiftPM，无第三方依赖）。没�
 - 整段动作 `Gesture` 分两类：`.intent(Intent)` 是行为层按含义调用的通用意图（挥手、出拳、吃东西……）；`.special("名字")` 是物种独有的特写（草裙舞、敲电脑……）。绘制器在 `gestures` 里声明会哪些，行为层通过 `pet.playGesture` 调用，并处理"这个物种不会"的情况。
 - 被动状态（`Stance` 里的 dragged / air / carried / floating）是用户或同伴强加的，每个物种都必须能画。
 - 道具、对话气泡、被背的同伴都按挂载点 `PetAnchors` 放，不要在道具代码里判断物种。
+- 界面三种语言（简体中文、英文、日文，1.0.0）：用户能看到的文字一律写成 `L("中文", "English", "日本語")`（`Core/L10n.swift`），三种都要写；翻译器台词在 `Social/Phrasebook.swift`（中文）、`PhrasebookEN.swift`、`PhrasebookJA.swift`，结构一一对应。运行日志和调试文案只写中文。调试时 `MACLINGS_LANG=en` / `ja` 临时切换语言。
 - 不让用户直接给宠物下命令：直接触发行为的入口（"表演"菜单、"摸摸头""去睡觉吧"之类）只在调试模式出现，用 `#if DEBUG` 包住，不要用运行时的 `if DebugMode.enabled`（那样菜单文字还会进发布的二进制）。照顾类（喂食、喂水、洗澡）和查看类（档案、日记、翻译器）可以正常给。
 - 调试模式只看编译配置：debug 编译恒开，release 编译恒关，没有运行时开关。开发用的 `MACLINGS_` 环境变量一律通过 `DevEnv` 读（只在 `#if DEBUG` 下存在），新加的读取处也要包在 `#if DEBUG` 里，只给调试用的整个文件也包起来；release 编译不过就说明漏了。
 - 性格差异用 `Personality.weights` 表达（`"行为key"` 或 `"gesture.<名字>"`），不要在行为里判断物种。
@@ -54,4 +55,5 @@ swiftc -O -o .build/probe scripts/probe.swift && .build/probe   # 探针：位�
 - v0.2.0：两只之间的物理和交流、成长和照顾、音效、鼻涕泡。
 - v0.3.0：爬墙、倒挂、降落伞、坐边、探头、站不稳、捉迷藏、窗口事件、全屏、对主人的信任。
 - v0.4.0：电脑状态、天气换装、系统事件、键盘感知、多桌面、使坏推下窗口、戴东西的过程、Codex 按距离迈步。
+- v1.0.0：第一个公开版。三语界面、Sparkle 自动更新（发版步骤见 `docs/RELEASING.md`）、关于和赞助、欢迎窗、登录时启动、菜单整理。
 - v0.5.0：Codex 像素感、活泼等级、动外部的东西（桌面图标、Dock、窗口、小组件）、省电、运行日志、动作片。

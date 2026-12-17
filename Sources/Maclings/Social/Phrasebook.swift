@@ -1,6 +1,6 @@
 import Foundation
 
-// 翻译器的词库：把 Utterance 翻成口语化、有性格的中文。
+// 翻译器的词库：把 Utterance 翻成口语化、有性格的话。中文在这个文件，英文 PhrasebookEN.swift、日文 PhrasebookJA.swift（1.0.0）。
 // 选句规则：先按 act → topic → 情绪档位找到一组说法，再用变体字节挑一句；
 // 语气标签（小声、气鼓鼓……）按 mood、intensity 和变体字节挑。所以同一句话的翻译是确定的。
 // "{L}" 会换成听者的名字。不要在这里写死任何物种的名字。
@@ -13,7 +13,11 @@ enum Phrasebook {
         text = adjustPunctuation(text, act: u.act, mood: u.mood, intensity: u.intensity)
         let tones = toneTags(u)
         let tone = tones.isEmpty ? "" : tones[(v / 7) % tones.count]
-        return tone.isEmpty ? "\(speaker)：\(text)" : "\(speaker)（\(tone)）：\(text)"
+        switch Lang.current {
+        case .zh: return tone.isEmpty ? "\(speaker)：\(text)" : "\(speaker)（\(tone)）：\(text)"
+        case .en: return PhrasebookEN.format(speaker: speaker, tone: tone, text: text)
+        case .ja: return PhrasebookJA.format(speaker: speaker, tone: tone, text: text)
+        }
     }
 
     /// 这句话（含变体）选中的那条原始说法，不带名字和语气
@@ -22,8 +26,34 @@ enum Phrasebook {
         return lines[Int(u.variant) % lines.count]
     }
 
-    /// 某句话所有可能的说法（自检用来统计多样性）
+    /// 某句话所有可能的说法（按当前界面语言；自检用来统计多样性）
     static func candidates(_ u: Utterance) -> [String] {
+        switch Lang.current {
+        case .zh: return candidatesZH(u)
+        case .en: return PhrasebookEN.candidates(u)
+        case .ja: return PhrasebookJA.candidates(u)
+        }
+    }
+
+    /// 语气标签（按当前界面语言），空数组表示不加
+    static func toneTags(_ u: Utterance) -> [String] {
+        switch Lang.current {
+        case .zh: return toneTagsZH(u)
+        case .en: return PhrasebookEN.toneTags(u)
+        case .ja: return PhrasebookJA.toneTags(u)
+        }
+    }
+
+    private static func adjustPunctuation(_ s: String, act: SpeechAct, mood: Int, intensity: Int) -> String {
+        switch Lang.current {
+        case .zh: return adjustPunctuationZH(s, act: act, mood: mood, intensity: intensity)
+        case .en: return PhrasebookEN.adjustPunctuation(s, act: act, mood: mood, intensity: intensity)
+        case .ja: return PhrasebookJA.adjustPunctuation(s, act: act, mood: mood, intensity: intensity)
+        }
+    }
+
+    /// 中文说法
+    static func candidatesZH(_ u: Utterance) -> [String] {
         let t = u.topic, m = u.mood
         switch u.act {
         case .greet:
@@ -238,8 +268,8 @@ enum Phrasebook {
         }
     }
 
-    /// 语气标签，空数组表示不加
-    static func toneTags(_ u: Utterance) -> [String] {
+    /// 中文语气标签，空数组表示不加
+    static func toneTagsZH(_ u: Utterance) -> [String] {
         let m = u.mood, i = u.intensity
         if u.act == .sleepTalk { return ["说梦话", "迷迷糊糊", "翻了个身"] }
         let hostile: Set<SpeechAct> = [.insult, .threaten, .taunt, .refuse, .complain]
@@ -263,7 +293,7 @@ enum Phrasebook {
     }
 
     /// 按语气强度改标点：大喊时句号变感叹号，轻声时感叹号变波浪号
-    private static func adjustPunctuation(_ s: String, act: SpeechAct, mood: Int, intensity: Int) -> String {
+    private static func adjustPunctuationZH(_ s: String, act: SpeechAct, mood: Int, intensity: Int) -> String {
         if act == .sleepTalk { return s }
         if intensity >= 3 {
             return s.replacingOccurrences(of: "？", with: "？！")

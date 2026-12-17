@@ -100,7 +100,7 @@ struct PetSpecies {
 enum SpeciesRegistry {
     static let claude = PetSpecies(
         id: "claude",
-        displayName: "Claude",
+        displayName: "Clawd",
         metrics: ClaudeRenderer.metrics,
         personality: Personality(
             walkSpeed: 50,

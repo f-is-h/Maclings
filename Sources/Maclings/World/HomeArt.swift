@@ -12,18 +12,18 @@ enum HomeDecor: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .nameplate: return "门牌"
-        case .lantern: return "灯笼"
-        case .bunting: return "彩旗"
-        case .hangingPlant: return "吊兰"
-        case .windChime: return "风铃"
-        case .birdhouse: return "鸟屋"
-        case .stringLights: return "串灯"
-        case .mailbox: return "信箱"
-        case .swing: return "秋千"
-        case .clothesline: return "晾衣绳"
-        case .bell: return "门铃"
-        case .starMobile: return "星星挂饰"
+        case .nameplate: return L("门牌", "Nameplate", "表札")
+        case .lantern: return L("灯笼", "Lantern", "ちょうちん")
+        case .bunting: return L("彩旗", "Bunting", "ガーランド")
+        case .hangingPlant: return L("吊兰", "Hanging plant", "つりばち")
+        case .windChime: return L("风铃", "Wind chime", "風鈴")
+        case .birdhouse: return L("鸟屋", "Birdhouse", "小鳥の巣箱")
+        case .stringLights: return L("串灯", "String lights", "イルミネーション")
+        case .mailbox: return L("信箱", "Mailbox", "ポスト")
+        case .swing: return L("秋千", "Swing", "ブランコ")
+        case .clothesline: return L("晾衣绳", "Clothesline", "物干しロープ")
+        case .bell: return L("门铃", "Doorbell", "ベル")
+        case .starMobile: return L("星星挂饰", "Star mobile", "星のモビール")
         }
     }
 

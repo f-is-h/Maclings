@@ -10,7 +10,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var keepAsleepCheck = 30.0
     private var lastTick = CACurrentMediaTime()
     private var worldRefreshCountdown = 0.0
-    var quietMode = false
+    /// 安静模式（菜单栏里开关，重启后还记得）
+    /// 菜单里的照顾在等宠物落地（每只宠物只留最后一次，见 `care`）
+    var pendingCare: [ObjectIdentifier: UUID] = [:]
+    var quietMode = UserDefaults.standard.bool(forKey: "quietMode") {
+        didSet { UserDefaults.standard.set(quietMode, forKey: "quietMode") }
+    }
     #if DEBUG
     /// 上一次表演的主角（场景需要等落地再重试时沿用）
     weak var lastLead: Pet?
@@ -48,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             SystemEventReactions.handle(e, pets: self.pets) { [unowned self] in self.lastContext }
         }
         setupStatusItem()
+        Updater.shared.start()
         restoreRoster()
         Spaces.shared.afterRestore()
         handleTermination()
@@ -173,16 +179,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func restoreRoster() {
         store.load()
         Homes.shared.attach(root: store.root, readOnly: store.isReadOnly)
-        if store.pets.isEmpty {
+        reportLoadProblems()
+        // 只读（数据来自更新版本）时一只都没读回来，不是第一次运行：不领养新的，也不弹欢迎窗
+        let firstRun = store.pets.isEmpty && !store.isReadOnly
+        if firstRun {
             for species in SpeciesRegistry.all { store.adopt(speciesID: species.id, name: species.displayName) }
             store.save()
+        } else {
+            renameLegacyClaude()
         }
         for m in store.pets where m.isActive { bringOut(m, restoring: true) }
+        Welcome.showIfNeeded(firstRun: firstRun)
+    }
+
+    /// 1.0.0 之前 Clawd 这个物种的默认名字是 "Claude"：没改过名的（"Claude"、"Claude 2"……）改成 Clawd，物种 id 不变。
+    /// 只做一次：以后要是有了改名功能，用户自己起名叫 Claude 不会被改掉
+    private func renameLegacyClaude() {
+        let doneKey = "migration.clawdName"
+        guard !store.isReadOnly, !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        UserDefaults.standard.set(true, forKey: doneKey)
+        var changed = false
+        for m in store.pets where m.identity.speciesID == SpeciesRegistry.claude.id {
+            let n = m.identity.name
+            guard n == "Claude" || (n.hasPrefix("Claude ") && Int(n.dropFirst(7)) != nil) else { continue }
+            m.rename("Clawd" + n.dropFirst(6))
+            changed = true
+        }
+        if changed {
+            RunLog.write("🏷️ 把旧的默认名字 Claude 改成了 Clawd")
+            store.save()
+        }
+    }
+
+    /// 读数据时出的问题：写进运行日志；数据来自更新版本、只读时告诉用户一声（这次的成长不会存下来）
+    private func reportLoadProblems() {
+        for w in store.loadWarnings { RunLog.write("⚠️ 读宠物数据：\(w)") }
+        guard store.isReadOnly else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = L("宠物的数据来自更新的 Maclings", "Your pets' data is from a newer Maclings", "ペットのデータは新しい Maclings のものです")
+            a.informativeText = L("为了不弄坏它，这次只读不写：今天的成长不会保存。请安装最新版本。",
+                                  "To keep it safe, this version will only read it, so today's progress won't be saved. Please install the latest version.",
+                                  "データを壊さないよう読み込みだけにしています。今日の成長は保存されません。最新版をインストールしてください。")
+            a.runModal()
+        }
     }
 
     /// 让一只已领养的宠物出现在桌面上
     /// restoring：启动时恢复的（回到上次住的桌面）
-    private func bringOut(_ memory: PetMemory, restoring: Bool = false) {
+    func bringOut(_ memory: PetMemory, restoring: Bool = false) {
         guard let species = SpeciesRegistry.species(id: memory.identity.speciesID),
               !pets.contains(where: { $0.id == memory.id }) else { return }
         memory.isActive = true
@@ -200,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// 领养一只新的
-    private func adopt(_ species: PetSpecies) {
+    func adopt(_ species: PetSpecies) {
         let sameKind = store.pets.filter { $0.identity.speciesID == species.id }.count
         let name = sameKind == 0 ? species.displayName : "\(species.displayName) \(sameKind + 1)"
         bringOut(store.adopt(speciesID: species.id, name: name))
@@ -208,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// 从鼠标所在屏幕的顶部掉下来
-    private func drop(_ pet: Pet) {
+    func drop(_ pet: Pet) {
         let vf = world.visibleFrame(near: NSEvent.mouseLocation)
         let margin = min(120, vf.width / 4)
         let x = CGFloat.random(in: (vf.minX + margin)...(vf.maxX - margin))
@@ -233,82 +279,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
+    func menuNeedsUpdate(_ menu: NSMenu) { buildStatusMenu(menu) }   // 内容见 AppDelegate+Menu.swift
 
-        if pets.count > 1 {
-            menu.addItem(ClosureMenuItem(title: "给大家分零食") { [weak self] in
-                self?.pets.forEach { self?.care($0, EatAction(kind: .random(in: 0..<Props.foodNames.count))) }
-            })
-        }
-        let hint = NSMenuItem(title: "右键点宠物可以喂它、看档案和日记", action: nil, keyEquivalent: "")
-        hint.isEnabled = false
-        menu.addItem(hint)
-        menu.addItem(ClosureMenuItem(title: "翻译器…") { [weak self] in self?.showTranslator() })
-        #if DEBUG
-        if pets.count >= 2 { menu.addItem(showOffMenu()) }
-        #endif
-        menu.addItem(soundMenu())
-        menu.addItem(mischiefMenu())
-        #if DEBUG
-        menu.addItem(pixelArtMenu())
-        #endif
-        menu.addItem(homeMenuItem())
-        menu.addItem(stageMenuItem())
-        menu.addItem(.separator())
-
-        let add = NSMenuItem(title: "领养 / 叫回宠物", action: nil, keyEquivalent: "")
-        let addMenu = NSMenu()
-        let away = store.pets.filter { !$0.isActive }
-        for m in away {
-            addMenu.addItem(ClosureMenuItem(title: "叫 \(m.identity.name) 回来") { [weak self] in self?.bringOut(m) })
-        }
-        if !away.isEmpty { addMenu.addItem(.separator()) }
-        for species in SpeciesRegistry.all {
-            addMenu.addItem(ClosureMenuItem(title: "领养一只新的 \(species.displayName)") { [weak self] in self?.adopt(species) })
-        }
-        add.submenu = addMenu
-        menu.addItem(add)
-
-        menu.addItem(ClosureMenuItem(title: "召回所有宠物（到这个桌面）") { [weak self] in
-            guard let self else { return }
-            // 多桌面：顺便把家搬到你现在这个桌面，留在别的桌面上的也一起叫过来
-            Spaces.shared.gatherHere()
-            for pet in self.pets { self.drop(pet) }
-        })
-
-        menu.addItem(weatherMenu())
-
-        let quiet = ClosureMenuItem(title: "安静模式") { [weak self] in self?.quietMode.toggle() }
-        quiet.state = quietMode ? .on : .off
-        menu.addItem(quiet)
-        let homeOnly = ClosureMenuItem(title: "每个桌面住各自的宠物（切过去会来串门）") { Spaces.shared.enabled.toggle() }
-        homeOnly.state = Spaces.shared.enabled ? .on : .off
-        menu.addItem(homeOnly)
-
-        menu.addItem(.separator())
-
-        let perm = NSMenuItem(title: "系统权限", action: nil, keyEquivalent: "")
-        let permMenu = NSMenu()
-        permMenu.addItem(permissionItem("辅助功能", granted: Permissions.accessibility, request: Permissions.requestAccessibility))
-        permMenu.addItem(permissionItem("输入监控", granted: Permissions.inputMonitoring, request: Permissions.requestInputMonitoring))
-        permMenu.addItem(permissionItem("屏幕录制", granted: Permissions.screenRecording, request: Permissions.requestScreenRecording))
-        permMenu.addItem(.separator())
-        permMenu.addItem(ClosureMenuItem(title: "一次申请全部", handler: Permissions.requestAll))
-        perm.submenu = permMenu
-        menu.addItem(perm)
-
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "退出 Maclings", action: #selector(quitFromMenu(_:)), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
-    }
-
-    private func permissionItem(_ name: String, granted: Bool, request: @escaping () -> Void) -> NSMenuItem {
-        let item = ClosureMenuItem(title: granted ? "\(name)：已授权" : "\(name)：未授权（点击申请）") {
-            if !granted { request() }
-        }
-        item.state = granted ? .on : .off
-        return item
-    }
 }

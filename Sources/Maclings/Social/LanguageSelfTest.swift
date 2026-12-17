@@ -127,14 +127,14 @@ enum LanguageSelfTest {
         // 5. 示例
         print("== 5. 示例 ==")
         let examples: [(Utterance, String, String, Script)] = [
-            (Utterance(act: .invite, topic: .hideAndSeek, mood: 1, intensity: 0), "Claude", "Codex", .morse),
-            (Utterance(act: .complain, topic: .food, mood: -2, intensity: 2), "Codex", "Claude", .binary),
-            (Utterance(act: .greet, mood: 2, intensity: 3), "Claude", "Codex", .morse),
-            (Utterance(act: .insult, topic: .fight, mood: -3, intensity: 3), "Codex", "Claude", .binary),
-            (Utterance(act: .goodnight, topic: .sleep, mood: 1, intensity: 0), "Claude", "Codex", .base64),
-            (Utterance(act: .sleepTalk, topic: .food, mood: 1, intensity: 0), "Codex", "Claude", .base64),
-            (Utterance(act: .apologize, topic: .fight, mood: -1, intensity: 0), "Claude", "Codex", .morse),
-            (Utterance(act: .boast, topic: .cursor, mood: 2, intensity: 2), "Codex", "Claude", .binary),
+            (Utterance(act: .invite, topic: .hideAndSeek, mood: 1, intensity: 0), "Clawd", "Codex", .morse),
+            (Utterance(act: .complain, topic: .food, mood: -2, intensity: 2), "Codex", "Clawd", .binary),
+            (Utterance(act: .greet, mood: 2, intensity: 3), "Clawd", "Codex", .morse),
+            (Utterance(act: .insult, topic: .fight, mood: -3, intensity: 3), "Codex", "Clawd", .binary),
+            (Utterance(act: .goodnight, topic: .sleep, mood: 1, intensity: 0), "Clawd", "Codex", .base64),
+            (Utterance(act: .sleepTalk, topic: .food, mood: 1, intensity: 0), "Codex", "Clawd", .base64),
+            (Utterance(act: .apologize, topic: .fight, mood: -1, intensity: 0), "Clawd", "Codex", .morse),
+            (Utterance(act: .boast, topic: .cursor, mood: 2, intensity: 2), "Codex", "Clawd", .binary),
         ]
         for (u, sp, li, script) in examples {
             for _ in 0..<2 {
@@ -183,7 +183,7 @@ enum LanguageSelfTest {
              MindState(affinity: 0.2, grudge: 0.5, mood: -0.5, energy: 0.4, temper: 0.6, sociability: 1.0),
              [.afterFight, .afterFight, .sulking]),
         ]
-        let names = ["Claude", "Codex"]
+        let names = ["Clawd", "Codex"]
         let scripts: (Script, Script) = (.morse, .binary)
         for (title, a0, b0, contexts) in pairs {
             print("\n--- \(title) ---")
