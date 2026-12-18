@@ -77,6 +77,30 @@ enum MemorySelfTest {
             gestureTiming()
             countersAndMilestones()
             legacyUpgrade()
+            release()
+        }
+
+        // MARK: 10. 放生（1.0.0）
+
+        mutating func release() {
+            print("\n[10] 放生休息中的宠物")
+            let root = base.appendingPathComponent("release")
+            let store = MemoryStore(root: root)
+            let a = store.adopt(speciesID: "claude", name: "A")
+            let b = store.adopt(speciesID: "codex", name: "B")
+            store.updateRelationship(a.id, b.id) { $0.affinity = 0.8 }
+            store.save()
+            check(!store.release(id: a.id), "在桌面上的不能放生")
+            b.isActive = false
+            check(store.release(id: b.id), "休息中的可以放生")
+            check(store.memory(id: b.id) == nil && store.pets.count == 1, "放生后名单里没有了")
+            let dir = root.appendingPathComponent("pets").appendingPathComponent(b.id.uuidString)
+            check(!fm.fileExists(atPath: dir.path), "放生后数据目录删掉了")
+            store.saveAndClose()
+            let again = MemoryStore(root: root)
+            again.load()
+            check(again.pets.map(\.id) == [a.id], "重新读取后只剩没放生的")
+            check(again.relationship(a.id, b.id).affinity != 0.8, "和它的关系一起去掉了")
         }
 
         // MARK: 8. 1.0.0 补齐的计数、新里程碑（实时）

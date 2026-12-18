@@ -222,6 +222,22 @@ final class MemoryStore {
 
     func memory(id: UUID) -> PetMemory? { pets.first { $0.id == id } }
 
+    /// 放生：只能放生收起来（休息中）的宠物。它的目录直接删除（菜单里会先确认一次），
+    /// 和别的宠物的关系一起去掉。删不掉（只读、没有权限……）就什么都不改，返回 false
+    func release(id: UUID) -> Bool {
+        guard !isReadOnly, let m = memory(id: id), !m.isActive else { return false }
+        m.flushLog()
+        m.log?.close(now: now())
+        let dir = petDir(id)
+        if FileManager.default.fileExists(atPath: dir.path) {
+            do { try FileManager.default.removeItem(at: dir) } catch { return false }
+        }
+        pets.removeAll { $0.id == id }
+        relationships = relationships.filter { !$0.key.contains(id.uuidString) }
+        save()
+        return true
+    }
+
     private func key(_ a: UUID, _ b: UUID) -> String {
         [a.uuidString, b.uuidString].sorted().joined(separator: "|")
     }
