@@ -25,6 +25,8 @@ final class PetCollisions {
         guard a.isAlive, b.isAlive, !a.hidden, !b.hidden, !a.atHome, !b.atHome, !related(a, b) else { return }
         // 正在一起做事（背人、叠罗汉、打架……）的两只不互相弹开
         if let s = a.session, s === b.session { return }
+        // 一起来串门的两只（叠着探头、一起走进来）也不互相弹开
+        if Spaces.shared.isCrossing(a) && Spaces.shared.isCrossing(b) { return }
         if a.support == .dragged || b.support == .dragged || a.support == .floating || b.support == .floating { return }
         if a.isClimbing || b.isClimbing { return }
         let k = key(a, b)

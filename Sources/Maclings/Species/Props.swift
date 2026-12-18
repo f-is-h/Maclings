@@ -63,7 +63,11 @@ enum PropsRenderer {
             if props.bathFoam > 0.05 { s.foam(props.bathFoam, front: true) }
             let sc = props.level(props.scarf, props.scarfOn), sg = props.level(props.sunglasses, props.sunglassesOn)
             let nc = props.level(props.nightcap, props.nightcapOn)
-            if sc > 0.01 { s.putOn(sc, at: CGPoint(x: anchors.face.x, y: anchors.face.y - anchors.body.height * 0.25)) { s.scarf() } }
+            if sc > 0.01 {
+                let wear = anchors.neck.map { CGPoint(x: $0.midX, y: $0.midY) }
+                    ?? CGPoint(x: anchors.face.x, y: anchors.face.y - anchors.body.height * 0.25)
+                s.putOn(sc, at: wear) { s.scarf() }
+            }
             if sg > 0.01 { s.putOn(sg, at: anchors.face) { s.sunglasses() } }
             if nc > 0.01 { s.putOn(nc, at: anchors.headTop) { s.nightcap() } }
             if let h = props.heldAway, props.held == nil { s.pop(props.heldAwayT, at: CGPoint(x: anchors.hand.x, y: anchors.hand.y + 2)) { s.held(h) } }
@@ -619,15 +623,16 @@ private struct Scene {
     func scarf() {
         let b = a.body
         let h = max(4, b.height * 0.13)
-        // 围在眼睛下面：不同物种脸的高低差很多，至少离眼睛留出一截
-        let y = min(a.face.y - max(4, b.height * 0.2), a.face.y - h / 2 - b.width * 0.16)
-        let w = b.width + 3
-        let band = CGRect(x: a.face.x - w / 2, y: y - h / 2, width: w, height: h)
+        // 围在眼睛下面：不同物种脸的高低差很多，至少离眼睛留出一截。绘制器给了脖子（neck）就围在那里
+        let y = a.neck?.midY ?? min(a.face.y - max(4, b.height * 0.2), a.face.y - h / 2 - b.width * 0.16)
+        let w = a.neck?.width ?? b.width + 3
+        let cx = a.neck?.midX ?? a.face.x
+        let band = CGRect(x: cx - w / 2, y: y - h / 2, width: w, height: h)
         let r: CGFloat = p.px ? 0 : h * 0.45
         // 尾巴：从背后一侧往下垂，末端流苏
         let back = -dir
         let sway = sin(t * 2.2) * 1.5 - min(1, max(-1, pose.velocity.dx / 120)) * 4
-        let x0 = a.face.x + back * w * 0.3
+        let x0 = cx + back * w * 0.3
         let tail = CGMutablePath()
         tail.move(to: CGPoint(x: x0 - h * 0.5, y: y))
         tail.addLine(to: CGPoint(x: x0 + back * 2 + sway - h * 0.45, y: y - h * 2.6))

@@ -18,10 +18,21 @@ struct PetMetrics {
     var gaitStep: CGFloat = 0
     /// 走得比这个速度快时步子跟着变大，最多 1.25 倍（跑起来步频不会快得发虚）
     var gaitRunFrom: CGFloat = 80
+    /// 门边探头（`Stance.peekSide`）完全探出来时，露在门框里面的那颗脑袋的下沿、上沿离原点多高（点）
+    var peekHeadBottom: CGFloat = 0
+    var peekHeadTop: CGFloat = 0
 
     /// 某个速度下实际的步长。Pet 推进步子和绘制器摆脚都用它，两边必须一致，否则脚会滑
     func gaitStepLength(at speed: CGFloat) -> CGFloat {
         gaitStep * min(1.25, max(1, speed / gaitRunFrom))
+    }
+
+    /// 两只一上一下叠着门边探头：上面那只（upper）停在下面那只（self）原点上方多高，
+    /// 让上面那颗脑袋的下沿正好落在下面那颗脑袋顶上（行为层和快照共用）
+    func peekStackHeight(upper: PetMetrics) -> CGFloat {
+        let lowerTop = peekHeadTop > 0 ? peekHeadTop : height
+        let upperBottom = upper.peekHeadBottom > 0 ? upper.peekHeadBottom : upper.height * 0.4
+        return max(upper.height * 0.3, lowerTop - upperBottom + 2)
     }
 }
 

@@ -9,7 +9,9 @@ struct ClaudeRenderer: PetRenderer {
     /// 身体 16×16 像素，眼睛在脚底往上第 13 行附近
     /// 攀岩一下爬 5 格；高处的手抓在身体顶上方半格（手掌顶露出身体一格），低处的手正好在胸前
     static let metrics = PetMetrics(bodyWidth: 16 * pixel, height: 16 * pixel, eyeHeight: 13 * pixel,
-                                    climbStride: 5 * pixel, climbGrip: 16.5 * pixel, footReach: 5.5 * pixel)
+                                    climbStride: 5 * pixel, climbGrip: 16.5 * pixel, footReach: 5.5 * pixel,
+                                    // 门边探头：脑袋那段是身体最上面 4 行（脚底往上第 12～16 格）
+                                    peekHeadBottom: 12 * pixel, peekHeadTop: 16 * pixel)
 
     /// 一段动画怎么播：从 start 开始，播到 end 停住；有 loop 时在区间里循环。
     /// out 是循环动作收尾用的退出段（比如合上电脑）。
@@ -172,7 +174,7 @@ struct ClaudeRenderer: PetRenderer {
                 return Pick(clip: ClawdSprites.clip("Meditating"), frame: s.frame(at: pose.time), flip: flip)
             }
             return parts(ClawdParts.sit(pose, flip: flip))
-        case .climb, .mantle, .hang, .sitEdge, .peekOver, .teeter:
+        case .climb, .mantle, .hang, .sitEdge, .peekOver, .teeter, .peekSide:
             // 地形站姿（Clawd/ClawdTerrain.swift）：这些站姿下 grounded 可能是 false，必须在空中帧之前判断
             if let k = terrainPick(pose) { return k }
         default: break

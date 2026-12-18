@@ -147,6 +147,12 @@ final class Pet {
     var edgeSlack: CGFloat = 0
     /// 多桌面：住在哪个桌面（Spaces 给的编号；nil 表示不分桌面、哪里都在）
     var spaceID: Int?
+    /// 行为把宠物定在某一点（门边探头：原点压在屏幕边线上，上面那只停在半空）。
+    /// 定着时 support 是 .air，但不受重力、不被夹回屏幕里，站姿取 stanceOverride。
+    /// 只由 resetActionState() 和 place() 清掉：任何打断都会自动变回"往下掉、落地"
+    var perch: CGPoint?
+    /// 行为指定的站姿进度（门边探头探出去多少），nil 时为 0；翻上窗口顶的进度优先
+    var stanceProgressOverride: Double?
     /// 上一帧手里拿的东西（换了就重新播"掏出来"）
     var lastHeld: HeldItem?
     /// 被从这个窗口上推下去：飞出它的范围之前不落回去（窗口贴着菜单栏时没法往上弹）
@@ -253,9 +259,14 @@ final class Pet {
     }
 
     func remove() {
+        // 正在串门（门边探头、走回来）的：先让行为收尾，再结束串门，舞台窗口不留残影
+        brain.cancel(self)
+        Spaces.shared.endVisit(self, stay: true)
         rider?.dismount(fall: true)
         detachFromMount()
         isAlive = false
+        // lastContext.pets 里有自己（自引用），不清掉的话收起来的宠物永远不释放
+        lastContext = nil
         panel.orderOut(nil)
         panel.close()
     }
@@ -304,6 +315,7 @@ final class Pet {
         // 叫回 / 放到别处：先解除和同伴的一切关系
         hideBehind = nil
         edgeSlack = 0
+        perch = nil
         parachuting = false
         if atHome || ropeX != nil { home?.leave(id) }
         atHome = false
@@ -488,6 +500,12 @@ final class Pet {
             vel = dragVelocity
 
         case .air:
+            // 被行为定住（门边探头）：不受重力，原地不动
+            if let p = perch {
+                pos = p
+                vel = .zero
+                break
+            }
             vel.dy = max(vel.dy - Pet.gravity * dt, -2600)
             maybeOpenFallGear(w)
             stepParachute(dt)
@@ -499,16 +517,16 @@ final class Pet {
             if let id = noLandOn, let f = w.liveFrame(of: id), pos.x < f.minX - half * 0.6 || pos.x > f.maxX + half * 0.6 || pos.y < f.maxY - 30 {
                 noLandOn = nil
             }
-            // 撞墙反弹
+            // 撞墙反弹（行为放宽了屏幕边时照样放宽：从门边探头的地方跳下来、退回去时不会一下被夹进屏幕）
             var hitEdge = false
-            if pos.x < b.minX + half {
-                pos.x = b.minX + half
+            if pos.x < b.minX + half - edgeSlack {
+                pos.x = b.minX + half - edgeSlack
                 // 只算朝着这条边飞过来的（从压着屏幕边的地方往里甩不算）
                 hitEdge = vel.dx < 0
                 vel.dx = abs(vel.dx) * 0.45
                 tilt.velocity += 3
-            } else if pos.x > b.maxX - half {
-                pos.x = b.maxX - half
+            } else if pos.x > b.maxX - half + edgeSlack {
+                pos.x = b.maxX - half + edgeSlack
                 hitEdge = vel.dx > 0
                 vel.dx = -abs(vel.dx) * 0.45
                 tilt.velocity -= 3
@@ -870,6 +888,8 @@ final class Pet {
         crouchTarget = 1
         isSleeping = false
         stanceOverride = nil
+        stanceProgressOverride = nil
+        perch = nil
         facingOverride = nil
         climbVelocity = 0
         // 行为结束时还挂在墙上 / 天花板上 / 光标上：松手
@@ -1207,7 +1227,7 @@ final class Pet {
             speech: speech
         )
         pose.stance = currentStance(moving: moving)
-        pose.stanceProgress = CGFloat(mantleProgress ?? 0)
+        pose.stanceProgress = CGFloat(mantleProgress ?? stanceProgressOverride ?? 0)
         pose.gaitPhase = gaitPhase
         // 窗口边和屏幕边缘用同一套攀岩姿势（四条腿交替、Codex 腿长统一）；旧的"抱着边爬"手长腿短，不再用
         pose.climbHug = wallWindow != nil   // 爬的是窗口边：姿势和屏幕边一样，Clawd 的手伸进窗口那一侧
@@ -1215,7 +1235,8 @@ final class Pet {
         pose.grounded = isGrounded
         pose.hidden = hidden
         // 飞来伸手（《创造亚当》）时身子悬在空中，脚下没有贴着边的那条影子
-        pose.castsShadow = support != .mount && gesture != .intent(.flyReach)
+        // 门边探头：身子藏在门框外，脚下不画影子
+        pose.castsShadow = support != .mount && gesture != .intent(.flyReach) && pose.stance != .peekSide
         if case .window(let id) = support, w.stageThumbnails.contains(id), let f = w.liveFrame(of: id) {
             pose.groundSlope = (w.topInset(of: id, frame: f, x: pos.x - 10) - w.topInset(of: id, frame: f, x: pos.x + 10)) / 20
         }
@@ -1229,7 +1250,7 @@ final class Pet {
     private func currentStance(moving: Bool) -> Stance {
         switch support {
         case .dragged: return .dragged
-        case .air: return .air
+        case .air: return perch != nil ? (stanceOverride ?? .stand) : .air
         case .floating: return .floating
         case .wall: return mantleProgress != nil ? .mantle : .climb
         case .ceiling: return .hang

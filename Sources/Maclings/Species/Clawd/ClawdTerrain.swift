@@ -96,8 +96,12 @@ enum ClawdTerrain {
 
     /// 部件拼的一帧，两只手的挂载点手动指定（手垂在身体下部 4 行里时自动算不出来），头顶也可以手动指定
     /// （横趴着时头在身体一端，不在身体框正中）。坐标和 Fig.hand 一样：相对身体方块左上角的精灵像素
-    static func clip(_ f: Fig, hands l: (CGFloat, CGFloat), _ r: (CGFloat, CGFloat), head: (CGFloat, CGFloat)? = nil) -> ClawdSprites.Clip {
-        let key = "\(f)#\(l)#\(r)#\(head.map { "\($0)" } ?? "-")"
+    /// face / body 也可以手动指定（门边探头：身体是台阶，自动算的脸和身体框会落到门框外的屁股上）。
+    /// face 给了时 mouth 在它下面两格
+    static func clip(_ f: Fig, hands l: (CGFloat, CGFloat), _ r: (CGFloat, CGFloat), head: (CGFloat, CGFloat)? = nil,
+                     face: (CGFloat, CGFloat)? = nil, body: CGRect? = nil) -> ClawdSprites.Clip {
+        var key = "\(f)#\(l)#\(r)#\(head.map { "\($0)" } ?? "-")"
+        if face != nil || body != nil { key += "#\(face.map { "\($0)" } ?? "-")#\(body.map { "\($0)" } ?? "-")" }
         if let c = handCache[key] { return c }
         let base = ClawdParts.clip(f)
         let tx = CGFloat(ClawdParts.AX + f.x), ty = CGFloat(ClawdParts.AY - f.ground - f.h)
@@ -106,6 +110,11 @@ enum ClawdTerrain {
             a.handL = CGPoint(x: tx + l.0, y: ty + l.1)
             a.handR = CGPoint(x: tx + r.0, y: ty + r.1)
             if let head { a.headTop = CGPoint(x: tx + head.0, y: ty + head.1) }
+            if let face {
+                a.face = CGPoint(x: tx + face.0, y: ty + face.1)
+                a.mouth = CGPoint(x: tx + face.0, y: ty + face.1 + 2)
+            }
+            if let body { a.body = body.offsetBy(dx: tx, dy: ty) }
         }
         handCache[key] = c
         return c
@@ -134,7 +143,9 @@ enum ClawdTerrain {
         var fig: Fig
         var hands: ((CGFloat, CGFloat), (CGFloat, CGFloat))
         var head: (CGFloat, CGFloat)? = nil
-        var clip: ClawdSprites.Clip { ClawdTerrain.clip(fig, hands: hands.0, hands.1, head: head) }
+        var face: (CGFloat, CGFloat)? = nil
+        var body: CGRect? = nil
+        var clip: ClawdSprites.Clip { ClawdTerrain.clip(fig, hands: hands.0, hands.1, head: head, face: face, body: body) }
     }
 
     /// 侧身那只眼睛的位置（靠墙那只手顺着墙伸上去会挡住最边上两列，所以往里收一点）
@@ -468,6 +479,41 @@ enum ClawdTerrain {
         return Framed(fig: f, hands: ((11, 10.5), (16, 10.5)), head: (13, 0))
     }
 
+    /// 门边探头（朝右拼：门框线 x = 0，屋里在右边，脚底 y = 0）。
+    /// 身体照原版 16 × 12 那么多格，分成三段、每段 4 行：屁股那段整个藏在门框外，往上每段往屋里挪几格
+    /// （整格台阶，不旋转），就是"上半身往里歪"；脑袋那段探进门框，两只眼睛挨得近、靠前（侧着脸），看 look。
+    /// 一只手从门框边伸出来扒着（屁股那段的第 2～3 行，比胸口那段低一行，中间空一行，看得出是手）。
+    /// 按 stanceProgress 分四档：每档是 (脑袋、胸口露进门框几格, 手露几格)。
+    static func peekSide(_ pose: PetPose, look: (Int, Int)) -> Framed {
+        let stages: [(head: Int, chest: Int, hand: Int)] = [(4, 1, 0), (6, 2, 1), (7, 3, 2), (8, 4, 3)]
+        let p = pose.stanceProgress
+        let s = stages[p < 0.25 ? 0 : p < 0.55 ? 1 : p < 0.85 ? 2 : 3]
+        var f = Fig()
+        // 身体方块就是屁股那段（4 行），右边缘贴着门框线（在 x = -1 那一列），整个在门框外
+        f.x = -16
+        f.ground = 4
+        f.h = 4
+        let dc = s.chest, dh = s.head
+        // 胸口、脑袋两段画在 arms 里（在身体方块之前画、在眼睛之前画）；背后那只手垂在胸口那段后面
+        f.arms = [R(dc, -4, 16, 4), R(dh, -8, 16, 4), R(dc - 3, -3, 3, 3)]
+        // 扒着门框的手：门框线在方块里的 x = 16。手掌两行，下面描一行阴影（同原版搭在身上的手）
+        if s.hand > 0 {
+            f.over = [R(16, 1, s.hand, 2)]
+            if s.hand > 1 { f.over.append(R(16, 3, s.hand, 1, .shade)) }
+        }
+        // 侧着脸：两只眼睛挨近、靠前（脑袋那段的右边留两格），第 1 行开始，上下左右各能转一格
+        f.eyes = tiredEyes(pose)
+        f.eyeL = (dh + 8, -7)
+        f.eyeR = (dh + 12, -7)
+        f.look = look
+        let hand = (CGFloat(16) + CGFloat(max(1, s.hand)) / 2, CGFloat(2))
+        let back = (CGFloat(dc) - 1.5, CGFloat(-1.5))
+        // 脸（两眼之间）和身体框手动给：台阶身体自动算出来的会落在门框外的屁股那段上，围巾、墨镜、气泡就挂错地方。
+        // 侧着脸：头顶（戴帽子的地方）在两眼正上方；身体框取脑袋、胸口两段靠前的 12 格（探进屋里的上半身）
+        return Framed(fig: f, hands: (back, hand), head: (CGFloat(dh) + 11, -8), face: (CGFloat(dh) + 11, -6),
+                      body: CGRect(x: dh + 4, y: -8, width: 12, height: 8))
+    }
+
     /// 站不稳：身体往悬空那边探出去两格，后脚踮起来，两只手反方向画圈乱挥，眼睛瞪大
     static func teeter(_ pose: PetPose) -> Fig {
         // 一只手的四个位置（右手；左手镜像）：举高 → 平伸 → 往下 → 斜上
@@ -543,6 +589,11 @@ extension ClaudeRenderer {
 
         case .teeter:
             return Pick(clip: parts(ClawdTerrain.teeter(pose)), frame: 0, flip: flip)
+
+        case .peekSide:
+            // 门边探头：原点在门框线上，按朝右拼、朝左镜像；眼睛跟着 pose.look 转一格
+            let k = ClawdTerrain.peekSide(pose, look: ClawdTerrain.lookCells(look))
+            return Pick(clip: k.clip, frame: 0, flip: flip)
 
         default:
             return nil

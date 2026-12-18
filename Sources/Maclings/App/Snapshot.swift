@@ -43,6 +43,11 @@ enum Snapshot {
             SnapshotTiredPuff.render(to: path)
             return true
         }
+        if DevEnv["MACLINGS_SNAPSHOT_SET"] == "peek" {
+            // 多桌面串门的门边探头：单只的几档进度、左右两边、一上一下叠着探头
+            SnapshotPeek.render(to: path)
+            return true
+        }
         if DevEnv["MACLINGS_SNAPSHOT_SET"] == "scenes" {
             SnapshotScenes.render(to: path)
             return true

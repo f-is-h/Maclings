@@ -11,7 +11,10 @@ struct CodexRenderer: PetRenderer {
     static let metrics = PetMetrics(bodyWidth: 143 * k, height: 169 * k, eyeHeight: 99 * k,
                                     climbStride: 16, climbGrip: 66, footReach: 22 * k,
                                     // 一步：脚相对胯前后各 12 参考像素，着地时从前退到后正好 24 像素
-                                    gaitStep: 2 * gaitReach * k)
+                                    gaitStep: 2 * gaitReach * k,
+                                    // 门边探头（peekSideRig）完全探出来时，屋里那颗脑袋的下沿、上沿
+                                    // （按 MACLINGS_SNAPSHOT_SET=peek 的样张量的，约数）
+                                    peekHeadBottom: 17, peekHeadTop: 63)
     /// 走路时脚相对胯最远伸出多少（参考像素，按走路速度；跑起来跟着步长变大）
     private static let gaitReach: CGFloat = 12
 
@@ -575,6 +578,7 @@ struct CodexRenderer: PetRenderer {
         case .sitEdge: return sitEdgeRig(pose)
         case .peekOver: return peekOverRig(pose)
         case .teeter: return teeterRig(pose)
+        case .peekSide: return peekSideRig(pose)
         default: break
         }
 
@@ -1065,6 +1069,44 @@ struct CodexRenderer: PetRenderer {
                           footL: kick(hipUp, 0), footR: kick(hipDown, 2.4), legsFront: false)
     }
 
+    /// 门边探头（朝右写：门框线 x = 0，屋里在右边，原点是门框线上脚下那一点）。
+    /// 脚站在门框外（`peekFootX`），整个身子绕脚底往屋里歪 `peekLean`，大脑袋再顺着脖子往屋里探 `peekHeadDX`，
+    /// 只转回来一点（`headTilt`），躯干留在门框外；靠门框那只手（骨架右手 = 挂载点 hand）扒在门框线上、下巴底下，
+    /// 手掌盖在脑袋前面。屏幕往屋里、往 pose.look 那边滑。stanceProgress 0 → 1 连续插值：歪得更多、脑袋探得更远、
+    /// 手从门框后面伸出来扒住
+    private static let peekFootX: CGFloat = -17
+    private static let peekLean: (CGFloat, CGFloat) = (0.08, 0.28)
+    private static let peekHeadDX: (CGFloat, CGFloat) = (-22, 30)
+
+    private func peekSideRig(_ pose: PetPose) -> (Rig, Bool) {
+        let t = pose.time
+        let f: CGFloat = pose.facing >= 0 ? 1 : -1
+        let k = Self.k
+        let p = smooth(min(1, max(0, pose.stanceProgress)))
+        var r = Rig()
+        r.face = expressionFace(pose.expression) ?? Self.idle.rig(at: t).face
+        // 视线：按 pose.look（屏幕坐标）换到朝右写的骨架里，总是带一点往屋里看
+        let lx = pose.look.dx * f, ly = pose.look.dy
+        let len = max(0.001, sqrt(lx * lx + ly * ly))
+        let s = min(1, len * 1.4)
+        r.look = len > 0.15 ? CGVector(dx: max(0.35, lx / len * s), dy: ly / len * s) : CGVector(dx: 0.6, dy: 0)
+        if r.look.dx < -0.3, r.face == .prompt { r.face = .promptLeft }
+        r.headDX = lerp(Self.peekHeadDX.0, Self.peekHeadDX.1, p)
+        r.headTilt = lerp(0.03, 0.1, p) + 0.02 * CGFloat(sin(t * 1.3))
+        // 轻轻呼吸：身子歪的角度跟着一起一伏
+        let lean = lerp(Self.peekLean.0, Self.peekLean.1, p) + 0.008 * CGFloat(sin(t * 2.2))
+        let foot = Self.peekFootX
+        let local = CGAffineTransform(rotationAngle: -lean).concatenating(CGAffineTransform(translationX: foot, y: 0))
+        // 手：p < 0.3 还藏在门框后面，之后伸出来扒住门框（手心在门框线里面一点、下巴底下）
+        let h = smooth((p - 0.3) / 0.7)
+        let near = lerp(CGPoint(x: -7, y: 15), CGPoint(x: 2.5, y: 18), h)
+        // 另一只手垂在门框外的身后
+        let far = CGPoint(x: foot - 13, y: 9)
+        return terrainRig(r, pose, f: f, local: local, near: near, far: far,
+                          footL: CGPoint(x: foot - 13 * k, y: 8.5 * k), footR: CGPoint(x: foot + 13 * k, y: 8.5 * k),
+                          legsFront: false)
+    }
+
     /// 站在边缘快掉下去：身子往悬空那边（facing）歪，两手画圈乱挥，后脚翘起，脸紧张地往下看
     private func teeterRig(_ pose: PetPose) -> (Rig, Bool) {
         let t = pose.time
@@ -1442,6 +1484,14 @@ struct CodexRenderer: PetRenderer {
         // 身体主体 = 云朵脑袋 + 小身体
         let headBox = rect(24, 30, 168, 141).applying(head)
         let torso = rect(63, 142 - u, 129, 186 - u + rig.torsoStretch).applying(body)
+        // 门边探头：脑袋顺着脖子探进屋里、躯干留在门框外，身体框横得很宽。围巾围在下巴和躯干顶之间、靠下巴那边
+        var neck: CGRect?
+        if pose.stance == .peekSide {
+            let chin = P(96, 138).applying(head), shoulders = P(96, 146 - u).applying(body)
+            let c = CGPoint(x: chin.x + (shoulders.x - chin.x) * 0.3, y: chin.y + (shoulders.y - chin.y) * 0.3)
+            let w = R(70)
+            neck = CGRect(x: c.x - w / 2, y: c.y, width: w, height: 0)
+        }
         return PetAnchors(
             headTop: top,
             face: onScreen(100, 102),
@@ -1450,7 +1500,8 @@ struct CodexRenderer: PetRenderer {
             otherHand: otherPt,
             back: top,
             body: headBox.union(torso),
-            seat: rig.seat
+            seat: rig.seat,
+            neck: neck
         )
     }
 

@@ -323,7 +323,8 @@
 | `dizzy` | 头晕反应 | 头顶星星强度 |
 | `gesture`、`gestureTime`、`gestureDuration` | `playGesture` | 正在做的整段动作和进度 |
 | `velocity`、`moveSpeed`、`moveTime`、`sinceLanded`、`crouch` | 物理和行为的原始状态 | 给逐帧动画选帧用 |
-| `stance` | 物理状态 > 行为指定（`stanceOverride`） | stand / walk / air / dragged / carried / carrying / sit / floating |
+| `stance` | 物理状态 > 行为指定（`stanceOverride`）；被行为定住（`pet.perch`）时虽然是 `.air` 也取行为指定的 | stand / walk / air / dragged / carried / carrying / sit / floating，以及 0.3.0 起的地形站姿和 1.0.0 的门边探头 `peekSide`（原点约定见 `Pose.swift`） |
+| `stanceProgress` | 翻上窗口顶的进度 > 行为指定（`stanceProgressOverride`） | 过渡站姿的进度 0…1（mantle、peekSide） |
 | `props` | 各系统写进 `pet.props`；生气、泡沫、湿身由设置它的行为每帧维持，没人维持就在 `Pet.settleTransientProps` 里慢慢消掉 | 鼻涕泡、脏、伤、手里的东西（食物、水、扇子、天线）、泡沫、湿、生气、睡帽、打架烟尘和伸出来的手脚、天气换装（伞、墨镜、围巾、雪花、雪人）；戴上 / 收起和掏出来的进度（`nightcapOn`、`sunglassesOn`、`scarfOn`、`umbrellaOn`、`heldIn`，见 7.3）；1.0.0《创造亚当》的红斗篷 `cloak` / `cloakOn` 和指尖电光 `zap` / `zapTo`（见 7.3、8.8） |
 | `speech` | 对话会话、抱怨 | 头上的气泡（文字、显示到第几个字、情绪） |
 | `hidden`、`castsShadow` | 打架、站在同伴身上 | 身体隐藏（道具照画）、要不要画影子 |
@@ -510,7 +511,7 @@
   - 调试：`MACLINGS_CLIMB_TRACE=1` 每爬一下打一行日志（高度、体力、累）；`MACLINGS_DEMO_ONCE=1` 让演示场景只放一次；`MACLINGS_SNAPSHOT_SET=v3 MACLINGS_CLIMB_SEQ=1 MACLINGS_SNAPSHOT=out.png` 只画攀爬分帧：一下攀爬往上、往下各拆成 12 帧（climbPhase 0、1/12……11/12），看脚有没有空蹬。快照里脚底原点是固定的，身子不会真的往上走，所以撑着的脚在格子里看起来是往下退的，这是对的。
 - **体力** `pet.stamina`：爬墙约 25 秒、倒挂约 18 秒用完，在地上 30 秒恢复；快用完时 `props.tired` 变大（冒汗、喘气），用完就松手。
 - **降落伞**：从墙上 / 天花板松手、离地够高时，按冒险程度有机会打开（`pet.parachuting`），下落速度限制在约 70 点/秒，左右飘，落地收起。
-- **新站姿**：`sitEdge` 坐在窗口顶边（或 Dock 上）晃腿；`peekOver` 趴在窗口顶边探头往下看；`teeter` 窗口突然缩小时在边上手乱挥，65% 稳住往里退，35% 掉下去。
+- **新站姿**：`sitEdge` 坐在窗口顶边（或 Dock 上）晃腿；`peekOver` 趴在窗口顶边探头往下看；`teeter` 窗口突然缩小时在边上手乱挥，65% 稳住往里退，35% 掉下去。1.0.0 又加了 `peekSide`（多桌面串门时从屏幕边门边探头，见 8.6"多桌面"）。
 - **遮挡**：`pose.occluders`（本地坐标的矩形）里的部分不画、也不接收点击。捉迷藏躲在窗口后面时用它；没有能躲的窗口就躲到屏幕边外面（`pet.edgeSlack` 允许走出屏幕）。
 - **窗口短暂消失不算关掉**：切深浅色、App 重绘时，窗口会在系统窗口列表里消失一两帧。站在窗口上的宠物 `liveFrame` 拿不到时，0.6 秒内（`Pet.windowMissingFor`）按上一帧的位置 `lastSupportFrame` 继续站着，超过 0.6 秒才当成窗口关了、脚下一空。原来一切深色模式，站在窗口顶上的都会掉下来。
 - **窗口事件**：`WorldModel.newWindows` 记录新弹出的大窗口（一次冒出很多的不算），附近的宠物吓一跳、看一眼；`isFullscreen(near:)` 检测盖满整块屏幕的窗口，地上的宠物会躲到角落坐着。
@@ -586,8 +587,15 @@
   - `MACLINGS_LOG=1` 启动时打印用的是哪种（`多桌面：用系统空间编号，现在在 #1`）。
 - **宠物住哪里**：`Pet.spaceID`。宠物窗口**始终** `.canJoinAllSpaces`，显示还是隐藏由 `Spaces.applyVisibility` 自己 `orderFront` / `orderOut` 决定，不交给系统，所以宠物不会被困在某个桌面上。只有住在当前空间的宠物在更新、在显示（`isActive`），别的暂停；暂停的宠物收到系统事件时一律排进反应队列（`busyForReaction` 里算忙），回来后再按当时的状态核对。串门、走回来（`visitSpace`、`stepBackIn`）期间 `canPair` 算忙，同伴不会来打招呼把它拉走。
 - **记住住处**：每次显示隐藏后把每只住的桌面按 uuid 存进 UserDefaults `spaces.homes`（宠物 id → 桌面 uuid）；启动恢复时（`adopt(restoring: true)`）回到那个桌面，桌面没了就住当前空间。叫回、新领养的住当前空间。住的桌面被删掉了，切空间时搬到当前空间。
-- **串门**（普通桌面）：切到一个没有宠物的普通桌面，1.5～3.5 秒后从刚才那个空间挑一只醒着、闲着、最好奇的，`VisitSpaceAction` 让它从**原来桌面那一侧**的主屏幕边（原来的在左边就从左边）探出半个身子，东张西望 3 秒多，然后按 0.55 + 0.4×好奇 的概率先挥挥手、挥完再走进来**住下**，否则缩回去、回原来的桌面。35% 的概率 4～9 秒后第二只也跟过来。中间你又切走了就取消（`switchSerial`）。
-- **探身子**（全屏 App）：切到全屏 App 时，概率 `peekChance` = 0.5、距上次至少 `peekCooldown` = 180 秒，才有一只探身子进来看看，**一定缩回去**，不跟第二只。调试模式（`DebugMode.enabled`）下不看概率和间隔，每次都来，方便上手试。
+- **串门**（普通桌面）：切到一个没有宠物的普通桌面，1.5～3.5 秒后从刚才那个空间挑一只醒着、闲着、最好奇的，`VisitSpaceAction` 让它从**原来桌面那一侧**的主屏幕边（原来的在左边就从左边）**门边探头**（1.0.0，`Stance.peekSide`，见下面）：0.5 秒探出一点（进度 0.35）、停一下、1.3～1.9 秒探出多一点（1），看鼠标 → 瞟一眼屋里别处 → 看一眼地上 → 再看鼠标，4.2 秒时按 0.55 + 0.4×好奇 的概率先恢复站姿（站在门框线上、半个身子在屏幕外）、挥挥手、挥完再走进来**住下**，否则先缩回只露一点、再整个退到门框外，回原来的桌面。中间你又切走了就取消（`switchSerial`）。
+  - **两只一起来**（`pairChance` 0.4）：第一只挑好以后再 `pickVisitor(excluding:)` 挑第二只，要和第一只住同一个桌面（同一侧来）；挑不出来就退回单只。随机一只在下面（地上），一只在上面，停在下面那只头顶的高度 `lower.metrics.peekStackHeight(upper:)`（上面那颗脑袋的下沿落在下面那颗脑袋顶上，按两个物种的 `peekHeadBottom` / `peekHeadTop` 算，快照也用它）。两个 `VisitSpaceAction` 共用一个 `VisitPair`：上面那只晚 0.25 秒探；2.0～2.9 秒互相看一眼，再一起看鼠标；4.6 秒时下面那只按两只的平均好奇拿主意，上面那只照办。走进来：上面那只先往屋里跳下来（落在前面一个身位），落地后下面那只再站好，两只各自挥手、走进来（上面那只走得更靠里）；缩回去：两只一起缩、一起退。一起来时不再有"第二只稍后单独来"；单只来的照旧 35% 的概率 4～9 秒后第二只也跟过来。
+  - **定在门框线上**：探头期间宠物被 `pet.perch` 定住（`support` 是 `.air`，但不受重力、不被夹回屏幕里，站姿取 `stanceOverride`，进度取 `stanceProgressOverride`）。`perch` 只在 `resetActionState()` 和 `place()` 里清，所以任何打断都会变回普通的"往下掉、落地"，不会卡在半空。空中撞屏幕边也按 `edgeSlack` 放宽（1.0.0 起），从门框线上松手、跳下来时不会一下被夹进屏幕。
+  - **打断**：探头时被打断（`stop` 时还在 `.peek`）就标 `VisitPair.aborted`，同伴下一帧自己收尾；要在这里住下的挪进屏幕里往下跳（上面那只多让一个身位，不落到同伴头上）。`pullBack`（你切走）时上面那只直接放到原来桌面的地上；落点夹在主屏边线上（不出主屏：原点出了主屏，按位置找屏幕会找到相邻的外接屏，地面、可走范围都按那块算），两只都在边线上，上面那只先走、走得更靠里（`StepBackInAction(extra:)`），下面那只晚 0.8 秒再走（`delay`），前后脚走回来。地面一律按主屏、按门框线那里取（`groundY(atX:near:)`，Dock 在底部没撑满屏宽时屏幕边的地面是屏幕底）。收起（送回家）正在串门的宠物时，`Pet.remove()` 先打断行为、再 `endVisit`，舞台不留残影；同伴看到它不在了（`isAlive` 为假）就自己收尾。一起来的两只跨着接缝时不互相碰撞（`PetCollisions`），也不会落到对方头上（定住的那只是 `.air`，不当落脚点）。
+- **门边探头的姿势**（`Stance.peekSide`，约定写在 `Pose.swift`）：原点是门框线（屏幕边）上、脚下那条线上的一点；facing 指向屋里；身子主要在门框外，上半身往屋里歪，露出脑袋（两只眼睛靠前、看 `pose.look`）和一只扒着门框的手（挂载点 `hand`）；`stanceProgress` 0 只露一点 … 1 脑袋和手完全探出来。绘制器画整只（门框外那半由原来桌面的舞台画），不画影子。
+  - Clawd（`ClawdTerrain.peekSide`）：身体还是 16 × 12 格，分三段每段 4 行，屁股那段整个在门框外，胸口、脑袋两段按档往屋里挪整格（台阶，不旋转）；眼睛挨近、靠前（脑袋段右边留两格）；手是屁股段第 2～3 行门框线上的一小块（下面一行阴影），和胸口之间空一行。进度分四档（脑袋露 4 / 6 / 7 / 8 格，胸口 1 / 2 / 3 / 4 格，手 0 / 1 / 2 / 3 格），挂载点手动给。
+  - Codex（`peekSideRig`）：脚站在门框外 17 点，整个身子绕脚底往屋里歪 0.08 → 0.28 弧度，大脑袋顺着脖子再探 −22 → 30 参考像素（`peekHeadDX`）、只转回来一点；骨架右手 p > 0.3 以后从门框后伸出来扒在门框线上、下巴底下（手掌盖在脑袋前面）；屏幕往屋里、往鼠标那边滑。身体框横得很宽，围巾按挂载点 `neck`（下巴和躯干顶之间、靠下巴那边）围，不按身体框估。
+  - 挂载点 `PetAnchors.neck`（1.0.0）：围巾围在哪，nil 时道具层照旧按 face 和 body 估。脑袋和身子错开的姿势由绘制器给。
+- **探身子**（全屏 App）：切到全屏 App 时，概率 `peekChance` = 0.5、距上次至少 `peekCooldown` = 180 秒，才有一只门边探头进来看看，**一定缩回去**，不跟第二只。调试模式（`DebugMode.enabled`）下不看概率和间隔，每次都来，方便上手试。
 - **整只画出来**（舞台窗口）：每只宠物在每个空间上有一个"舞台"窗口（`stages`，键是"空间|宠物 id"），不设 `.canJoinAllSpaces`，只属于创建时你所在的空间，所以只能在你到某个空间时给那里备好（`prepareStages`），之后一直摆在那里、用透明度显示隐藏（收起来再摆出来会跑到你当时所在的空间）。探身子期间（`crossings`）宠物自己的窗口藏起来，`syncStages` 每帧把它画到两个舞台上：这边的舞台和它的窗口同一个位置；原来桌面的舞台平移一个屏幕宽（`offset` = −side × 屏幕宽），屏幕边自然把它切成"头在这边、屁股在那边"。切换动画里两个舞台各跟着自己的空间滑，两半接在一起。
 - **结束**（`endVisit`）：走进来就住下；缩回去就站到原来桌面上那半身子所在的位置（`x + offset`，夹在屏幕里）；探头时被打断，普通桌面住下、全屏 App 回去。**探到一半你切走了**（`pullBack`）：退回原来的桌面，放在那边的位置，露在屏幕外的部分用 `edgeSlack` 放宽，`StepBackInAction` 从屏幕边走回来。走回来的路上**继续画在原来桌面的舞台上**（`returning`），走完才换回自己的窗口：0.15 秒后切换动画可能还没播完，自己的窗口在所有桌面显示、不跟着空间滑，提前换会让半个身子停在屏幕边不动。那个桌面这次还没去过、没有舞台时只能直接用自己的窗口。
 - 探身子期间点不到、拎不起来（舞台不接收鼠标；拎起来会和退回原来的桌面打架）。
@@ -816,6 +824,7 @@
 | Clawd 动画总览 | `MACLINGS_CLIPS=out.png MACLINGS_CLIPS_STEP=4 <可执行文件>` | 25 套动画按间隔抽帧，帧号标在下面，查帧号用 |
 | 0.2.0 姿态 | `MACLINGS_SNAPSHOT_SET=v2 MACLINGS_SNAPSHOT=out.png` | 新站姿、所有意图、道具、对话气泡，每格带名字 |
 | 双宠场景 | `MACLINGS_SNAPSHOT_SET=scenes MACLINGS_SNAPSHOT=out.png` | 站头顶、背人、聊天、吵架、打架、生闷气、一起睡、抢零食，检查挂载点对齐 |
+| 门边探头 | `MACLINGS_SNAPSHOT_SET=peek MACLINGS_SNAPSHOT=out.png` | 多桌面串门的 `peekSide`：两个物种各自进度 0 / 0.3 / 0.6 / 1（左边）和 0.3 / 1（右边），一上一下叠着探头的两种搭配（左右、对看、进度 0.3）。竖线是屏幕边（门框），线外蒙淡；红点 hand、绿点 headTop、蓝点 face，橙色虚线是上面那只停的高度（1.0.0） |
 | 《创造亚当》 | `MACLINGS_SNAPSHOT_SET=creation MACLINGS_PIXEL=1 MACLINGS_SNAPSHOT=out.png` | 两个姿势的进度帧、斗篷展开收起、四种搭配按站位摆在一起和指尖放大图（1.0.0，见 8.8） |
 | 弹电吉他 | `MACLINGS_SNAPSHOT_SET=guitar MACLINGS_PIXEL=1 MACLINGS_SNAPSHOT=out.png` | 每个物种三段各一拍的逐格、三个重拍、朝左、墨镜、睡帽、眨眼；红点 hand、蓝点 otherHand、绿点 headTop（1.0.0） |
 | App 图标 | `MACLINGS_PIXEL=1 MACLINGS_ICON=<目录>`（可选 `MACLINGS_ICON_SCALE`、`MACLINGS_ICON_FOCUS=x,y`）；做成 `.icns`：`scripts/make-icns.sh <1024 PNG> [输出]` | 三种配色的 1024 图标 + 各尺寸对比图 `compare.png`（1.0.0，见 8.8） |
