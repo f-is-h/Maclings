@@ -77,6 +77,71 @@ enum MemorySelfTest {
             gestureTiming()
             countersAndMilestones()
             legacyUpgrade()
+            release()
+        }
+
+        // MARK: 10. 放生（1.0.0）
+
+        mutating func release() {
+            print("\n[10] 放生休息中的宠物")
+            let root = base.appendingPathComponent("release")
+            let pets = root.appendingPathComponent("pets")
+            let store = MemoryStore(root: root)
+            let a = store.adopt(speciesID: "claude", name: "A")
+            let b = store.adopt(speciesID: "codex", name: "B")
+            store.updateRelationship(a.id, b.id) { $0.affinity = 0.8 }
+            store.save()
+            func relKeys() -> [String] {
+                let url = root.appendingPathComponent("relationships.json")
+                guard let d = fm.contents(atPath: url.path),
+                      let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                      let items = o["items"] as? [String: Any] else { return [] }
+                return Array(items.keys)
+            }
+            check(relKeys().contains { $0.contains(b.id.uuidString) }, "放生前关系表里有它")
+            check(store.release(id: a.id) == .active, "在桌面上的不能放生")
+            b.isActive = false
+            check(store.release(id: b.id) == .released, "休息中的可以放生")
+            check(store.release(id: b.id) == .notFound, "重复放生：已经不在了")
+            check(store.memory(id: b.id) == nil && store.pets.count == 1, "放生后名单里没有了")
+            check(!fm.fileExists(atPath: pets.appendingPathComponent(b.id.uuidString).path), "放生后数据目录删掉了")
+            check(!relKeys().contains { $0.contains(b.id.uuidString) }, "关系表里没有它的键了")
+            store.saveAndClose()
+
+            // 删到一半失败留下的残留：不被当成宠物，下次启动清掉
+            let tomb = pets.appendingPathComponent(MemoryStore.releasingPrefix + b.id.uuidString)
+            try? fm.createDirectory(at: tomb, withIntermediateDirectories: true)
+            try? fm.copyItem(at: pets.appendingPathComponent(a.id.uuidString).appendingPathComponent("profile.json"),
+                             to: tomb.appendingPathComponent("profile.json"))
+            let again = MemoryStore(root: root)
+            again.load()
+            check(again.pets.map(\.id) == [a.id], "重新读取后只剩没放生的，残留不算宠物")
+            check(!fm.fileExists(atPath: tomb.path), "放生残留在启动时清掉")
+
+            // 目录已经被手动删掉：照常放生，不把目录建回来
+            let d = again.adopt(speciesID: "codex", name: "D")
+            again.updateRelationship(a.id, d.id) { $0.affinity = 0.5 }
+            d.isActive = false
+            again.save()
+            let dDir = pets.appendingPathComponent(d.id.uuidString)
+            try? fm.removeItem(at: dDir)
+            check(again.release(id: d.id) == .released, "目录已不在也能放生")
+            again.saveAndClose()
+            check(again.memory(id: d.id) == nil && !fm.fileExists(atPath: dDir.path), "目录不在：名单去掉了，目录没被建回来")
+            check(!relKeys().contains { $0.contains(d.id.uuidString) }, "目录不在：关系也去掉了")
+
+            // 只读时不能放生
+            let ro = base.appendingPathComponent("release-ro")
+            let s1 = MemoryStore(root: ro)
+            let c = s1.adopt(speciesID: "claude", name: "C")
+            c.isActive = false
+            s1.saveAndClose()
+            let content = "{\"createdAt\":\"2030-01-01T00:00:00.000Z\",\"savedAt\":\"2030-01-01T00:00:00.000Z\",\"schema\":99}"
+            try? content.write(to: ro.appendingPathComponent("store.json"), atomically: true, encoding: .utf8)
+            let s2 = MemoryStore(root: ro)
+            s2.load()
+            check(s2.isReadOnly && s2.release(id: c.id) == .readOnly, "只读时不能放生")
+            check(fm.fileExists(atPath: ro.appendingPathComponent("pets").appendingPathComponent(c.id.uuidString).path), "只读时数据目录还在")
         }
 
         // MARK: 8. 1.0.0 补齐的计数、新里程碑（实时）

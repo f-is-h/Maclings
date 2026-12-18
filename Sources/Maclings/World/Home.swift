@@ -59,6 +59,14 @@ final class Homes {
 
     func home(for id: UUID) -> Home? { homes[id] }
 
+    /// 宠物被放生：它的家拆掉，存盘的记录也去掉（不然内存里的家会在下次存盘时又写回去）
+    func forget(_ id: UUID) {
+        homes.removeValue(forKey: id)?.clear()
+        transient.remove(id)
+        guard records.removeValue(forKey: id.uuidString) != nil else { return }
+        save()
+    }
+
     /// 所有家一共挂了几样（菜单标题用）
     var totalDecor: Int { homes.values.reduce(0) { $0 + $1.record.decor.count } }
 

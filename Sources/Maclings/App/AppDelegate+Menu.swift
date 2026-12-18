@@ -124,10 +124,61 @@ extension AppDelegate {
         let sm = NSMenu()
         for m in away {
             let name = m.identity.name
-            sm.addItem(ClosureMenuItem(title: L("叫 \(name) 出来玩", "Bring \(name) back out", "\(name) を呼び出す")) { [weak self] in self?.bringOut(m) })
+            let one = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+            let om = NSMenu()
+            om.addItem(ClosureMenuItem(title: L("叫 \(name) 出来玩", "Bring \(name) back out", "\(name) を呼び出す")) { [weak self] in self?.bringOut(m) })
+            om.addItem(.separator())
+            let free = ClosureMenuItem(title: L("放生 \(name)…", "Release \(name)…", "\(name) を野に放す…")) { [weak self] in self?.confirmRelease(m) }
+            free.toolTip = L("和它说再见。它的记忆和成长记录会一起删掉。", "Say goodbye. Its memories and growth records are deleted.", "お別れします。思い出と成長の記録も消えます。")
+            om.addItem(free)
+            one.submenu = om
+            sm.addItem(one)
         }
         item.submenu = sm
         return item
+    }
+
+    /// 放生前确认一次：数据直接删除，放生后找不回来
+    private func confirmRelease(_ m: PetMemory) {
+        let name = m.identity.name
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = L("要放生 \(name) 吗？", "Release \(name)?", "\(name) を野に放しますか？")
+        a.informativeText = L("\(name) 会离开，它的记忆和成长记录会一起删掉，放生后就找不回来了。",
+                              "\(name) will leave, and its memories and growth records will be deleted. This can't be undone.",
+                              "\(name) はいなくなり、思い出と成長の記録も消えます。あとから取り戻すことはできません。")
+        a.alertStyle = .warning
+        a.addButton(withTitle: L("放生", "Release", "野に放す"))
+        a.addButton(withTitle: L("再想想", "Not now", "やめておく"))
+        a.buttons.first?.hasDestructiveAction = true
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let why: String
+        switch store.release(id: m.id) {
+        case .released:
+            // 手动复制出两只同 id 时，另一只还在：家和桌面记录留给它
+            if store.memory(id: m.id) == nil {
+                Homes.shared.forget(m.id)
+                Spaces.shared.forget(m.id)
+            }
+            RunLog.write("🕊️ 放生了 \(name)（数据已删除）")
+            return
+        case .notFound:
+            why = L("\(name) 已经不在了。", "\(name) is already gone.", "\(name) はもういません。")
+        case .active:
+            why = L("\(name) 现在在桌面上。先让它去休息，再放生。", "\(name) is out on the desktop. Let it take a break first, then release it.",
+                    "\(name) は今デスクトップにいます。先にひと休みさせてから野に放してください。")
+        case .readOnly:
+            why = L("宠物的数据来自更新的 Maclings，这次只读，不能改动。请安装最新版本。",
+                    "Your pets' data is from a newer Maclings, so it's read-only this time. Please install the latest version.",
+                    "ペットのデータは新しい Maclings のもので、今回は読み取り専用です。最新版をインストールしてください。")
+        case .failed:
+            why = L("它的数据没能删除，所以什么都没改。", "Its data couldn't be deleted, so nothing was changed.", "データを削除できなかったため、何も変更していません。")
+        }
+        RunLog.write("⚠️ 没能放生 \(name)")
+        let e = NSAlert()
+        e.messageText = L("没能放生 \(name)", "Couldn't release \(name)", "\(name) を野に放せませんでした")
+        e.informativeText = why
+        e.runModal()
     }
 
     private func adoptMenu() -> NSMenuItem {
