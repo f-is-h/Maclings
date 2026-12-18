@@ -332,13 +332,13 @@ final class PetMemory {
     private func applyCare(_ e: PetEvent, at t: Date) {
         switch e {
         case .fed:
-            care.fullness = min(1, care.fullness + 0.35)
+            care.fullness = min(1, care.fullness + 0.7)
             stats.lastCaredAt = t
         case .watered:
-            care.hydration = min(1, care.hydration + 0.4)
+            care.hydration = min(1, care.hydration + 0.7)
             stats.lastCaredAt = t
         case .bathed:
-            care.cleanliness = min(1, care.cleanliness + 0.6)
+            care.cleanliness = 1
             stats.lastCaredAt = t
         case .petted:
             stats.lastCaredAt = t

@@ -54,21 +54,28 @@ extension AppDelegate {
             menu.addItem(all)
         }
         if pets.isEmpty {
-            let empty = NSMenuItem(title: L("桌面上没有宠物，从下面叫它们回来吧", "No pets on the desktop. Call them back below.",
-                                            "デスクトップにペットがいません。下から呼び戻せます"), action: nil, keyEquivalent: "")
+            let empty = NSMenuItem(title: L("桌面上没有宠物，从下面“休息中的宠物”叫它们出来吧", "No pets on the desktop. Bring them out from “Resting pets” below.",
+                                            "デスクトップにペットがいません。下の「休憩中のペット」から呼び出せます"), action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
         }
         menu.addItem(ClosureMenuItem(title: L("翻译器…", "Translator…", "翻訳機…")) { [weak self] in self?.showTranslator() })
         menu.addItem(.separator())
 
+        if !pets.isEmpty {
+            let gather = ClosureMenuItem(title: L("把大家叫到这里", "Bring everyone over here", "みんなをここに呼ぶ")) { [weak self] in
+                guard let self else { return }
+                // 多桌面：顺便把家搬到你现在这个桌面，留在别的桌面上的也一起叫过来
+                Spaces.shared.gatherHere()
+                for pet in self.pets { self.drop(pet) }
+            }
+            gather.toolTip = L("找不到它们的时候用：躲在窗口后面、跑到别的桌面或别的屏幕上的，都会从这块屏幕上方掉下来。",
+                               "For when you can't find them: pets hiding behind windows or off on another desktop or display drop in from the top of this screen.",
+                               "見つからないときに。ウィンドウの裏や別のデスクトップ・別の画面にいる子も、この画面の上から降ってきます。")
+            menu.addItem(gather)
+        }
+        if let resting = restingMenu() { menu.addItem(resting) }
         menu.addItem(adoptMenu())
-        menu.addItem(ClosureMenuItem(title: L("召回所有宠物（到这个桌面）", "Call everyone here (this desktop)", "全員をこのデスクトップに呼ぶ")) { [weak self] in
-            guard let self else { return }
-            // 多桌面：顺便把家搬到你现在这个桌面，留在别的桌面上的也一起叫过来
-            Spaces.shared.gatherHere()
-            for pet in self.pets { self.drop(pet) }
-        })
         menu.addItem(.separator())
 
         let quiet = ClosureMenuItem(title: L("安静模式", "Quiet mode", "おとなしくモード")) { [weak self] in self?.quietMode.toggle() }
@@ -95,27 +102,44 @@ extension AppDelegate {
         let about = NSMenuItem(title: L("关于 Maclings", "About Maclings", "Maclings について"), action: #selector(showAbout(_:)), keyEquivalent: "")
         about.target = self
         menu.addItem(about)
-        menu.addItem(ClosureMenuItem(title: L("赞助 Maclings ♥", "Sponsor Maclings ♥", "Maclings を応援する ♥")) {
-            NSWorkspace.shared.open(Links.sponsor("menu"))
-        })
+        let sponsorText = L("赞助 Maclings", "Sponsor Maclings", "Maclings を応援する")
+        let sponsor = ClosureMenuItem(title: sponsorText + " ♥") { NSWorkspace.shared.open(Links.sponsor("menu")) }
+        // 红心：attributedTitle 负责显示，title 留给无障碍和键入选择
+        let st = NSMutableAttributedString(string: sponsorText + " ", attributes: [.font: NSFont.menuFont(ofSize: 0)])
+        st.append(NSAttributedString(string: "♥", attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.systemRed]))
+        sponsor.attributedTitle = st
+        menu.addItem(sponsor)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: L("退出 Maclings", "Quit Maclings", "Maclings を終了"), action: #selector(quitFromMenu(_:)), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
     }
 
-    private func adoptMenu() -> NSMenuItem {
-        let add = NSMenuItem(title: L("领养 / 叫回宠物", "Adopt / call back", "迎える・呼び戻す"), action: nil, keyEquivalent: "")
-        let addMenu = NSMenu()
+    /// 原来"领养 / 叫回"放在一个子菜单里，不好懂：拆成两项。
+    /// "休息中的宠物"只在有宠物被收起来（"让 X 先去休息"）时出现，叫出来的是原来那只；"领养新宠物"是多一只从零长大的
+    private func restingMenu() -> NSMenuItem? {
         let away = store.pets.filter { !$0.isActive }
+        guard !away.isEmpty else { return nil }
+        let item = NSMenuItem(title: L("休息中的宠物", "Resting pets", "休憩中のペット"), action: nil, keyEquivalent: "")
+        let sm = NSMenu()
         for m in away {
             let name = m.identity.name
-            addMenu.addItem(ClosureMenuItem(title: L("叫 \(name) 回来", "Call \(name) back", "\(name) を呼び戻す")) { [weak self] in self?.bringOut(m) })
+            sm.addItem(ClosureMenuItem(title: L("叫 \(name) 出来玩", "Bring \(name) back out", "\(name) を呼び出す")) { [weak self] in self?.bringOut(m) })
         }
-        if !away.isEmpty { addMenu.addItem(.separator()) }
+        item.submenu = sm
+        return item
+    }
+
+    private func adoptMenu() -> NSMenuItem {
+        let add = NSMenuItem(title: L("领养新宠物", "Adopt a new pet", "新しいペットを迎える"), action: nil, keyEquivalent: "")
+        let addMenu = NSMenu()
         for species in SpeciesRegistry.all {
             let n = species.displayName
-            addMenu.addItem(ClosureMenuItem(title: L("领养一只新的 \(n)", "Adopt a new \(n)", "新しい \(n) を迎える")) { [weak self] in self?.adopt(species) })
+            let it = ClosureMenuItem(title: L("再领养一只 \(n)", "Another \(n)", "\(n) をもう1匹")) { [weak self] in self?.adopt(species) }
+            it.toolTip = L("多一只全新的 \(n)，从零开始长大。原来的宠物都还在。",
+                           "A brand-new \(n) that grows up from scratch. Your other pets stay.",
+                           "まっさらな \(n) がもう1匹。ゼロから育ちます。今いるペットはそのままです。")
+            addMenu.addItem(it)
         }
         add.submenu = addMenu
         return add
@@ -157,9 +181,9 @@ extension AppDelegate {
         let credits = NSMutableAttributedString()
         let center = NSMutableParagraphStyle()
         center.alignment = .center
-        func add(_ s: String, link: URL? = nil, secondary: Bool = false) {
+        func add(_ s: String, link: URL? = nil, secondary: Bool = false, color: NSColor? = nil) {
             var a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .paragraphStyle: center,
-                                                    .foregroundColor: secondary ? NSColor.secondaryLabelColor : NSColor.labelColor]
+                                                    .foregroundColor: color ?? (secondary ? NSColor.secondaryLabelColor : NSColor.labelColor)]
             if let link { a[.link] = link }
             credits.append(NSAttributedString(string: s, attributes: a))
         }
@@ -171,7 +195,9 @@ extension AppDelegate {
         add("  ·  ")
         add(L("反馈问题", "Report an issue", "不具合を報告"), link: Links.issues)
         add("  ·  ")
-        add(L("赞助 ♥", "Sponsor ♥", "応援する ♥"), link: Links.sponsor("about"))
+        // 链接文字会被系统染成链接色，红心单独放在链接外面
+        add(L("赞助", "Sponsor", "応援する"), link: Links.sponsor("about"))
+        add(" ♥", color: .systemRed)
         add("\n\n")
         add(L("宠物的成长记录存在：\n", "Your pets' memories live in:\n", "ペットの思い出の保存場所：\n"), secondary: true)
         add((store.root.path as NSString).abbreviatingWithTildeInPath + "\n\n", secondary: true)
@@ -353,9 +379,9 @@ extension AppDelegate {
             guard let pet else { return }
             pet.onRemove?(pet)
         }
-        rest.toolTip = L("从桌面上收起来，记忆都还在。从菜单栏“领养 / 叫回宠物”叫回来。",
-                         "Takes it off the desktop. Its memories stay; call it back from “Adopt / call back” in the menu bar.",
-                         "デスクトップからしまいます。思い出は残ります。メニューバーの「迎える・呼び戻す」から呼び戻せます。")
+        rest.toolTip = L("从桌面上收起来，记忆都还在。想它了，从菜单栏“休息中的宠物”叫它出来。",
+                         "Takes it off the desktop. Its memories stay; bring it back any time from “Resting pets” in the menu bar.",
+                         "デスクトップからしまいます。思い出は残ります。メニューバーの「休憩中のペット」からいつでも呼び出せます。")
         m.addItem(rest)
         return m
     }

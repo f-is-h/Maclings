@@ -285,9 +285,9 @@ enum MemorySelfTest {
             check(a.hasMilestone("adopted") && !a.takeNewMilestones().isEmpty, "领养触发里程碑，且能被取走")
             check(a.takeNewMilestones().isEmpty, "里程碑队列取完就空")
 
-            a.care.fullness = 0.3
+            a.care.fullness = 0.2
             a.record(.fed(kind: 0))
-            check(abs(a.care.fullness - 0.65) < 1e-9, "喂食 +0.35（0.3 -> 0.65）")
+            check(abs(a.care.fullness - 0.9) < 1e-9, "喂食 +0.7（0.2 -> 0.9）")
             a.care.fullness = 0.9
             a.record(.fed(kind: 1))
             check(a.care.fullness == 1, "喂食封顶 1")
