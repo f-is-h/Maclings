@@ -149,6 +149,7 @@ final class MemoryStore {
             if let m = loadPet(in: dir, now: t) { pets.append(m) }
         }
         pets.sort { ($0.identity.adoptedAt, $0.id.uuidString) < ($1.identity.adoptedAt, $1.id.uuidString) }
+        sweepReleased()
     }
 
     private func loadPet(in dir: URL, now t: Date) -> PetMemory? {
@@ -222,20 +223,42 @@ final class MemoryStore {
 
     func memory(id: UUID) -> PetMemory? { pets.first { $0.id == id } }
 
-    /// 放生：只能放生收起来（休息中）的宠物。它的目录直接删除（菜单里会先确认一次），
-    /// 和别的宠物的关系一起去掉。删不掉（只读、没有权限……）就什么都不改，返回 false
-    func release(id: UUID) -> Bool {
-        guard !isReadOnly, let m = memory(id: id), !m.isActive else { return false }
+    enum ReleaseResult { case released, notFound, active, readOnly, failed }
+
+    /// 放生改名后的目录前缀：`load` 只认 UUID 名字的目录，这种不会被当成宠物，下次启动顺手清掉
+    static let releasingPrefix = ".releasing-"
+
+    /// 放生：只能放生收起来（休息中）的宠物。数据直接删除（菜单里会先确认一次），和别的宠物的关系一起去掉。
+    /// 先把它实际读进来的那个目录原子改名成 `.releasing-<id>`：改名失败就什么都没改；
+    /// 改名成功才改内存、存盘，最后删改名后的目录（删到一半失败只留隐藏残留，不会出现"档案没了但还算在名单里"）
+    func release(id: UUID) -> ReleaseResult {
+        guard !isReadOnly else { return .readOnly }
+        guard let m = memory(id: id) else { return .notFound }
+        guard !m.isActive else { return .active }
+        let fm = FileManager.default
+        // 删实际读进来的目录（load 不校验目录名和档案里的 id），并且必须就在 pets/ 下面
+        guard let dir = m.log?.dir.standardizedFileURL,
+              dir.deletingLastPathComponent().standardizedFileURL.path == petsDir.standardizedFileURL.path,
+              fm.fileExists(atPath: dir.path) else { return .failed }
         m.flushLog()
         m.log?.close(now: now())
-        let dir = petDir(id)
-        if FileManager.default.fileExists(atPath: dir.path) {
-            do { try FileManager.default.removeItem(at: dir) } catch { return false }
-        }
+        let tomb = petsDir.appendingPathComponent(Self.releasingPrefix + id.uuidString, isDirectory: true)
+        if fm.fileExists(atPath: tomb.path) { try? fm.removeItem(at: tomb) }
+        do { try fm.moveItem(at: dir, to: tomb) } catch { return .failed }
         pets.removeAll { $0.id == id }
-        relationships = relationships.filter { !$0.key.contains(id.uuidString) }
+        relationships = relationships.filter { !$0.key.split(separator: "|").contains(Substring(id.uuidString)) }
+        written = written.filter { !$0.key.path.hasPrefix(dir.path + "/") }
         save()
-        return true
+        try? fm.removeItem(at: tomb)
+        return .released
+    }
+
+    /// 上次放生没删干净的残留
+    private func sweepReleased() {
+        guard !isReadOnly else { return }
+        let fm = FileManager.default
+        let dirs = (try? fm.contentsOfDirectory(at: petsDir, includingPropertiesForKeys: nil)) ?? []
+        for d in dirs where d.lastPathComponent.hasPrefix(Self.releasingPrefix) { try? fm.removeItem(at: d) }
     }
 
     private func key(_ a: UUID, _ b: UUID) -> String {

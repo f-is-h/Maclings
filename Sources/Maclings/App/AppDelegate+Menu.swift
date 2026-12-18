@@ -152,14 +152,30 @@ extension AppDelegate {
         a.addButton(withTitle: L("再想想", "Not now", "やめておく"))
         a.buttons.first?.hasDestructiveAction = true
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        if store.release(id: m.id) {
+        let why: String
+        switch store.release(id: m.id) {
+        case .released:
+            Homes.shared.forget(m.id)
+            Spaces.shared.forget(m.id)
             RunLog.write("🕊️ 放生了 \(name)（数据已删除）")
-        } else {
-            let e = NSAlert()
-            e.messageText = L("没能放生 \(name)", "Couldn't release \(name)", "\(name) を野に放せませんでした")
-            e.informativeText = L("它的数据删不掉，所以什么都没改。", "Its data couldn't be deleted, so nothing was changed.", "データを削除できなかったため、何も変更していません。")
-            e.runModal()
+            return
+        case .notFound:
+            why = L("\(name) 已经不在了。", "\(name) is already gone.", "\(name) はもういません。")
+        case .active:
+            why = L("\(name) 现在在桌面上。先让它去休息，再放生。", "\(name) is out on the desktop. Let it take a break first, then release it.",
+                    "\(name) は今デスクトップにいます。先にひと休みさせてから野に放してください。")
+        case .readOnly:
+            why = L("宠物的数据来自更新的 Maclings，这次只读，不能改动。请安装最新版本。",
+                    "Your pets' data is from a newer Maclings, so it's read-only this time. Please install the latest version.",
+                    "ペットのデータは新しい Maclings のもので、今回は読み取り専用です。最新版をインストールしてください。")
+        case .failed:
+            why = L("它的数据没能删除，所以什么都没改。", "Its data couldn't be deleted, so nothing was changed.", "データを削除できなかったため、何も変更していません。")
         }
+        RunLog.write("⚠️ 没能放生 \(name)")
+        let e = NSAlert()
+        e.messageText = L("没能放生 \(name)", "Couldn't release \(name)", "\(name) を野に放せませんでした")
+        e.informativeText = why
+        e.runModal()
     }
 
     private func adoptMenu() -> NSMenuItem {

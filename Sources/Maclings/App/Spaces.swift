@@ -257,6 +257,13 @@ final class Spaces {
         applyVisibility()
     }
 
+    /// 宠物被放生：去掉"它住在哪个桌面"的记录
+    func forget(_ id: UUID) {
+        guard var d = UserDefaults.standard.dictionary(forKey: Self.homesKey) as? [String: String],
+              d.removeValue(forKey: id.uuidString) != nil else { return }
+        UserDefaults.standard.set(d, forKey: Self.homesKey)
+    }
+
     /// 记下每只住在哪个桌面（按 uuid，重启后还认得）
     private func saveHomes() {
         guard enabled, !uuidByID.isEmpty else { return }
