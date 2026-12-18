@@ -861,8 +861,8 @@ body.lowfx .win { box-shadow: 5px 5px 0 var(--ink); }
   .mb-item.wide, .stab-label, #mbClock, #mbZzz { display: none; }
   .mb-round { font-size: 10.5px; padding: 0 4px; }
   .mb-left { gap: 2px; }
-  .mb-right { gap: 6px; font-size: 11px; }
-  .stab .bar { width: 42px; }
+  .mb-right { gap: 4px; font-size: 11px; }
+  .stab .bar { width: 28px; }
   #menubar { padding: 0 4px; }
   .readme h1 { font-size: 28px; }
   .readme p { font-size: 12.5px; }
@@ -905,10 +905,41 @@ body.lowfx .win { box-shadow: 5px 5px 0 var(--ink); }
 html[data-dir="rtl"] .card-close { right: auto; left: 10px; }
 .card-close:hover { background: var(--yellow); }
 .card-close:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-.reopen-pill { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 102; pointer-events: auto;
+.pill-bar { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 102; display: flex; gap: 10px;
+  flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); animation: pill-bob 2.4s ease-in-out infinite; }
+.pill-bar[hidden] { display: none; }
+.reopen-pill.go { background: #8fb4ff; }
+.reopen-pill.go:hover { background: #b3ccff; }
+.reopen-pill { pointer-events: auto;
   border: 2.5px solid var(--ink); border-radius: 999px; background: var(--yellow); color: var(--ink); font: 800 15px/1 var(--ui);
-  padding: 10px 18px; box-shadow: 3px 3px 0 var(--ink); cursor: pointer; animation: pill-bob 2.4s ease-in-out infinite; }
-.reopen-pill[hidden] { display: none; }
+  padding: 10px 18px; box-shadow: 3px 3px 0 var(--ink); cursor: pointer; }
 .reopen-pill:hover { background: #fff1a0; }
 @keyframes pill-bob { 0%, 100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .reopen-pill { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pill-bar { animation: none; } }
+
+/* 结局卡片、关机画面：成绩和分享一眼看全。宽屏左右两栏，窄屏上下叠、图缩小；放不下时卡片内部滚动 */
+#ending { width: min(820px, calc(100vw - 24px)); }
+.ending-card, .panic-box { max-height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; }
+.panic-box { max-width: min(860px, calc(100vw - 24px)); }
+.e-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 18px; align-items: center; }
+.e-info { min-width: 0; }
+.e-cols .share-prev { padding-left: 16px; border-left: 2px dashed rgba(255, 248, 236, .25); }
+html[data-dir="rtl"] .e-cols .share-prev { padding-left: 0; padding-right: 16px; border-left: 0; border-right: 2px dashed rgba(255, 248, 236, .25); }
+.e-share-head { margin: 0 0 8px; font: 800 13px var(--ui); color: var(--yellow); }
+.e-cols .share-prev img, .panic-box .e-cols .share-prev img { max-height: min(260px, 36vh); margin-bottom: 8px; }
+.e-cols .share-prev .e-btns { margin-bottom: 6px; }
+.e-cols .sns { width: 34px; height: 34px; font-size: 14px; }
+.e-cols .sns.wide { min-width: 34px; padding: 0 8px; font-size: 12px; }
+.e-cols .sns-hint { font-size: 11px; }
+@media (max-width: 760px), (max-height: 560px) and (max-width: 900px) {
+  .e-cols { grid-template-columns: 1fr; gap: 10px; }
+  .e-cols .share-prev { padding: 10px 0 0; border-left: 0; border-top: 2px dashed rgba(255, 248, 236, .25); }
+  html[data-dir="rtl"] .e-cols .share-prev { padding-right: 0; border-right: 0; }
+  .e-cols .share-prev img, .panic-box .e-cols .share-prev img { max-height: 21vh; margin-bottom: 6px; }
+  .e-title { font-size: 40px; margin: 0 0 4px; }
+  .ending-card { padding: 14px 14px; }
+  .e-sub { font-size: 15px; margin: 2px 0 6px; }
+  .e-body { font-size: 13px; margin-bottom: 6px; }
+  .e-info .e-btns { margin-bottom: 4px; }
+  .e-fine, .e-cols .sns-hint, .e-share-head { display: none; }
+}

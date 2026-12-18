@@ -90,7 +90,7 @@ MacI18n.add('es', {
     'settings.lang': 'Idioma',
     'settings.note': 'Los mismos niveles que la app de verdad. A las mascotas no se les preguntó.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} mascotas en el escritorio. Más mascotas = más difícil, pero +100 puntos base cada una.', 'note.extraPet': ['Te gusta sufrir', 'Una mascota más, misma ronda. Cuesta más dormirlas a todas, pero cada una suma 100 puntos base.'],
     'mb.roundTip': 'ronda {a} · puntos {s}',
     'mb.stab': 'estabilidad',
     'mb.soundOn': 'sonido activado',

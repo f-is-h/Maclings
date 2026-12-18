@@ -90,7 +90,7 @@ MacI18n.add('tr', {
     'settings.lang': 'Dil',
     'settings.note': 'Gerçek uygulamayla aynı seviyeler. Hayvanlara sorulmadı.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'T{a} · {s}',
+    'mb.round': 'T{a} · 🐾{n} · {s}', 'mb.petsTip': 'Masaüstünde {n} minik. Ne kadar çok, o kadar zor; ama her biri +100 taban puan.', 'note.extraPet': ['Kendin ettin', 'Bir minik daha, tur aynı. Hepsini uyutmak zorlaşır ama her biri +100 taban puan getirir.'],
     'mb.roundTip': 'tur {a} · skor {s}',
     'mb.stab': 'denge',
     'mb.soundOn': 'ses açık',

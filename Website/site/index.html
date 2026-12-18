@@ -22,6 +22,30 @@
 <meta name="theme-color" content="#24184a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23ff7a59' stroke='%231d1530' stroke-width='1.2'%3E%3Ccircle cx='10' cy='12.5' r='4.2'/%3E%3Ccircle cx='4.3' cy='8' r='2'/%3E%3Ccircle cx='8' cy='4.6' r='2'/%3E%3Ccircle cx='12' cy='4.6' r='2'/%3E%3Ccircle cx='15.7' cy='8' r='2'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<script>
+/* 保险：脚本没跑起来（加载卡住、部署后新旧文件混在一起、出错）时，页面只剩一条菜单栏。
+ * 这里在最前面守着：出错或 8 秒后还没启动，就提示刷新，别让人对着空白桌面发呆。 */
+(function () {
+  function show() {
+    if (window.__macBooted) return;
+    var box = document.getElementById('bootError');
+    if (!box || !box.hidden) return;
+    var zh = /^zh/i.test(navigator.language || ''), ja = /^ja/i.test(navigator.language || '');
+    box.hidden = false;
+    box.innerHTML = '<b></b><span></span><br><br><a class="btn" href=""></a>';
+    box.querySelector('b').textContent = zh ? '宠物们卡在门口了' : ja ? 'ペットたちが玄関で詰まってる' : 'The pets got stuck at the door';
+    box.querySelector('span').textContent = zh ? '页面没加载完整，刷新一下试试。' : ja ? 'ページの読み込みが途中で止まったみたい。再読み込みしてね。' : 'The page didn’t finish loading. Try a reload.';
+    var a = box.querySelector('a');
+    a.textContent = zh ? '刷新' : ja ? '再読み込み' : 'Reload';
+    a.addEventListener('click', function (e) { e.preventDefault(); location.reload(); });
+  }
+  window.addEventListener('error', function (e) {
+    // 只管脚本文件本身出错（启动前）；启动后的零星错误不打扰
+    if (!window.__macBooted && e && (e.filename || e.target && e.target.tagName === 'SCRIPT')) setTimeout(show, 0);
+  }, true);
+  setTimeout(show, 8000);
+})();
+</script>
 </head>
 <body>
 <!-- 壁纸（低分辨率像素风）和涂鸦层 -->
@@ -201,6 +225,8 @@
 <div id="ending" hidden>
   <div class="ending-card">
     <button class="card-close" id="endingClose" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
+    <div class="e-cols">
+    <div class="e-info">
     <p class="e-title" data-i18n="ending.title">Shhh…</p>
     <p class="e-sub" id="endingSub"></p>
     <p class="e-body" id="endingBody"></p>
@@ -208,39 +234,43 @@
     <p class="e-gain" id="endingGain"></p>
     <p class="e-best" id="endingBest"></p>
     <p class="e-btns"><a class="btn" data-link="download" target="_blank" rel="noopener" data-i18n="ending.dl">Download</a><button class="btn alt" id="wakeBtn" data-i18n="ending.wake">Wake them up</button></p>
-    <p class="e-share"><button class="e-share-btn" id="shareBtn" data-i18n="ending.share">Share my bedtime score</button></p>
-    <div class="share-prev" id="sharePrev" hidden>
-      <button class="share-close" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
+    <p class="e-fine" data-i18n="ending.fine"></p>
+    </div>
+    <div class="share-prev" id="sharePrev">
+      <p class="e-share-head" data-i18n="ending.share">Share my bedtime score</p>
       <img id="shareImg" alt="">
       <p class="e-btns"><a class="btn" id="shareSave" download="maclings-bedtime.png" data-i18n="ending.save">Save PNG</a><button class="btn alt" id="shareNative" data-i18n="ending.shareNative" hidden>Share…</button></p>
       <div class="share-to" id="shareTo"></div>
     </div>
-    <p class="e-fine" data-i18n="ending.fine"></p>
+    </div>
   </div>
 </div>
 
 <div id="panic" hidden>
   <div class="panic-box">
     <button class="card-close" id="panicClose" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
+    <div class="e-cols">
+    <div class="e-info">
     <div class="power" aria-hidden="true"></div>
     <p class="big" data-i18n="panic.big">Your computer has been adopted.</p>
     <p data-i18n-html="panic.small"></p>
     <p class="score" id="panicScore"></p>
     <p class="e-best" id="panicBest"></p>
     <button id="restart" data-i18n="panic.restart">Restart</button>
-    <p class="e-share"><button class="e-share-btn" id="pShareBtn" data-i18n="panic.share">Share this run</button></p>
-    <div class="share-prev" id="pSharePrev" hidden>
-      <button class="share-close" type="button" data-i18n-title="share.close" aria-label="Close">×</button>
+    <p class="small"><a data-link="download" target="_blank" rel="noopener" data-i18n="panic.dl">Download Maclings</a> &middot; <a data-link="source" target="_blank" rel="noopener">GitHub</a></p>
+    </div>
+    <div class="share-prev" id="pSharePrev">
+      <p class="e-share-head" data-i18n="panic.share">Share this run</p>
       <img id="pShareImg" alt="">
       <p class="e-btns"><a class="btn" id="pShareSave" download="maclings-shutdown.png" data-i18n="ending.save">Save PNG</a><button class="btn alt" id="pShareNative" data-i18n="ending.shareNative" hidden>Share…</button></p>
       <div class="share-to" id="pShareTo"></div>
     </div>
-    <p class="small"><a data-link="download" target="_blank" rel="noopener" data-i18n="panic.dl">Download Maclings</a> &middot; <a data-link="source" target="_blank" rel="noopener">GitHub</a></p>
+    </div>
   </div>
 </div>
 
 <!-- 结局卡片 / 关机画面收起后留在底部的小按钮，点它再打开 -->
-<button id="reopenCard" class="reopen-pill" type="button" hidden></button>
+<div id="pillBar" class="pill-bar" hidden><button id="reopenCard" class="reopen-pill" type="button"></button><button id="pillGo" class="reopen-pill go" type="button"></button></div>
 
 <div id="bootError" hidden></div>
 

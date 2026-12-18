@@ -90,7 +90,7 @@ MacI18n.add('ja', {
     'settings.lang': '言語',
     'settings.note': '本物のアプリと同じレベルです。ペットの意見は聞いてません。',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}点',
+    'mb.round': 'R{a} · {n}匹 · {s}点', 'mb.petsTip': 'デスクトップに {n} 匹。多いほど大変だけど、1匹ごとに基本点 +100。', 'note.extraPet': ['自分から修羅の道へ', '1匹増えたけどラウンドはそのまま。寝かしつけは大変になるけど、1匹ごとに基本点 +100。'],
     'mb.roundTip': '第{a}ラウンド · スコア{s}',
     'mb.stab': '安定度',
     'mb.soundOn': 'サウンドON',

@@ -90,7 +90,7 @@ MacI18n.add('id', {
     'settings.lang': 'Bahasa',
     'settings.note': 'Levelnya sama kayak app aslinya. Hewannya nggak ditanya pendapat.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} peliharaan di desktop. Makin banyak makin susah, tapi tiap satu +100 poin dasar.', 'note.extraPet': ['Cari masalah sendiri', 'Tambah satu, ronde tetap. Makin susah nidurin semuanya, tapi tiap peliharaan +100 poin dasar.'],
     'mb.roundTip': 'ronde {a} · skor {s}',
     'mb.stab': 'kestabilan',
     'mb.soundOn': 'suara nyala',

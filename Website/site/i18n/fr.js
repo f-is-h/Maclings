@@ -90,7 +90,7 @@ MacI18n.add('fr', {
     'settings.lang': 'Langue',
     'settings.note': 'Mêmes niveaux que la vraie appli. On n’a pas demandé l’avis des bestioles.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'M{a} · {s}',
+    'mb.round': 'M{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} bestioles sur le bureau. Plus il y en a, plus c’est dur, mais +100 points de base chacune.', 'note.extraPet': ['Tu cherches les ennuis', 'Une bestiole de plus, même manche. Plus dur de tous les endormir, mais chacune rapporte +100 points de base.'],
     'mb.roundTip': 'manche {a} · score {s}',
     'mb.stab': 'stabilité',
     'mb.soundOn': 'son activé',

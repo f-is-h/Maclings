@@ -90,7 +90,7 @@ MacI18n.add('nl', {
     'settings.lang': 'Taal',
     'settings.note': 'Dezelfde niveaus als de echte app. De beestjes zijn niet gevraagd.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} beestjes op het bureaublad. Meer = moeilijker, maar elk +100 basispunten.', 'note.extraPet': ['Zelf gezocht', 'Eén beestje extra, zelfde ronde. Lastiger om iedereen te laten slapen, maar elk levert +100 basispunten op.'],
     'mb.roundTip': 'ronde {a} · score {s}',
     'mb.stab': 'stabiliteit',
     'mb.soundOn': 'geluid aan',

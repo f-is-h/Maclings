@@ -90,7 +90,7 @@ MacI18n.add('zh-TW', {
     'settings.lang': '語言',
     'settings.note': '和真正的 App 是同一套等級。沒有徵求寵物的同意。',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': '第{a}關 · {s}分',
+    'mb.round': '第{a}關 · {n}隻 · {s}分', 'mb.petsTip': '桌面上有 {n} 隻。越多隻越難哄，但每隻基礎分 +100。', 'note.extraPet': ['自討苦吃', '多了一隻，關卡不變。更難全員哄睡，但每隻寵物基礎分 +100。'],
     'mb.roundTip': '第 {a} 關 · 得分 {s}',
     'mb.stab': '穩定度',
     'mb.soundOn': '聲音開',

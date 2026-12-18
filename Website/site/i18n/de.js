@@ -90,7 +90,7 @@ MacI18n.add('de', {
     'settings.lang': 'Sprache',
     'settings.note': 'Dieselben Stufen wie in der echten App. Die Tiere wurden nicht gefragt.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} Viecher auf dem Schreibtisch. Mehr = schwerer, aber je +100 Grundpunkte.', 'note.extraPet': ['Selbst schuld', 'Ein Viech mehr, gleiche Runde. Schwerer, alle zum Schlafen zu kriegen, aber jedes bringt +100 Grundpunkte.'],
     'mb.roundTip': 'Runde {a} · Punkte {s}',
     'mb.stab': 'Stabilität',
     'mb.soundOn': 'Ton an',

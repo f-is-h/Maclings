@@ -90,7 +90,7 @@ MacI18n.add('it', {
     'settings.lang': 'Lingua',
     'settings.note': 'Gli stessi livelli dell’app vera. I cuccioli non sono stati consultati.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} cuccioli sulla scrivania. Più sono, più è dura, ma +100 punti base ciascuno.', 'note.extraPet': ['Te la vai a cercare', 'Un cucciolo in più, stesso round. Più difficile farli dormire tutti, ma ognuno vale +100 punti base.'],
     'mb.roundTip': 'round {a} · punti {s}',
     'mb.stab': 'stabilità',
     'mb.soundOn': 'audio attivo',

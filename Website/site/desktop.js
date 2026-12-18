@@ -232,8 +232,7 @@
       if (photos.length) renderPhotos();
       fitAllText();
       Object.keys(SHARE).forEach(function (m) { if (shareState[m].blob) buildShareTo(m); });
-      var pill = $('#reopenCard');
-      if (!pill.hidden) pill.textContent = t(pill.dataset.which === 'ending' ? 'card.reopen' : 'card.reopenOver');
+      if (!$('#pillBar').hidden) fillPills();
     }
   }
 
@@ -273,6 +272,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
+    window.__macBooted = true; // 给 index.html 里的启动保险：脚本已经跑起来了
     lang = detectLang();
     applyLinks();
     if (!L().loaded) { var want = lang; lang = 'en'; setLang(want); }
@@ -569,6 +569,7 @@
         if (!world || world.phase !== 'play') return;
         var p = world.spawnPet(tp, 80 + Math.random() * (W - 160), 0);
         pop(item);
+        if (p && extraPetNote()) return;
         var n = p ? t('note.spawn') : t('note.full');
         note(fmt(n[0], { a: tp.name }), n[1]);
       });
@@ -688,6 +689,11 @@
     $('#endingClose').addEventListener('click', function () { minimizeCard(); sfx('click'); });
     $('#panicClose').addEventListener('click', function () { minimizeCard(); sfx('click'); });
     $('#reopenCard').addEventListener('click', function () { reopenCard(); sfx('click'); });
+    $('#pillGo').addEventListener('click', function () {
+      var which = $('#pillBar').dataset.which;
+      hidePill();
+      if (which === 'ending') hideEnding(); else $('#restart').click();
+    });
     $('#restart').addEventListener('click', function () {
       hidePill();
       $('#panic').hidden = true;
@@ -984,7 +990,7 @@
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     A.unlock();
     var k = (e.key || '').toLowerCase();
-    if (k === 'escape') { if (closeShare('ending') || closeShare('over') || minimizeCard()) return; closeMenu(); closeDialog(); return; }
+    if (k === 'escape') { if (minimizeCard()) return; closeMenu(); closeDialog(); return; }
     // 结局卡片上回车 = 叫醒它们（冲成绩时不用每回合去点按钮）
     if (k === 'enter' && endingOn) { e.preventDefault(); hideEnding(); return; }
     keyBuf.push(k);
@@ -1049,6 +1055,27 @@
     });
   }
 
+  // 菜单栏放不下（手机上打到后期，回合、只数、得分都变长）时按顺序让步：
+  // 先藏“帮助”菜单，再把回合那格字号缩小，最后藏应用名。放得下就全部还原。
+  function fitMenubar() {
+    var mb = $('#menubar'), help = $('[data-menu="help"]'), app = $('.mb-app'), mr = $('#mbRound');
+    if (!mb) return;
+    help.style.display = ''; app.style.display = ''; mr.style.fontSize = '';
+    var over = function () { return mb.scrollWidth > mb.clientWidth + 1; };
+    if (!over()) return;
+    help.style.display = 'none';
+    var fs = parseFloat(getComputedStyle(mr).fontSize) || 12;
+    while (over() && fs > 9) { fs -= 0.5; mr.style.fontSize = fs + 'px'; }
+    if (over()) app.style.display = 'none';
+  }
+
+  // 第一次自己多开宠物时说明一下：回合不变，但更难哄，基础分也更高（一局只说一次）
+  function extraPetNote() {
+    if (notesShown.extraPet || world.pets.length <= world.round + 1) return false;
+    notesShown.extraPet = true;
+    note2('note.extraPet');
+    return true;
+  }
   function note2(key, vars) { var n = t(key); note(fmt(n[0], vars), fmt(n[1], vars)); }
 
   function menuItems(id) {
@@ -1084,7 +1111,7 @@
         { label: t('menu.copy'), key: '⌘C', disabled: true },
         { label: t('menu.paste'), key: '⌘V', act: function () {
           var tp = types[Math.floor(Math.random() * types.length)];
-          if (world.phase === 'play' && world.spawnPet(tp, 80 + Math.random() * (W - 160), 0)) note2('note.paste');
+          if (world.phase === 'play' && world.spawnPet(tp, 80 + Math.random() * (W - 160), 0)) { if (!extraPetNote()) note2('note.paste'); }
           else note2('note.full');
         } },
         { label: t('menu.selectAll'), key: '⌘A', act: function () {
@@ -1568,8 +1595,15 @@
     // 菜单栏
     var asleep = world.asleepCount();
     setText('#mbZzz', t('mb.zzz', { a: asleep, b: world.pets.length }));
-    var rs = t('mb.round', { a: world.round, s: world.score });
-    if (textCache.round !== rs) { textCache.round = rs; var mr = $('#mbRound'); mr.textContent = rs; mr.title = t('mb.roundTip', { a: world.round, s: world.score }); }
+    // 回合（规则难度）和只数（工作量）都摆出来：自己多开宠物更难，但基础分也更高
+    var nPets = world.pets.length;
+    var rs = t('mb.round', { a: world.round, s: world.score, n: nPets });
+    if (textCache.round !== rs) {
+      textCache.round = rs;
+      var mr = $('#mbRound'); mr.textContent = rs;
+      mr.title = t('mb.roundTip', { a: world.round, s: world.score }) + '\n' + t('mb.petsTip', { n: nPets });
+    }
+    if (textCache.mbW !== W || textCache.mbRs !== rs) { textCache.mbW = W; textCache.mbRs = rs; fitMenubar(); }
     setText('#bedCount', t('bed.count', { a: asleep, b: world.pets.length }));
     var st = world.stability;
     var bw = st.toFixed(0) + '%';
@@ -2188,7 +2222,6 @@
     overEv = e;
     fillPanic();
     shareState.over.blob = null;
-    $('#pSharePrev').hidden = true;
     setTimeout(function () {
       if (!world.over) return;
       hidePill();
@@ -2213,20 +2246,16 @@
     if (e.isNew) checkBeat();
     endingEv = e;
     fillEnding();
-    // 卡片别挡住床：放到床的另一边（窄屏放到上面）
     var card = $('#ending');
-    var bed = world.bed;
-    if (W < 760) { card.style.left = '50%'; card.style.top = Math.max(MENU_H + 10 + card.offsetHeight / 2, bed.y - 150) + 'px'; }
-    else { card.style.left = (bed.x + bed.w / 2 > W / 2 ? W * 0.3 : W * 0.7) + 'px'; card.style.top = '50%'; }
+    // 卡片带着分享图，放不进床旁边：一律居中（高度不超过屏幕，放不下卡片内部滚动），床在后面变暗着
+    card.style.left = '50%'; card.style.top = 'calc(50% + ' + (MENU_H / 2) + 'px)';
     shareState.ending.blob = null;
-    $('#sharePrev').hidden = true;
     // 第一次慢慢熄灯；之后的回合快一点，冲成绩时不拖节奏
     setTimeout(function () {
       if (!endingOn) return;
       hidePill();
       card.hidden = false;
       makeShare('ending');
-      if (W < 760) card.style.top = (MENU_H + 12 + card.offsetHeight / 2) + 'px';
       var wb = $('#wakeBtn');
       if (wb && !('ontouchstart' in window)) wb.focus({ preventScroll: true });
     }, e.first ? 1800 : 900);
@@ -2239,19 +2268,24 @@
     if (!which) return false;
     $('#' + which).hidden = true;
     document.body.classList.remove('dim-ink');
-    var pill = $('#reopenCard');
-    pill.textContent = t(which === 'ending' ? 'card.reopen' : 'card.reopenOver');
-    pill.dataset.which = which;
-    pill.hidden = false;
+    $('#pillBar').dataset.which = which;
+    fillPills();
+    $('#pillBar').hidden = false;
     return true;
   }
+  // 收起后底部两个按钮：回到成绩 / 直接叫醒（关机画面：回到报告 / 重新启动）
+  function fillPills() {
+    var ending = $('#pillBar').dataset.which === 'ending';
+    $('#reopenCard').textContent = t(ending ? 'card.reopen' : 'card.reopenOver');
+    $('#pillGo').textContent = (ending ? '☀️ ' : '↻ ') + t(ending ? 'ending.wake' : 'panic.restart');
+  }
   function reopenCard() {
-    var pill = $('#reopenCard'), which = pill.dataset.which;
-    pill.hidden = true;
+    var which = $('#pillBar').dataset.which;
+    hidePill();
     if (which === 'ending' && endingOn) { $('#ending').hidden = false; document.body.classList.add('dim-ink'); }
     else if (which === 'panic' && world.over) $('#panic').hidden = false;
   }
-  function hidePill() { $('#reopenCard').hidden = true; }
+  function hidePill() { $('#pillBar').hidden = true; }
 
   function hideEnding(silent) {
     if (!endingOn) return;
@@ -2655,21 +2689,13 @@
   /* --- 结局分享图：canvas 画一张，能存 PNG，支持的话走系统分享 --- */
   // 两处能分享：结局卡片（这一回合通关）和关机画面（这一局结束）
   var SHARE = {
-    ending: { btn: '#shareBtn', prev: '#sharePrev', img: '#shareImg', save: '#shareSave', nat: '#shareNative', to: '#shareTo', file: 'maclings-bedtime.png' },
-    over: { btn: '#pShareBtn', prev: '#pSharePrev', img: '#pShareImg', save: '#pShareSave', nat: '#pShareNative', to: '#pShareTo', file: 'maclings-shutdown.png' }
+    ending: { prev: '#sharePrev', img: '#shareImg', save: '#shareSave', nat: '#shareNative', to: '#shareTo', file: 'maclings-bedtime.png' },
+    over: { prev: '#pSharePrev', img: '#pShareImg', save: '#pShareSave', nat: '#pShareNative', to: '#pShareTo', file: 'maclings-shutdown.png' }
   };
   var shareState = { ending: { blob: null, url: '' }, over: { blob: null, url: '' } };
   function bindShare() {
     Object.keys(SHARE).forEach(function (mode) {
       var k = SHARE[mode];
-      $(k.btn).addEventListener('click', function () {
-        var pv = $(k.prev);
-        pv.hidden = !pv.hidden;
-        sfx('click');
-        if (!pv.hidden && !shareState[mode].blob) makeShare(mode);
-      });
-      // 预览右上角的 ×：收起分享面板，回到卡片
-      $(k.prev).querySelector('.share-close').addEventListener('click', function () { closeShare(mode); sfx('click'); });
       $(k.nat).addEventListener('click', function () {
         var blob = shareState[mode].blob;
         if (!blob || !navigator.share) return;
@@ -2779,14 +2805,6 @@
       });
     });
     return b;
-  }
-
-  function closeShare(mode) {
-    var pv = $(SHARE[mode].prev);
-    if (!pv || pv.hidden) return false;
-    pv.hidden = true;
-    $(SHARE[mode].btn).focus();
-    return true;
   }
 
   function makeShare(mode) {

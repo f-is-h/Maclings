@@ -90,7 +90,7 @@ MacI18n.add('vi', {
     'settings.lang': 'Ngôn ngữ',
     'settings.note': 'Các mức giống y bản app thật. Không ai hỏi ý kiến tụi nhỏ.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'V{a} · {s}',
+    'mb.round': 'V{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} bé trên màn hình. Càng nhiều càng khó, nhưng mỗi bé +100 điểm gốc.', 'note.extraPet': ['Tự chuốc khổ', 'Thêm một bé, vòng vẫn vậy. Khó ru ngủ cả đám hơn, nhưng mỗi bé được +100 điểm gốc.'],
     'mb.roundTip': 'vòng {a} · điểm {s}',
     'mb.stab': 'độ ổn định',
     'mb.soundOn': 'bật tiếng',

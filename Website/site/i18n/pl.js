@@ -90,7 +90,7 @@ MacI18n.add('pl', {
     'settings.lang': 'Język',
     'settings.note': 'Poziomy jak w prawdziwej apce. Zwierzaków nikt nie pytał.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} zwierzaków na pulpicie. Więcej = trudniej, ale każdy to +100 pkt bazowych.', 'note.extraPet': ['Sam tego chciałeś', 'Jeden zwierzak więcej, ta sama runda. Trudniej uśpić wszystkich, ale każdy daje +100 pkt bazowych.'],
     'mb.roundTip': 'runda {a} · wynik {s}',
     'mb.stab': 'stabilność',
     'mb.soundOn': 'dźwięk wł.',

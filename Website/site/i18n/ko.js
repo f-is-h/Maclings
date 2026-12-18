@@ -90,7 +90,7 @@ MacI18n.add('ko', {
     'settings.lang': '언어',
     'settings.note': '진짜 앱이랑 같은 레벨이에요. 펫들 의견은 안 물어봤어요.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}점',
+    'mb.round': 'R{a} · {n}마리 · {s}점', 'mb.petsTip': '바탕화면에 {n}마리. 많을수록 어렵지만 한 마리당 기본 점수 +100.', 'note.extraPet': ['사서 고생', '한 마리 늘었지만 라운드는 그대로. 재우기는 더 어렵지만 한 마리당 기본 점수 +100.'],
     'mb.roundTip': '{a}라운드 · 점수 {s}',
     'mb.stab': '안정도',
     'mb.soundOn': '소리 켜짐',

@@ -90,7 +90,7 @@ MacI18n.add('pt', {
     'settings.lang': 'Idioma',
     'settings.note': 'Os mesmos níveis do app de verdade. Ninguém perguntou pros pets.',
     'mb.zzz': 'zzz {a}/{b}',
-    'mb.round': 'R{a} · {s}',
+    'mb.round': 'R{a} · 🐾{n} · {s}', 'mb.petsTip': '{n} bichinhos na área de trabalho. Mais bichos = mais difícil, mas +100 pontos base cada.', 'note.extraPet': ['Procurando sarna pra se coçar', 'Um bichinho a mais, mesma rodada. Fica mais difícil fazer todo mundo dormir, mas cada um vale +100 pontos base.'],
     'mb.roundTip': 'rodada {a} · pontos {s}',
     'mb.stab': 'estabilidade',
     'mb.soundOn': 'som ligado',
