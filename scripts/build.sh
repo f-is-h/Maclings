@@ -15,6 +15,15 @@ app="${MACLINGS_APP_OUT:-$root/build/Maclings.app}"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Maclings" "$app/Contents/MacOS/Maclings"
+# 正式版去掉调试符号表：里面记着编译机上源文件和目标文件的绝对路径（含系统用户名），会随 DMG 发出去。
+# 只去调试符号（-S），函数名还在，崩溃报告照样能看懂。之后再签名，所以必须放在 codesign 之前
+if [[ "$config" == "release" ]]; then
+    strip -S "$app/Contents/MacOS/Maclings"
+    if grep -a -q "/Users/" "$app/Contents/MacOS/Maclings"; then
+        print -u2 "正式版二进制里还有本机路径（/Users/），不能发布"
+        exit 1
+    fi
+fi
 # Sparkle（自动更新，1.0.0）：framework 在 SwiftPM 产物目录里，放进 Contents/Frameworks（可执行文件的 rpath 指向这里）
 [[ -d "$bin_dir/Sparkle.framework" ]] || { print -u2 "找不到 $bin_dir/Sparkle.framework（先 swift package resolve）"; exit 1; }
 mkdir -p "$app/Contents/Frameworks"
