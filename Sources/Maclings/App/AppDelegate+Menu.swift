@@ -155,8 +155,11 @@ extension AppDelegate {
         let why: String
         switch store.release(id: m.id) {
         case .released:
-            Homes.shared.forget(m.id)
-            Spaces.shared.forget(m.id)
+            // 手动复制出两只同 id 时，另一只还在：家和桌面记录留给它
+            if store.memory(id: m.id) == nil {
+                Homes.shared.forget(m.id)
+                Spaces.shared.forget(m.id)
+            }
             RunLog.write("🕊️ 放生了 \(name)（数据已删除）")
             return
         case .notFound:

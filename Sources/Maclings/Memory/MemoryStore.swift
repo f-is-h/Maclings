@@ -233,20 +233,27 @@ final class MemoryStore {
     /// 改名成功才改内存、存盘，最后删改名后的目录（删到一半失败只留隐藏残留，不会出现"档案没了但还算在名单里"）
     func release(id: UUID) -> ReleaseResult {
         guard !isReadOnly else { return .readOnly }
-        guard let m = memory(id: id) else { return .notFound }
+        // 手动复制数据可能出现两只同 id：优先挑休息中的那只
+        guard let m = pets.first(where: { $0.id == id && !$0.isActive }) ?? memory(id: id) else { return .notFound }
         guard !m.isActive else { return .active }
         let fm = FileManager.default
         // 删实际读进来的目录（load 不校验目录名和档案里的 id），并且必须就在 pets/ 下面
         guard let dir = m.log?.dir.standardizedFileURL,
-              dir.deletingLastPathComponent().standardizedFileURL.path == petsDir.standardizedFileURL.path,
-              fm.fileExists(atPath: dir.path) else { return .failed }
-        m.flushLog()
-        m.log?.close(now: now())
+              dir.deletingLastPathComponent().standardizedFileURL.path == petsDir.standardizedFileURL.path else { return .failed }
         let tomb = petsDir.appendingPathComponent(Self.releasingPrefix + id.uuidString, isDirectory: true)
-        if fm.fileExists(atPath: tomb.path) { try? fm.removeItem(at: tomb) }
-        do { try fm.moveItem(at: dir, to: tomb) } catch { return .failed }
-        pets.removeAll { $0.id == id }
-        relationships = relationships.filter { !$0.key.split(separator: "|").contains(Substring(id.uuidString)) }
+        if fm.fileExists(atPath: dir.path) {
+            m.flushLog()
+            m.log?.close(now: now())
+            if fm.fileExists(atPath: tomb.path) { try? fm.removeItem(at: tomb) }
+            do { try fm.moveItem(at: dir, to: tomb) } catch { return .failed }
+        } else {
+            // 目录已经被手动删掉了：数据本来就不在，照常从名单和关系里去掉（不再写日志，免得把目录建回来）
+            m.log = nil
+        }
+        pets.removeAll { $0 === m }
+        if !pets.contains(where: { $0.id == id }) {
+            relationships = relationships.filter { !$0.key.split(separator: "|").contains(Substring(id.uuidString)) }
+        }
         written = written.filter { !$0.key.path.hasPrefix(dir.path + "/") }
         save()
         try? fm.removeItem(at: tomb)
