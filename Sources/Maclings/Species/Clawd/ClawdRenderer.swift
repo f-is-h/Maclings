@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Claude（Clawd）：逐帧播放原版像素动画（数据见 Clawd/ClawdSprites.swift）。
+/// Clawd：逐帧播放原版像素动画（数据见 Clawd/ClawdSprites.swift）。
 /// 选哪套动画、播哪一帧都由 pose 决定；播放参数（起始帧、循环区间、帧率）照搬原版游戏。
 struct ClawdRenderer: PetRenderer {
     /// 每个精灵像素在屏幕上的边长（点）

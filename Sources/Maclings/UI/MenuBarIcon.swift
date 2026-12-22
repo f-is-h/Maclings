@@ -3,7 +3,7 @@ import AppKit
 /// 菜单栏图标（方案 H：动作联动版）。
 /// 格子里平时只站一只（物种在 `PetSpecies.menuBarIcon` 里填了帧前缀的才参加值班），按它正在做的事显示 6 种简化状态之一；状态变化时播一小段，然后停在静止帧上。
 /// 帧数据在生成文件 MenuBarIconFrames.swift 里（python3 scripts/menubar-icon.py）。
-/// 限频（用户要求别切得太频繁）：
+/// 限频（要求别切得太频繁）：
 /// - 新状态要持续 `settle` 秒才算数；
 /// - 两次图标变化至少隔 `minGap` 秒，期间的变化只记最后一个；
 /// - 换班至少隔 `swapGap` 秒；

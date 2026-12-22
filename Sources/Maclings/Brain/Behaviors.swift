@@ -41,7 +41,7 @@ enum Behaviors {
 
         // 整段动作：越无聊越想找点事做；做哪个由物种会什么和性格偏好决定
         let known = pet.species.renderer.gestures
-        // 频率：Codex 爱玩（playfulness 1.4）但会的闲置动作少，靠性格权重 "gesture" 压回和 Clawd 差不多（见 Species.swift）
+        // 频率：Codex 爱玩（playfulness 1.4）但会的闲置动作少，靠性格权重 "gesture" 压回和 Clawd 差不多（见 CodexSpecies.swift）
         let noisyBusy = GestureRarity.noisyInUse(by: ctx.pets, except: pet)
         if !known.isEmpty, let g = pickGesture(pet, known, quiet: ctx.quiet, noisyBusy: noisyBusy) {
             out.append(Candidate(key: "gesture", score: gestureScore(boredom: n.boredom, playfulness: p.playfulness)) { GestureAction(g) })

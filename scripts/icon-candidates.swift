@@ -1,6 +1,6 @@
 // 图标候选：用网站导出的宠物精灵图（Website/site/pets）拼几种造型，每种出 1024 大图，再出一张各尺寸缩小的对比图。
 // 用法：swiftc -O -o .build/icon-candidates scripts/icon-candidates.swift && .build/icon-candidates <输出目录>
-// 先要有精灵图：MACLINGS_EXPORT_SPRITES=Website/site/pets .build/debug/Maclings
+// 精灵图已经在仓库里；改了外形要更新时跑 scripts/export-website-pets.sh（不要把 MACLINGS_EXPORT_SPRITES 直接指向 Website/，它会先删掉那里的 anims/）
 import AppKit
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

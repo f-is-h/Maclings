@@ -13,7 +13,7 @@ The [MIT License](LICENSE) covers the source code of this project. It does **not
 
 **Codex** belongs to OpenAI.
 
-- `Sources/Maclings/Species/CodexRenderer.swift` is a vector redraw based on the look and frame timing of the pet in the ChatGPT desktop app. No original image files are included.
+- The renderer in `Sources/Maclings/Species/Codex/` (`CodexRenderer.swift` and its extensions) is a vector redraw based on the look and frame timing of the pet in the ChatGPT desktop app. No original image files are included.
 
 Images made from these characters are not covered by the MIT License either: `Website/site/pets/`, `Website/site/og.png`, `Website/site/menuicon-frames.js`, `Sources/Maclings/UI/MenuBarIconFrames.swift`, `docs/media/`, `Resources/AppIcon-1024.png`, `Resources/Maclings.icns` and `scripts/dmg/`.
 

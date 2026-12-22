@@ -9,7 +9,7 @@ import Foundation
 ///   时间按墙上时间算，存进宠物档案（`PetStats.gestureNextAt` / `gestureLastAt`），App 重启、关机都接着算。
 /// - 有声音 / 特别吵的特写往稀有端放（吉他是传说档），并标上 `noisy`：同一时间只允许一只做。
 ///
-/// 定档原则和每档期望频率见 docs/DEVELOPMENT.md 5.2。
+/// 定档原则和每档期望频率见 docs/EXTENDING.md「稀有度分档」。
 enum GestureTier: Int, CaseIterable, Comparable {
     case common, normal, occasional, uncommon, rare, legendary
 
