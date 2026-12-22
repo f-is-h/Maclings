@@ -26,7 +26,7 @@ final class ImitateSession: PairSession {
                 let options = model.species.renderer.gestures.keys.filter {
                     if case .intent(let i) = $0 { return i.idleFlourish || i == .laugh || i == .angry || i == .stretch }
                     return true
-                }.filter { !GestureRarity.tier(of: $0.name).hasCooldown }.sorted { $0.name < $1.name }
+                }.filter { !GestureCatalog.info($0).effectiveTier.hasCooldown }.sorted { $0.name < $1.name }
                 shown = GestureRarity.weightedPick(options)
                 if let g = shown { model.playGesture(g) } else { model.hop(vy: 300, vx: 0) }
                 phase = .copy(shown)
@@ -38,7 +38,7 @@ final class ImitateSession: PairSession {
                 if let g, copier.species.renderer.gestures[g] == nil || Double.random(in: 0...1) < 0.25 {
                     // 乱学一个（不挑《创造亚当》那两个：要两只配合、还要摆很久；也不挑冷却档的，吉他、霹雳舞不会漏进来）
                     let wild = copier.species.renderer.gestures.keys.filter {
-                        $0 != g && !CreationSession.gestures.contains($0) && !GestureRarity.tier(of: $0.name).hasCooldown
+                        $0 != g && !CreationSession.gestures.contains($0) && !GestureCatalog.info($0).effectiveTier.hasCooldown
                     }.sorted { $0.name < $1.name }
                     attempt = GestureRarity.weightedPick(wild)
                 }

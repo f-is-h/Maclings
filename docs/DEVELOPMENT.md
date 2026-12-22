@@ -212,14 +212,14 @@
 2. 在会做这个动作的物种的绘制器里：
    - 在 `gestures` 里返回它的时长范围。一次性动作上下限相同；循环动作给一个随机范围。
    - 在 `draw` 里根据 `pose.gesture` 和 `pose.gestureTime` 画出来。
-3. **定档**：在 `Brain/GestureRarity.swift` 的 `GestureRarity.table` 里给它一个稀有度档位（见下面「稀有度分档」）；有声音的再加进 `noisy`。没登记的按"普通"算，运行日志也不记它。`pickGesture` 会自动把它算进候选。档内再用性格权重 `"gesture.<名字>": 倍数` 调物种差异。
+3. **定档**：给它写一条 `GestureInfo`（三语名字、稀有度档位 `tier`、`calm`、`noisy`、`drowsyBoost`，见 `Pose/GestureInfo.swift`）。意图写在 `Intent.info` 的 switch 里（漏了编译不过）；只有一个物种会的特写写在 `Species/<物种>/<物种>Species.swift` 的 `specials` 里；好几个物种都会的写在 `Brain/GestureCatalog.swift` 的 `shared` 里。特写漏写、写重、和意图重名，或者性格权重里的名字写错，`MACLINGS_REGISTRY_TEST=1` 会报（`scripts/verify.sh` 会跑）。`tier` 不写就是没定档：按"普通"算，运行日志也不记它。`pickGesture` 会自动把它算进候选。档内再用性格权重 `"gesture.<名字>": 倍数` 调物种差异。
 4. 想在特定场景触发（比如打招呼挥手），在对应行为里调用 `pet.playGesture(.intent(.xxx))`。返回 `false` 表示这个物种不会，要准备退路。
 
-**两个物种都会、要对拍子的特写**（1.0.0 的弹电吉他 `.special("guitar")`）：节拍写在共用的 `Species/GuitarRiff.swift`（一格 1/12 秒、一拍 5 格、三段各 4 拍，一圈 5 秒：groove 睁眼头顶冒音符 → solo 闭眼一拍扫两下、弦上迸火花 → rock 琴头扬起 ^ ^）。两个绘制器、道具层的火花音符、扫弦声都按 `gestureTime` 查这张表，不判断物种。挂载点约定：`hand` 按琴颈，`otherHand` 扫弦（火花从这里迸出），音符从 `headTop` 飘。稀有度是**传说档**（有声音，几天一次），同一时间只允许一只弹，只在第一段开头响扫弦。性格权重 Clawd `gesture.guitar` 0.45、Codex 0.6（除期望间隔）；不在安静模式的 `calm` 里。
+**两个物种都会、要对拍子的特写**（1.0.0 的弹电吉他 `.special("guitar")`）：节拍写在共用的 `Species/GuitarRiff.swift`（一格 1/12 秒、一拍 5 格、三段各 4 拍，一圈 5 秒：groove 睁眼头顶冒音符 → solo 闭眼一拍扫两下、弦上迸火花 → rock 琴头扬起 ^ ^）。两个绘制器、道具层的火花音符、扫弦声都按 `gestureTime` 查这张表，不判断物种。挂载点约定：`hand` 按琴颈，`otherHand` 扫弦（火花从这里迸出），音符从 `headTop` 飘。稀有度是**传说档**（有声音，几天一次），同一时间只允许一只弹，只在第一段开头响扫弦。性格权重 Clawd `gesture.guitar` 0.45、Codex 0.6（除期望间隔）；没标 `calm`，安静模式不弹。
 
 #### 稀有度分档（1.0.0，`Brain/GestureRarity.swift`）
 
-闲置整段动作按名字分 6 档，和物种无关（表在 `GestureRarity.table`，物种只决定会不会做、性格权重决定档内偏好）。
+闲置整段动作分 6 档，每个动作的档位写在它的 `GestureInfo.tier` 里，用 `GestureCatalog.info` 查（性格权重决定档内偏好）。
 
 | 档位 | 机制 | 期望频率（单只，整天醒着） | 动作 |
 |---|---|---|---|
@@ -230,20 +230,20 @@
 | 稀有 | 冷却：最短 1.5 小时 + 2 小时 ÷ 性格权重 | 一天几次（breakdance 约 3 次） | breakdance |
 | 传说 | 冷却：最短 24 小时 + 24 小时 ÷ 性格权重 | 几天一次，一天都没有很正常（guitar 约 2.5～3 天一次，60%～70% 的日子没有） | guitar |
 
-- **常见 / 普通 / 偶尔**：没有冷却，按"基础权重 × 性格权重"在可做的动作里抽签（困了 meditate 再加成）。
+- **常见 / 普通 / 偶尔**：没有冷却，按"基础权重 × 性格权重"在可做的动作里抽签（困了标了 `drowsyBoost` 的 meditate 再加成）。
 - **少见及以上（冷却档）**：每只宠物每个动作有一个"下次可做时间"。开始做的那一刻（`Pet.playGesture` → `noteGestureStarted`，不管是闲置还是别的行为触发）重新抽：现在 + 最短间隔 + 指数分布的额外等待（均值 = 档位额外均值 ÷ 性格权重，权重夹在 0.2～3）。到点之后以基础权重 0.6 × 性格权重参加抽签，一般几分钟内就会被抽中。性格权重仍然起作用：Codex `gesture.guitar` 0.6 比 Clawd 0.45 等得短。
   - 时间按**墙上时间**算，存在档案 `PetStats.gestureNextAt` / `gestureLastAt`（见 8.1），App 重启、电脑关机都接着算。
   - 第一次遇到（新宠物、旧档案里没有这个字段）不算"马上可做"：在 0 到一个平均间隔之间随机放一个时间，免得升级后第一次启动两只同时弹吉他。
   - 同一只两次冷却档动作至少隔 20 分钟（`GestureRarity.cooldownGap`），电脑关了一夜、几个同时到期时不会扎堆。
   - 没有长期记忆（快照、统计模拟）时时间表只在内存里。
-- **吵的动作**（`GestureRarity.noisy`，目前只有 guitar）：同一时间只允许一只做（`pickGesture` 看到同伴在弹就不挑，`GestureAction.start` 再检查一次）。吉他只在第一段开头响一次扫弦。
+- **吵的动作**（`GestureInfo.noisy`，目前只有 guitar）：同一时间只允许一只做（`pickGesture` 看到同伴在弹就不挑，`GestureAction.start` 再检查一次）。吉他只在第一段开头响一次扫弦。
 - **模仿游戏**（`ImitateSession`）不拿冷却档的动作来模仿，"乱学一个"也不挑；其余按档位基础权重挑。
 - 《创造亚当》的 `reclineReach` / `flyReach` 不是闲置动作（不是 `idleFlourish`），不定档，频率由 `creation` 候选自己的 4～8 小时全局冷却管（见 8.8）。
 - 运行日志：冷却档的每次一行（`🎭 codex guitar（传说）`），常见～偶尔太多（两只每小时上百次），每 10 分钟心跳后合成一行按物种、动作计数，免得把退出原因冲出 1 MB 的轮转。
 
 **给新动作定档的原则**
 
-1. **有声音、特别吵的特写优先往稀有端放**（吉他有扫弦声，所以比没声音的霹雳舞更稀有，放传说档），并加进 `noisy`。
+1. **有声音、特别吵的特写优先往稀有端放**（吉他有扫弦声，所以比没声音的霹雳舞更稀有，放传说档），并标上 `noisy: true`。
 2. 动静大、占屏幕、看多了会腻的大特写（满地彩带、草裙舞、火花）放少见；霹雳舞这类长时间的大动作放稀有。
 3. 安静、短、像"发呆的一种"的放常见；一般的手势放普通；动静稍大的放偶尔。
 4. 定完跑统计入口确认：`MACLINGS_GESTURE_STATS=1 MACLINGS_DATA_DIR=<临时目录> .build/debug/Maclings`（见第 10 节），看两物种的"每 24 小时"和"某天一次都没有"是否符合上表。
@@ -844,6 +844,7 @@
 | 临时数据目录 | `MACLINGS_DATA_DIR=<目录>`（只有 debug 版认） | 测试时用，不碰用户的正式记忆。release 版不认，会写正式数据 |
 | 音效导出 | `MACLINGS_SOUNDS=<目录>` | 每个音效、每只的几句示例说话导出成 WAV |
 | 语言自检 | `MACLINGS_LANG_TEST=1` | 编码往返、损坏检测、翻译、模拟对话 |
+| 注册表自检 | `MACLINGS_REGISTRY_TEST=1` | 特写有没有登记、重名、重复定义，性格权重里的动作名和装饰名对不对得上；有问题退出码 1 |
 | 记忆自检 | `MACLINGS_MEMORY_TEST=<临时目录>` | 存读、损坏容错、离线补算、30 天成长模拟；1.0.0 起还有补齐的计数（只计数不写日志、不推偏好）、新里程碑、认识天数的精确日期、日记里记一句、旧档案升级（补计数、补发里程碑、不重复、不升 schema）、成长档案文字，并把档案画成 `<临时目录>/memtest/profile.png` 自查排版 |
 | 探针 | `swiftc -O -o .build/probe scripts/probe.swift`，然后 `.build/probe [秒数]` | 每 2 秒打印每只宠物的位置和脚下的窗口，不看屏幕也能确认没卡住 |
 

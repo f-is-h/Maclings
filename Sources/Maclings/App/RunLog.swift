@@ -5,7 +5,7 @@ import Darwin
 /// - 写在 `~/Library/Logs/Maclings/maclings.log`（不进长期记忆目录）；debug 编译里设了 MACLINGS_DATA_DIR（测试）就写在那个目录里。超过 1 MB 换成 .1 留一份。
 /// - 记：启动（版本、进程号）、退出方式（菜单、系统要求退出时谁发的、收到 SIGTERM / SIGINT / SIGHUP 时谁发的）、
 ///   睡眠 / 唤醒 / 关机、每 10 分钟一次心跳（内存占用、这 10 分钟用了多少 CPU）。
-/// - 1.0.0：整段动作（登记过档位的，见 GestureRarity）。少见 / 稀有 / 传说每次一行（物种、动作、档位）；
+/// - 1.0.0：整段动作（定了档位的，见 GestureInfo.tier）。少见 / 稀有 / 传说每次一行（物种、动作、档位）；
 ///   常见 / 普通 / 偶尔太多（两只每小时上百次），并进心跳后面一行按物种、动作计数，免得把退出原因冲出 1 MB 的轮转。
 /// - "正在运行"标记（run.state）每分钟更新一次，正常退出时删掉。启动时标记还在、那个进程也不在了：
 ///   上次是被直接杀掉的（SIGKILL、断电、崩溃），日志里记下它最后一次心跳的时间。
@@ -126,7 +126,7 @@ enum RunLog {
         guard !gestureTally.isEmpty else { return }
         let parts = gestureTally.keys.sorted().map { sp -> String in
             let items = gestureTally[sp]!.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-                .map { "\($0.key)(\(GestureRarity.tier(of: $0.key).label))×\($0.value)" }
+                .map { "\($0.key)(\(GestureCatalog.info(named: $0.key).effectiveTier.label))×\($0.value)" }
             return "\(sp) " + items.joined(separator: " ")
         }
         gestureTally = [:]

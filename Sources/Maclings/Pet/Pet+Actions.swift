@@ -58,7 +58,7 @@ extension Pet {
     /// 开始做整段动作：冷却档的记下时间、抽下一次；登记过档位的记进运行日志。
     /// 不管是闲置、模仿还是别的行为触发的都算
     func noteGestureStarted(_ g: Gesture, now: Date = Date()) {
-        guard let tier = GestureRarity.table[g.name] else { return }
+        guard let tier = GestureCatalog.info(g).tier else { return }
         if tier.hasCooldown {
             gestureSchedule.noteStarted(g.name, tier, weight: personality.weight("gesture." + g.name), now: now)
         }

@@ -50,11 +50,11 @@ enum GestureStats {
             if day >= 0 { p.decisions += 1 }
             if key == "gesture", let g {
                 // 和 Pet.noteGestureStarted 一样：冷却档开始时记时间、抽下一次
-                let tier = GestureRarity.tier(of: g.name)
+                let tier = GestureCatalog.info(g).effectiveTier
                 if tier.hasCooldown {
                     p.schedule.noteStarted(g.name, tier, weight: p.personality.weight("gesture." + g.name), now: now)
                 }
-                if GestureRarity.noisy.contains(g.name) { p.noisyUntil = t + dur }
+                if GestureCatalog.info(g).noisy { p.noisyUntil = t + dur }
                 if day >= 0 {
                     p.gestureDecisions += 1
                     var a = p.perDay[g.name] ?? Array(repeating: 0, count: days)
@@ -126,7 +126,7 @@ enum GestureStats {
                 let a = p.perDay[g.name] ?? Array(repeating: 0, count: days)
                 let mean = Double(a.reduce(0, +)) / Double(days)
                 let zero = Double(a.filter { $0 == 0 }.count) / Double(days)
-                let tier = GestureRarity.tier(of: g.name)
+                let tier = GestureCatalog.info(g).effectiveTier
                 rows.append((tier, g.name, mean, zero))
                 tierSum[tier, default: 0] += mean
             }

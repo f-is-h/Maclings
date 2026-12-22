@@ -25,13 +25,74 @@ enum RegistryDump {
                 case .special: kind = "special"
                 }
                 let n = g.name
-                print("  gesture \(n) [\(kind)] \(d.lowerBound)...\(d.upperBound) name=\(g.displayName) tier=\(GestureRarity.tier(of: n).label)"
-                      + " idle=\(idle.contains(n)) calm=\(GestureRarity.calm.contains(n)) noisy=\(GestureRarity.noisy.contains(n))")
+                let info = GestureCatalog.info(g)
+                print("  gesture \(n) [\(kind)] \(d.lowerBound)...\(d.upperBound) name=\(info.name) tier=\(info.effectiveTier.label)"
+                      + " idle=\(idle.contains(n)) calm=\(info.calm) noisy=\(info.noisy)")
             }
         }
         // 所有通用意图的名字（不管有没有物种会）
-        for i in Intent.allCases { print("intent \(i.rawValue) name=\(Gesture.intent(i).displayName) idleFlourish=\(i.idleFlourish)") }
+        for i in Intent.allCases { print("intent \(i.rawValue) name=\(i.info.name) idleFlourish=\(i.idleFlourish)") }
         return true
     }
+}
+
+/// 调试模式：MACLINGS_REGISTRY_TEST=1 检查注册表里按名字对应的东西有没有写漏、写重、写错，有问题退出码 1。
+/// 这些都是字符串，编译器查不出来。scripts/verify.sh 会跑。
+enum RegistryTest {
+    /// nil = 没要求跑；否则是退出码
+    static func runIfRequested() -> Int32? {
+        guard DevEnv.has("MACLINGS_REGISTRY_TEST") else { return nil }
+        let problems = findProblems(SpeciesRegistry.all)
+        for p in problems { print("  失败 \(p)") }
+        print(problems.isEmpty ? "注册表自检：通过" : "注册表自检：\(problems.count) 个问题")
+        return problems.isEmpty ? 0 : 1
+    }
+
+    private static func findProblems(_ all: [PetSpecies]) -> [String] {
+        var out: [String] = []
+
+        // 目录本身：特写名不和意图撞，不重复登记，三种语言的名字都写了
+        var owners: [String: (owner: String, info: GestureInfo)] = [:]
+        let tables = [("共用表", GestureCatalog.shared)] + all.map { ($0.id, $0.specials) }
+        for (owner, table) in tables {
+            for (name, info) in table.sorted(by: { $0.key < $1.key }) {
+                if Intent(rawValue: name) != nil { out.append("\(owner)：特写 \(name) 和通用意图重名") }
+                if info.lacksName { out.append("\(owner)：特写 \(name) 的三语名字没写全") }
+                guard let first = owners[name] else { owners[name] = (owner, info); continue }
+                if first.owner == "共用表" {
+                    out.append("\(owner)：特写 \(name) 在共用表里已经有了，删掉一处")
+                } else if first.info != info {
+                    out.append("\(owner)：特写 \(name) 和 \(first.owner) 里定义得不一样，挪到共用表")
+                }
+            }
+        }
+        for i in Intent.allCases where i.info.lacksName { out.append("通用意图 \(i.rawValue) 的三语名字没写全") }
+
+        for s in all {
+            // 会做的特写都要在目录里
+            let names = s.renderer.gestures.keys.compactMap { g -> String? in
+                if case .special(let n) = g { return n }
+                return nil
+            }
+            for n in names.sorted() where owners[n] == nil {
+                out.append("\(s.id)：绘制器会做特写 \(n)，但动作目录里没有（写进这个物种的 specials 或 GestureCatalog.shared）")
+            }
+            // 性格权重里的名字要对得上。不带这两个前缀的是行为 key，不在这里查
+            for key in s.personality.weights.keys.sorted() {
+                if key.hasPrefix("gesture.") {
+                    let n = String(key.dropFirst("gesture.".count))
+                    if Intent(rawValue: n) == nil && owners[n] == nil { out.append("\(s.id)：性格权重 \(key) 没有对应的动作") }
+                } else if key.hasPrefix("decor.") {
+                    let n = String(key.dropFirst("decor.".count))
+                    if HomeDecor(rawValue: n) == nil { out.append("\(s.id)：性格权重 \(key) 没有对应的装饰") }
+                }
+            }
+        }
+        return out
+    }
+}
+
+private extension GestureInfo {
+    var lacksName: Bool { zh.isEmpty || en.isEmpty || ja.isEmpty }
 }
 #endif

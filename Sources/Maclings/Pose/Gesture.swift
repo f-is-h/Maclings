@@ -1,6 +1,6 @@
 import CoreGraphics
 
-// 整段动作：通用意图 Intent 和物种特写。
+// 整段动作：通用意图 Intent 和物种特写。名字、档位这些元数据见 GestureInfo.swift。
 
 /// 通用意图：行为层按"含义"调用的动作。每个物种自己决定怎么做，不会的可以不声明（行为层要准备退路）。
 enum Intent: String, CaseIterable {
@@ -63,58 +63,5 @@ enum Gesture: Hashable {
     }
 
     /// 菜单 / 成长档案里显示的名字（跟随界面语言）
-    var displayName: String {
-        let n = name
-        // 通用意图
-        switch n {
-        case "wave": return L("挥手", "Wave", "手をふる")
-        case "cheer": return L("欢呼", "Cheer", "バンザイ")
-        case "excited": return L("兴奋", "Excited", "わくわく")
-        case "think": return L("思考", "Think", "考える")
-        case "idea": return L("想到了", "Idea", "ひらめいた")
-        case "lookAround": return L("东张西望", "Look around", "きょろきょろ")
-        case "facepalm": return L("捂脸", "Facepalm", "顔をおおう")
-        case "sad": return L("难过", "Sad", "しょんぼり")
-        case "talk": return L("说话", "Talk", "おしゃべり")
-        case "laugh": return L("大笑", "Laugh", "大笑い")
-        case "angry": return L("生气跺脚", "Stomp angrily", "怒ってじだんだ")
-        case "punch": return L("出拳", "Punch", "パンチ")
-        case "hurt": return L("被打中", "Get hit", "やられた")
-        case "coverEars": return L("捂耳朵", "Cover ears", "耳をふさぐ")
-        case "peace": return L("剪刀手", "Peace sign", "ピース")
-        case "putOn": return L("戴上", "Put on", "つける")
-        case "takeOff": return L("摘下", "Take off", "はずす")
-        case "eat": return L("吃东西", "Eat", "もぐもぐ")
-        case "drink": return L("喝水", "Drink", "おみずを飲む")
-        case "bathe": return L("搓澡", "Scrub", "ごしごし洗う")
-        case "shakeDry": return L("甩干", "Shake dry", "ぶるぶる乾かす")
-        case "yawn": return L("打哈欠", "Yawn", "あくび")
-        case "stretch": return L("伸懒腰", "Stretch", "のびのび")
-        case "sulk": return L("生闷气", "Sulk", "ぷんすか")
-        case "peekBack": return L("偷偷回头看", "Peek back", "こっそり振り返る")
-        case "confused": return L("歪头不解", "Head tilt", "首をかしげる")
-        case "scared": return L("害怕发抖", "Tremble", "こわくてぷるぷる")
-        case "reclineReach": return L("半躺伸手（亚当）", "Reclining reach (Adam)", "寝そべって手をのばす（アダム）")
-        case "flyReach": return L("飞来伸手（上帝）", "Flying reach (God)", "飛んで手をのばす（神さま）")
-        // 物种特写
-        case "breakdance": return L("霹雳舞", "Breakdance", "ブレイクダンス")
-        case "confetti": return L("撒彩带", "Confetti", "紙ふぶき")
-        case "dance": return L("跳舞", "Dance", "ダンス")
-        case "desktop": return L("敲台式电脑", "Type on desktop", "デスクトップPCをカタカタ")
-        case "hula": return L("草裙舞", "Hula", "フラダンス")
-        case "laptop": return L("敲笔记本", "Type on laptop", "ノートPCをカタカタ")
-        case "meditate": return L("打坐", "Meditate", "めいそう")
-        case "point": return L("指一指", "Point", "ゆびさし")
-        case "spark": return L("冒火花", "Sparks", "ぱちぱち火花")
-        case "sway": return L("摇摆", "Sway", "ゆらゆら")
-        case "turnAround": return L("转身", "Turn around", "くるっと回る")
-        case "tapFoot": return L("不耐烦地点脚", "Impatient foot tap", "いらいら足ぶみ")
-        case "kick": return L("踢一脚", "Kick", "ひとけり")
-        case "march": return L("踏步", "March", "足ぶみ")
-        case "tiptoe": return L("踮脚张望", "Tiptoe peek", "つま先立ちでのぞく")
-        case "paw": return L("刨地", "Paw the ground", "地面をほりほり")
-        case "guitar": return L("弹电吉他", "Play electric guitar", "エレキギターをひく")
-        default: return n
-        }
-    }
+    var displayName: String { GestureCatalog.info(self).name }
 }

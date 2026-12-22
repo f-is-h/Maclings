@@ -34,6 +34,26 @@ extension SpeciesRegistry {
         home: HomeStyle(door: 0xc9825a, doorDark: 0x7a3f22, plate: 0xf0d9b5, face: .block(0xd97757), charm: .flowerPot),
         menuBarIcon: "k",
         starter: true,
-        owner: "Anthropic"
+        owner: "Anthropic",
+        specials: clawdSpecials
     )
+
+    /// 只有 Clawd 会的特写（会不会做、多久由 ClawdRenderer.gestures 声明）
+    private static let clawdSpecials: [String: GestureInfo] = [
+        "breakdance": GestureInfo("霹雳舞", "Breakdance", "ブレイクダンス", tier: .rare),
+        "confetti": GestureInfo("撒彩带", "Confetti", "紙ふぶき", tier: .uncommon),
+        "dance": GestureInfo("跳舞", "Dance", "ダンス", tier: .occasional),
+        "desktop": GestureInfo("敲台式电脑", "Type on desktop", "デスクトップPCをカタカタ", tier: .normal, calm: true),
+        "hula": GestureInfo("草裙舞", "Hula", "フラダンス", tier: .uncommon),
+        "meditate": GestureInfo("打坐", "Meditate", "めいそう", tier: .normal, calm: true, drowsyBoost: 2),
+        "point": GestureInfo("指一指", "Point", "ゆびさし", tier: .normal),
+        "spark": GestureInfo("冒火花", "Sparks", "ぱちぱち火花", tier: .uncommon),
+        "sway": GestureInfo("摇摆", "Sway", "ゆらゆら", tier: .normal, calm: true),
+        "turnAround": GestureInfo("转身", "Turn around", "くるっと回る", tier: .normal),
+        "tapFoot": GestureInfo("不耐烦地点脚", "Impatient foot tap", "いらいら足ぶみ", tier: .normal),
+        "kick": GestureInfo("踢一脚", "Kick", "ひとけり", tier: .occasional),
+        "march": GestureInfo("踏步", "March", "足ぶみ", tier: .occasional),
+        "tiptoe": GestureInfo("踮脚张望", "Tiptoe peek", "つま先立ちでのぞく", tier: .normal),
+        "paw": GestureInfo("刨地", "Paw the ground", "地面をほりほり", tier: .occasional),
+    ]
 }

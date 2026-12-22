@@ -112,4 +112,6 @@ struct PetSpecies {
     var starter = false
     /// 这个角色属于哪家公司（关于面板的归属说明用，见 `Attribution`）。nil = 不用说明
     var owner: String? = nil
+    /// 只有这个物种会的特写：名字 → 三语名字、档位等。好几个物种都会的放 `GestureCatalog.shared`
+    var specials: [String: GestureInfo] = [:]
 }

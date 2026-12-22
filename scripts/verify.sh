@@ -9,7 +9,7 @@
 #   1. debug、release 两种配置各编译一次（release 能查出 #if DEBUG 包漏的地方）
 #   2. 各种调试快照（姿态、道具、双宠场景……）
 #   3. 物种注册表导出（每个物种的性格、权重、会的动作和动作的名字、档位），三种语言各一份
-#      记忆自检、语言自检；固定档案往返（scripts/fixtures/memory-1.0.0 读入再存盘，
+#      注册表自检（动作目录、性格权重里的名字对不对得上）、记忆自检、语言自检；固定档案往返（scripts/fixtures/memory-1.0.0 读入再存盘，
 #      和 scripts/fixtures/memory-1.0.0-expected 比，这一项不依赖本机基线）
 #   4. 导出网站用的精灵图和 pet.json（导到 build/verify/ 下面，不碰 Website/）
 #
@@ -64,6 +64,8 @@ print "== 物种注册表导出（三种语言）"
 for lang in zh en ja; do
     env MACLINGS_DATA_DIR="$out/data" MACLINGS_LANG="$lang" MACLINGS_REGISTRY_DUMP=1 "$bin" > "$out/logs/registry-$lang.log"
 done
+print "== 注册表自检"
+run MACLINGS_REGISTRY_TEST=1 || { print -u2 "注册表自检失败"; exit 1; }
 
 print "== 语言自检"
 run MACLINGS_LANG_TEST=1 > "$out/logs/lang.raw" 2>&1 || { tail -20 "$out/logs/lang.raw"; print -u2 "语言自检失败"; exit 1; }
