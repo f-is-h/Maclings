@@ -39,11 +39,25 @@ struct HomeStyle {
     /// 门牌底色
     var plate: UInt32 = 0xc8955a
     /// 门牌上主人的小头像
-    var face: Face = .block(0xd97757)
+    var face = Face(rows: [
+        "..oooooooo..",
+        "..ookookoo..",
+        "ooookookoooo",
+        "oooooooooooo",
+        "..oooooooo..",
+        "..oooooooo..",
+    ], palette: ["o": 0xd97757, "k": 0x0c0e2b])
     /// 门左边固定挂着的标志物（不算装饰，一直在）
     var charm: Charm = .none
 
-    enum Face { case block(UInt32), cloud(UInt32) }
+    /// 小像素图：一个字符一格，从上到下一行行写，每行一样长；颜色查 palette，查不到的（一般写 '.'）透明。
+    /// 整张对中贴在门牌上，门牌里面是 22×10 单位。行数、列数用偶数，不然对中后会落在半格上
+    struct Face {
+        var rows: [String]
+        var palette: [Character: UInt32]
+        /// 一格几个单位（门牌按 2 倍画：1 是 2 个像素格，0.5 是 1 个像素格，不能再细）
+        var cell: CGFloat = 1
+    }
     enum Charm { case none, flowerPot, antenna }
 }
 
@@ -354,20 +368,7 @@ enum HomeArt {
             let r = CGRect(x: x - 12, y: y0 - 20, width: 24, height: 12)
             fill(c, r, Pal.outline); fill(c, r.insetBy(dx: 1, dy: 1), Pal.rgb(s.style.plate))
             // 主人的小头像（一家一只）
-            switch s.style.face {
-            case .block(let col):
-                fill(c, CGRect(x: x - 4, y: y0 - 17, width: 8, height: 6), Pal.rgb(col))
-                fill(c, CGRect(x: x - 6, y: y0 - 15, width: 2, height: 2), Pal.rgb(col))
-                fill(c, CGRect(x: x + 4, y: y0 - 15, width: 2, height: 2), Pal.rgb(col))
-                fill(c, CGRect(x: x - 2, y: y0 - 14, width: 1, height: 2), Pal.outline)
-                fill(c, CGRect(x: x + 1, y: y0 - 14, width: 1, height: 2), Pal.outline)
-            case .cloud(let col):
-                c.setFillColor(Pal.rgb(col))
-                c.fillEllipse(in: CGRect(x: x - 5, y: y0 - 18, width: 10, height: 8))
-                fill(c, CGRect(x: x - 3, y: y0 - 15, width: 6, height: 3), Pal.rgb(0x1d2556))
-                fill(c, CGRect(x: x - 2, y: y0 - 14, width: 1, height: 1), Pal.rgb(0x9ff0ff))
-                fill(c, CGRect(x: x + 1, y: y0 - 14, width: 1, height: 1), Pal.rgb(0x9ff0ff))
-            }
+            face(c, s.style.face, center: CGPoint(x: r.midX, y: r.midY))
         case .lantern:
             let lit = s.night || s.occupied
             line(c, CGPoint(x: x, y: y0 - 2), CGPoint(x: x, y: y0 - 7), rope, 1)
@@ -460,6 +461,25 @@ enum HomeArt {
             }
         default:
             break
+        }
+    }
+
+    /// 把物种自带的小头像对中贴上去。同一行里连着的同色格子并成一条填
+    private static func face(_ c: CGContext, _ f: HomeStyle.Face, center: CGPoint) {
+        let top = center.y + CGFloat(f.rows.count) * f.cell / 2
+        for (j, row) in f.rows.enumerated() {
+            let px = Array(row)
+            let left = center.x - CGFloat(px.count) * f.cell / 2
+            var i = 0
+            while i < px.count {
+                var end = i + 1
+                while end < px.count, px[end] == px[i] { end += 1 }
+                if let color = f.palette[px[i]] {
+                    fill(c, CGRect(x: left + CGFloat(i) * f.cell, y: top - CGFloat(j + 1) * f.cell,
+                                   width: CGFloat(end - i) * f.cell, height: f.cell), Pal.rgb(color))
+                }
+                i = end
+            }
         }
     }
 

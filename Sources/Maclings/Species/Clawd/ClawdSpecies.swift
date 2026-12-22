@@ -31,7 +31,14 @@ extension SpeciesRegistry {
         voice: Voice(pitch: 440, brightness: 0.25, wobble: 0.45, tempo: 0.9),
         script: .morse,
         // 暖色木门、奶油色门牌上一个橙色方块头像，门边吊一盆开橙花的小盆栽
-        home: HomeStyle(door: 0xc9825a, doorDark: 0x7a3f22, plate: 0xf0d9b5, face: .block(0xd97757), charm: .flowerPot),
+        home: HomeStyle(door: 0xc9825a, doorDark: 0x7a3f22, plate: 0xf0d9b5, face: .init(rows: [
+            "..oooooooo..",
+            "..ookookoo..",
+            "ooookookoooo",
+            "oooooooooooo",
+            "..oooooooo..",
+            "..oooooooo..",
+        ], palette: ["o": 0xd97757, "k": 0x0c0e2b]), charm: .flowerPot),
         menuBarIcon: "k",
         starter: true,
         owner: "Anthropic",
