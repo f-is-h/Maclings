@@ -8,6 +8,8 @@
 set -euo pipefail
 
 keychain="$HOME/Library/Keychains/maclings-signing.keychain-db"
+# 口令直接写在这里、随仓库公开，没有实际危害：这是本脚本自己建的独立钥匙串，里面只有一张自签名的开发证书。
+# 它和登录钥匙串无关，也和发布证书（Maclings-CodeSigning，在登录钥匙串里）无关。
 password="maclings-dev-signing"
 name="Maclings Dev Signing"
 

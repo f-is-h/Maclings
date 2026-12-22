@@ -29,6 +29,9 @@ extension SpeciesRegistry {
         voice: Voice(pitch: 620, brightness: 0.75, wobble: 0.2, tempo: 1.25),
         script: .binary,
         // 蓝灰色的门、淡蓝门牌上一朵蓝色云朵头像，门边挂一个会闪蓝灯的小天线
-        home: HomeStyle(door: 0x7184ad, doorDark: 0x2e3a5c, plate: 0xc6d6f2, face: .cloud(0x5b7be8), charm: .antenna)
+        home: HomeStyle(door: 0x7184ad, doorDark: 0x2e3a5c, plate: 0xc6d6f2, face: .cloud(0x5b7be8), charm: .antenna),
+        menuBarIcon: "x",
+        starter: true,
+        owner: "OpenAI"
     )
 }

@@ -60,9 +60,7 @@ extension AppDelegate {
         add("\n\n")
         add(L("宠物的成长记录存在：\n", "Your pets' memories live in:\n", "ペットの思い出の保存場所：\n"), secondary: true)
         add((store.root.path as NSString).abbreviatingWithTildeInPath + "\n\n", secondary: true)
-        add(L("粉丝作品。Clawd 属于 Anthropic，Codex 属于 OpenAI，本项目和两家公司都没有关系。",
-              "A fan project. Clawd belongs to Anthropic and Codex belongs to OpenAI. Not affiliated with either company.",
-              "ファン作品です。Clawd は Anthropic、Codex は OpenAI のキャラクターで、本プロジェクトは両社と関係ありません。"), secondary: true)
+        add(Attribution.text(SpeciesRegistry.all.compactMap { s in s.owner.map { (s.displayName, $0) } }), secondary: true)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 

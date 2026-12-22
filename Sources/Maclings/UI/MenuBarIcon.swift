@@ -1,7 +1,7 @@
 import AppKit
 
 /// 菜单栏图标（方案 H：动作联动版）。
-/// 格子里平时只站一只（Clawd 或 Codex），按它正在做的事显示 6 种简化状态之一；状态变化时播一小段，然后停在静止帧上。
+/// 格子里平时只站一只（物种在 `PetSpecies.menuBarIcon` 里填了帧前缀的才参加值班），按它正在做的事显示 6 种简化状态之一；状态变化时播一小段，然后停在静止帧上。
 /// 帧数据在生成文件 MenuBarIconFrames.swift 里（python3 scripts/menubar-icon.py）。
 /// 限频（用户要求别切得太频繁）：
 /// - 新状态要持续 `settle` 秒才算数；
@@ -28,9 +28,12 @@ final class MenuBarIcon {
     static let minGap = 30.0
     static let swapGap = 120.0
 
+    /// 默认帧的前缀：刚启动、桌面上的宠物都没有图标时显示它的静止帧
+    private static let defaultPet = "k"
+
     private weak var button: NSStatusBarButton?
     private var images: [String: NSImage] = [:]
-    /// 每只宠物（"k" / "x"）的候选状态和它开始的时间（防抖用）
+    /// 每只宠物（按图标前缀，"k" / "x"）的候选状态和它开始的时间（防抖用）
     private var pending: [String: (state: State, since: Double)] = [:]
     /// 每只宠物已经认定的状态
     private var settled: [String: State] = [:]
@@ -42,9 +45,9 @@ final class MenuBarIcon {
 
     init(button: NSStatusBarButton?) {
         self.button = button
-        show("k-normal")
-        shown = ("k", .normal)
-        settled["k"] = .normal
+        show("\(Self.defaultPet)-\(State.normal.rawValue)")
+        shown = (Self.defaultPet, .normal)
+        settled[Self.defaultPet] = .normal
     }
 
     /// 主循环里每帧调用；内部每秒才真正看一次
@@ -58,12 +61,16 @@ final class MenuBarIcon {
         let ownerQuiet = quiet
         var raw: [String: State] = [:]
         for pet in pets {
-            let p = pet.species.id == "codex" ? "x" : "k"
+            guard let p = pet.species.menuBarIcon else { continue }   // 没有图标的不参加值班
             let s = ownerQuiet ? .quiet : Self.classify(pet)
             if let old = raw[p], old.rank >= s.rank { continue }   // 同一物种有好几只：取动静大的
             raw[p] = s
         }
-        if raw.isEmpty { return }
+        if raw.isEmpty {
+            // 桌面上一只都没有：保持原样。有宠物但都没有图标：回到默认帧，不停在已经走掉的那只的状态上
+            if !pets.isEmpty { showDefault(now: now) }
+            return
+        }
 
         // 防抖：每只的新状态要持续 settle 秒才认定；安静立即生效
         for (p, s) in raw {
@@ -76,7 +83,9 @@ final class MenuBarIcon {
         guard let cur = shown else { return }
         var pet = cur.pet
         if settled[pet] == nil, let any = settled.keys.sorted().first { pet = any }
-        if let other = settled.keys.first(where: { $0 != pet }), let o = settled[other], let c = settled[pet], o.rank > c.rank {
+        // 别的几只里动静最大的（一样大按前缀排，结果固定）
+        let others = settled.filter { $0.key != pet }
+        if let other = others.min(by: { ($1.value.rank, $0.key) < ($0.value.rank, $1.key) })?.key, let o = settled[other], let c = settled[pet], o.rank > c.rank {
             pet = other
         }
         guard let state = settled[pet] else { return }
@@ -94,6 +103,13 @@ final class MenuBarIcon {
             }
         }
         apply(pet: pet, state: state, animate: !unseen && state != .quiet, now: now)
+    }
+
+    private func showDefault(now: Double) {
+        pending = [:]
+        settled = [:]
+        guard let cur = shown, cur.pet != Self.defaultPet || cur.state != .normal else { return }
+        apply(pet: Self.defaultPet, state: .normal, animate: false, now: now)
     }
 
     private func apply(pet: String, state: State, animate: Bool, now: Double) {

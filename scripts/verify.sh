@@ -57,7 +57,7 @@ run MACLINGS_CLIPS="$out/snap/clips.png" MACLINGS_CLIPS_STEP=4
 
 # 日志里的随机 UUID 和临时目录换成固定的字样再比
 normalize() {
-    sed -E -e 's/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/UUID/g' -e "s#$out#OUT#g"
+    sed -E -e 's/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/UUID/g' -e "s#$out#OUT#g" -e "s#$root#ROOT#g"
 }
 
 print "== 物种注册表导出（三种语言）"

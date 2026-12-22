@@ -106,4 +106,10 @@ struct PetSpecies {
     let script: Script
     /// 小组件之家的样子（门的颜色、门牌上的头像、门边的标志物）：画家的代码只读它，不判断物种
     var home = HomeStyle()
+    /// 菜单栏图标帧的前缀（`MenuBarIconFrames` 里 "k-normal" 的 "k"，6 种状态都要有帧）。nil = 这只不上菜单栏图标
+    var menuBarIcon: String? = nil
+    /// 第一次运行时自动领养一只
+    var starter = false
+    /// 这个角色属于哪家公司（关于面板的归属说明用，见 `Attribution`）。nil = 不用说明
+    var owner: String? = nil
 }

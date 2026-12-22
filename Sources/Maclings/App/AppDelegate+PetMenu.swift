@@ -25,7 +25,7 @@ extension AppDelegate {
         }
         let food = NSMenuItem(title: L("喂零食", "Give a snack", "おやつをあげる"), action: nil, keyEquivalent: "")
         let foodMenu = NSMenu()
-        for (k, name) in Props.foodNames.enumerated() {
+        for (k, name) in FoodNames.all.enumerated() {
             foodMenu.addItem(ClosureMenuItem(title: name) { [weak self, weak pet] in
                 guard let pet else { return }
                 self?.care(pet, EatAction(kind: k))

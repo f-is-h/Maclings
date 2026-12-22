@@ -2,8 +2,8 @@
 import AppKit
 
 /// 食物的名字（和道具层画的四种食物对应）
-enum Props {
-    static var foodNames: [String] {
+enum FoodNames {
+    static var all: [String] {
         [L("小鱼干", "Dried fish", "煮干し"), L("饭团", "Rice ball", "おにぎり"),
          L("草莓", "Strawberry", "いちご"), L("曲奇", "Cookie", "クッキー")]
     }
@@ -39,7 +39,7 @@ extension AppDelegate {
             let m = NSMenu()
             m.addItem(ClosureMenuItem(title: L("分零食", "Hand out snacks", "おやつを配る")) { [weak self] in
                 guard let self else { return }
-                for p in self.pets where Spaces.shared.isActive(p) { self.care(p, EatAction(kind: .random(in: 0..<Props.foodNames.count))) }
+                for p in self.pets where Spaces.shared.isActive(p) { self.care(p, EatAction(kind: .random(in: 0..<FoodNames.all.count))) }
             })
             m.addItem(ClosureMenuItem(title: L("一起喂水", "Water for everyone", "みんなにお水")) { [weak self] in
                 guard let self else { return }
