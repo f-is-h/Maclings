@@ -1,15 +1,15 @@
 import Foundation
 
-/// 闲置整段动作的稀有度分档（1.0.0）。和物种无关：按动作名字定档，哪个物种会做都一样。
+/// 闲置整段动作的稀有度分档（1.0.0）。每个动作的档位写在它的 `GestureInfo` 里（查 `GestureCatalog`）。
 ///
 /// - 常见 / 普通 / 偶尔：没有冷却，只靠档位基础权重 × 性格权重 `gesture.<名字>` 决定在闲置动作里占多少。
 /// - 少见 / 稀有 / 传说：做完一次进入冷却。下次可做的时间 = 开始时刻 + 最短间隔 + 指数分布的额外等待
 ///   （均值 = 档位的额外均值 ÷ 性格权重，所以 Codex 比 Clawd 爱弹吉他，吉他就来得勤一点）。
 ///   到点之后就"解锁"，以 `baseWeight` 参加抽签，做完再重新抽下一次的时间。
 ///   时间按墙上时间算，存进宠物档案（`PetStats.gestureNextAt` / `gestureLastAt`），App 重启、关机都接着算。
-/// - 有声音 / 特别吵的特写往稀有端放（吉他是传说档），并登记在 `noisy` 里：同一时间只允许一只做。
+/// - 有声音 / 特别吵的特写往稀有端放（吉他是传说档），并标上 `noisy`：同一时间只允许一只做。
 ///
-/// 定档原则和每档期望频率见 docs/DEVELOPMENT.md 5.2。
+/// 定档原则和每档期望频率见 docs/EXTENDING.md「稀有度分档」。
 enum GestureTier: Int, CaseIterable, Comparable {
     case common, normal, occasional, uncommon, rare, legendary
 
@@ -41,32 +41,8 @@ enum GestureTier: Int, CaseIterable, Comparable {
 }
 
 enum GestureRarity {
-    /// 动作名 → 档位。只登记闲置时会随便做的（意图里 `idleFlourish` 的和物种特写）；
-    /// 没登记的特写按"普通"算。运行日志只记登记过的（说话、吃东西这类场景动作不记）
-    static let table: [String: GestureTier] = [
-        // 常见：安静的小动作
-        "lookAround": .common, "think": .common, "stretch": .common, "laptop": .common,
-        "yawn": .common, "idea": .common,
-        // 普通
-        "wave": .normal, "cheer": .normal, "desktop": .normal, "sway": .normal, "meditate": .normal,
-        "tapFoot": .normal, "tiptoe": .normal, "turnAround": .normal, "point": .normal,
-        // 偶尔：动静大一点的
-        "excited": .occasional, "dance": .occasional, "march": .occasional, "paw": .occasional, "kick": .occasional,
-        // 少见：大特写
-        "hula": .uncommon, "spark": .uncommon, "confetti": .uncommon,
-        // 稀有
-        "breakdance": .rare,
-        // 传说：有声音的
-        "guitar": .legendary,
-    ]
-
-    /// 吵的动作（有声音）：同一时间只允许一只做
-    static let noisy: Set<String> = ["guitar"]
-
     /// 同一只两次冷却档动作之间至少隔这么久（电脑关了一夜，几个稀有动作同时到期时不扎堆）
     static let cooldownGap: TimeInterval = 20 * 60
-
-    static func tier(of name: String) -> GestureTier { table[name] ?? .normal }
 
     /// 性格权重折算成间隔时用的范围（权重 0 的动作本来就不抽）
     static func clampWeight(_ w: Double) -> Double { min(3, max(0.2, w)) }
@@ -79,12 +55,12 @@ enum GestureRarity {
 
     /// 别的宠物正在做吵的动作
     static func noisyInUse(by pets: [Pet], except pet: Pet) -> Bool {
-        pets.contains { $0 !== pet && !$0.gestureDone && $0.gesture.map { noisy.contains($0.name) } == true }
+        pets.contains { $0 !== pet && !$0.gestureDone && $0.gesture.map { GestureCatalog.info($0).noisy } == true }
     }
 
     /// 按档位基础权重挑一个（模仿游戏用：不看冷却，调用方先排除冷却档）
     static func weightedPick(_ options: [Gesture]) -> Gesture? {
-        let ws = options.map { tier(of: $0.name).baseWeight }
+        let ws = options.map { GestureCatalog.info($0).effectiveTier.baseWeight }
         let total = ws.reduce(0, +)
         guard total > 0 else { return options.randomElement() }
         var r = Double.random(in: 0..<total)

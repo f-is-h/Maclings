@@ -183,7 +183,7 @@ enum InfoPages {
             t.line(L("最常待的窗口：", "Favorite windows: ", "よくいるウィンドウ：") + top.joined(separator: L("、", ", ", "、")))
         }
         let favorite = s.gestureCounts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(3)
-            .map { L("\(Gesture.special($0.key).displayName)（\($0.value)）", "\(Gesture.special($0.key).displayName) (\($0.value))", "\(Gesture.special($0.key).displayName)（\($0.value)）") }
+            .map { L("\(GestureCatalog.info(named: $0.key).name)（\($0.value)）", "\(GestureCatalog.info(named: $0.key).name) (\($0.value))", "\(GestureCatalog.info(named: $0.key).name)（\($0.value)）") }
         if !favorite.isEmpty { t.line(L("最常做的动作：", "Favorite moves: ", "よくやるうごき：") + favorite.joined(separator: L("、", ", ", "、"))) }
         if let since = s.trackedSince["gestureCounts"] {
             t.line(L("睡觉次数、动作次数、撞屏幕边、飘下来这几项从 \(df.string(from: since)) 起才开始记。",

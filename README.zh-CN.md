@@ -239,7 +239,9 @@ scripts/build.sh            # 打包成 build/Maclings.app
 open build/Maclings.app     # 打个招呼
 ```
 
-- 整体架构、怎么加一只新宠物：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- 想搭把手，先看这里：[CONTRIBUTING.md](CONTRIBUTING.md)（英文，末尾有中文摘要）
+- 给我们带个新朋友来：[docs/ADDING-A-PET.md](docs/ADDING-A-PET.md)
+- 整体架构：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - 打正式版和 DMG：[docs/RELEASING.md](docs/RELEASING.md)
 - 接下来要做什么：[docs/ROADMAP.md](docs/ROADMAP.md)
 

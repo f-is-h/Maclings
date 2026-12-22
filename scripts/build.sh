@@ -66,6 +66,8 @@ plist="$app/Contents/Info.plist"
 keychain="$HOME/Library/Keychains/maclings-signing.keychain-db"
 keychain_args=()
 if [[ -z "${MACLINGS_SIGN_IDENTITY:-}" && -f "$keychain" ]]; then
+    # 口令公开没有实际危害：这是 scripts/setup-signing.sh 自己建的独立钥匙串，里面只有一张自签名的开发证书，
+    # 和登录钥匙串、发布证书（Maclings-CodeSigning）都无关
     security unlock-keychain -p "maclings-dev-signing" "$keychain"
     MACLINGS_SIGN_IDENTITY="$(security find-certificate -c "Maclings Dev Signing" -Z "$keychain" | awk '/SHA-1/ {print $NF}')"
     keychain_args=(--keychain "$keychain")

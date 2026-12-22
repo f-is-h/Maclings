@@ -239,7 +239,9 @@ scripts/build.sh            # bundle into build/Maclings.app
 open build/Maclings.app     # say hi
 ```
 
-- How everything fits together, and how to add a new pet: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (in Chinese)
+- Want to help? Start here: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Bringing us a new friend: [docs/ADDING-A-PET.md](docs/ADDING-A-PET.md) (in Chinese)
+- How everything fits together: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (in Chinese)
 - Making a release and a DMG: [docs/RELEASING.md](docs/RELEASING.md) (in Chinese)
 - What's next: [docs/ROADMAP.md](docs/ROADMAP.md) (in Chinese)
 

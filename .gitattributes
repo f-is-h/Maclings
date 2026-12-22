@@ -1,0 +1,9 @@
+# 生成文件：GitHub 上默认折叠差异，也不计入语言统计
+Sources/Maclings/Species/Clawd/ClawdSprites.swift linguist-generated=true
+Sources/Maclings/UI/MenuBarIconFrames.swift linguist-generated=true
+Website/site/menuicon-frames.js linguist-generated=true
+
+# 二进制
+*.png binary
+*.gif binary
+*.icns binary

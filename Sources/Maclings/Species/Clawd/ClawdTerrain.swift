@@ -8,7 +8,7 @@ import Foundation
 /// - 倒挂 = 原版走路帧上下翻过来（脚抓着天花板，朝向不变）。翻转只做上下翻，像素一格对一格，不会走样；
 ///   挂载点用原图算好的再跟着一起变换。
 ///
-/// 原点约定严格按 Pose.swift 里每个站姿的注释（单位换成精灵像素，1 像素 = ClaudeRenderer.pixel 点）：
+/// 原点约定严格按 Pose/PetPose.swift 里每个站姿的注释（单位换成精灵像素，1 像素 = ClawdRenderer.pixel 点）：
 /// - climb：脚底中心为原点，墙在 x = facing × bodyWidth / 2（身体靠墙那一侧的边），身体竖直占 y = 0…height；
 /// - mantle：原点是窗口顶角，墙线 x = 0、顶边 y = 0，按 stanceProgress 分段；
 /// - hang：天花板在 y = height，最低点 y = 0；
@@ -260,7 +260,7 @@ enum ClawdTerrain {
 
     /// 按姿态里的攀岩节奏选一帧：手抓在行为层给的岩点高度上（取整到格子），腿和身子跟着"伸手 → 拉上去"变
     static func climbPose(_ pose: PetPose, eyes: ClawdParts.Eyes) -> Framed {
-        let p = ClaudeRenderer.pixel
+        let p = ClawdRenderer.pixel
         let ph = pose.climbPhase
         let even = pose.climbStep % 2 == 0
         // 腿：伸手时同侧的腿弯起来踩高；拉身子时蹬直、身子被顶起一格；停着两腿一长一短扒住
@@ -532,7 +532,7 @@ enum ClawdTerrain {
     }
 }
 
-extension ClaudeRenderer {
+extension ClawdRenderer {
     /// 地形站姿选帧。不是这几种时返回 nil
     func terrainPick(_ pose: PetPose) -> Pick? {
         let p = Self.pixel

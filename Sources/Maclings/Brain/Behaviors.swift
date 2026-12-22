@@ -41,7 +41,7 @@ enum Behaviors {
 
         // 整段动作：越无聊越想找点事做；做哪个由物种会什么和性格偏好决定
         let known = pet.species.renderer.gestures
-        // 频率：Codex 爱玩（playfulness 1.4）但会的闲置动作少，靠性格权重 "gesture" 压回和 Clawd 差不多（见 Species.swift）
+        // 频率：Codex 爱玩（playfulness 1.4）但会的闲置动作少，靠性格权重 "gesture" 压回和 Clawd 差不多（见 CodexSpecies.swift）
         let noisyBusy = GestureRarity.noisyInUse(by: ctx.pets, except: pet)
         if !known.isEmpty, let g = pickGesture(pet, known, quiet: ctx.quiet, noisyBusy: noisyBusy) {
             out.append(Candidate(key: "gesture", score: gestureScore(boredom: n.boredom, playfulness: p.playfulness)) { GestureAction(g) })
@@ -185,7 +185,7 @@ enum Behaviors {
 
     /// 按稀有度档位和性格权重随机挑一个动作（档位见 GestureRarity）。
     /// 冷却档（少见及以上）只有冷却过了才参加；别的宠物在做吵的动作时不挑吵的；
-    /// 安静模式下只做安静的动作；困了更想冥想。now 可以换成模拟时间（统计入口用）
+    /// 安静模式下只做安静的动作；困了更想做标了 drowsyBoost 的（打坐）。now 可以换成模拟时间（统计入口用）
     static func pickGesture(_ pet: Pet, _ known: [Gesture: ClosedRange<Double>], quiet: Bool,
                             noisyBusy: Bool, now: Date = Date()) -> Gesture? {
         pickGesture(personality: pet.personality, energy: pet.needs.energy, schedule: pet.gestureSchedule,
@@ -196,18 +196,18 @@ enum Behaviors {
     static func pickGesture(personality: Personality, energy: Double, schedule: GestureSchedule,
                             _ known: [Gesture: ClosedRange<Double>], quiet: Bool,
                             noisyBusy: Bool, now: Date) -> Gesture? {
-        // 安静模式下只做安静的动作
-        let calm: Set<String> = ["lookAround", "think", "meditate", "laptop", "desktop", "sway", "idea", "stretch", "yawn"]
         var options: [Gesture] = []
         var weights: [Double] = []
-        for g in idleGestures(known) where !quiet || calm.contains(g.name) {
-            if noisyBusy && GestureRarity.noisy.contains(g.name) { continue }
-            let tier = GestureRarity.tier(of: g.name)
+        for g in idleGestures(known) {
+            let info = GestureCatalog.info(g)
+            if quiet && !info.calm { continue }
+            if noisyBusy && info.noisy { continue }
+            let tier = info.effectiveTier
             let pw = personality.weight("gesture." + g.name)
             guard pw > 0 else { continue }
             if tier.hasCooldown && !schedule.isReady(g.name, tier, weight: pw, now: now) { continue }
             var w = tier.baseWeight * pw
-            if g.name == "meditate" { w *= 1 + (1 - energy) * 2 }
+            if info.drowsyBoost > 0 { w *= 1 + (1 - energy) * info.drowsyBoost }
             options.append(g)
             weights.append(w)
         }
@@ -291,7 +291,7 @@ final class GestureAction: PetAction {
 
     func start(_ pet: Pet, _ ctx: BrainContext) {
         // 吵的动作同一时间只允许一只：挑的时候还没人做、开始时被同伴抢先了就算了（gestureDone 为真，马上结束）
-        if GestureRarity.noisy.contains(gesture.name) && GestureRarity.noisyInUse(by: ctx.pets, except: pet) { return }
+        if GestureCatalog.info(gesture).noisy && GestureRarity.noisyInUse(by: ctx.pets, except: pet) { return }
         pet.playGesture(gesture)
     }
 

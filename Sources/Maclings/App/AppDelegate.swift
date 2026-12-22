@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - 宠物管理
 
-    /// 启动时恢复上次在桌面上的宠物；第一次运行时领养每个物种各一只
+    /// 启动时恢复上次在桌面上的宠物；第一次运行时领养初始阵容（`PetSpecies.starter`）各一只
     private func restoreRoster() {
         store.load()
         Homes.shared.attach(root: store.root, readOnly: store.isReadOnly)
@@ -183,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 只读（数据来自更新版本）时一只都没读回来，不是第一次运行：不领养新的，也不弹欢迎窗
         let firstRun = store.pets.isEmpty && !store.isReadOnly
         if firstRun {
-            for species in SpeciesRegistry.all { store.adopt(speciesID: species.id, name: species.displayName) }
+            for species in SpeciesRegistry.all where species.starter { store.adopt(speciesID: species.id, name: species.displayName) }
             store.save()
         } else {
             renameLegacyClaude()
@@ -199,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !store.isReadOnly, !UserDefaults.standard.bool(forKey: doneKey) else { return }
         UserDefaults.standard.set(true, forKey: doneKey)
         var changed = false
-        for m in store.pets where m.identity.speciesID == SpeciesRegistry.claude.id {
+        for m in store.pets where m.identity.speciesID == SpeciesRegistry.clawd.id {
             let n = m.identity.name
             guard n == "Claude" || (n.hasPrefix("Claude ") && Int(n.dropFirst(7)) != nil) else { continue }
             m.rename("Clawd" + n.dropFirst(6))
@@ -226,11 +226,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// 已经记过日志的不认识的物种 id（一次启动只记一次）
+    private var unknownSpecies: Set<String> = []
+
     /// 让一只已领养的宠物出现在桌面上
     /// restoring：启动时恢复的（回到上次住的桌面）
     func bringOut(_ memory: PetMemory, restoring: Bool = false) {
-        guard let species = SpeciesRegistry.species(id: memory.identity.speciesID),
-              !pets.contains(where: { $0.id == memory.id }) else { return }
+        let speciesID = memory.identity.speciesID
+        guard let species = SpeciesRegistry.species(id: speciesID) else {
+            if unknownSpecies.insert(speciesID).inserted {
+                RunLog.write("⚠️ 不认识的物种 \(speciesID)：\(memory.identity.name) 没法出现在桌面上（档案没有动）")
+            }
+            return
+        }
+        guard !pets.contains(where: { $0.id == memory.id }) else { return }
         memory.isActive = true
         let pet = Pet(species: species, memory: memory)
         pet.onRemove = { [weak self] p in self?.remove(p) }

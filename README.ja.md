@@ -239,7 +239,9 @@ scripts/build.sh            # build/Maclings.app にまとめる
 open build/Maclings.app     # ごあいさつ
 ```
 
-- 全体の構成と、新しいペットの追加方法：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)（中国語）
+- 手伝ってくれる方は、まずこちら：[CONTRIBUTING.md](CONTRIBUTING.md)（英語）
+- 新しい仲間の連れてきかた：[docs/ADDING-A-PET.md](docs/ADDING-A-PET.md)（中国語）
+- 全体の構成：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)（中国語）
 - リリースと DMG の作り方：[docs/RELEASING.md](docs/RELEASING.md)（中国語）
 - これからやること：[docs/ROADMAP.md](docs/ROADMAP.md)（中国語）
 

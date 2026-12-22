@@ -1,0 +1,268 @@
+{
+  "care" : {
+    "cleanliness" : 0.35,
+    "fullness" : 0.22499999999998446,
+    "hydration" : 0.1833333333333286
+  },
+  "diary" : [
+    {
+      "day" : "2027-02-12",
+      "text" : "-- .- -.-. .-.. .. -. --. ...",
+      "translation" : "今天被摸了好多次。"
+    },
+    {
+      "day" : "2027-02-13",
+      "text" : "01001101 01100001",
+      "translation" : "和同伴和好了。"
+    }
+  ],
+  "identity" : {
+    "adoptedAt" : "2027-01-15T08:00:00.000Z",
+    "id" : "C168ED01-592B-456F-8A0C-59C8C5F4C2E5",
+    "name" : "A",
+    "speciesID" : "claude"
+  },
+  "isActive" : true,
+  "milestones" : [
+    {
+      "date" : "2027-01-15T08:00:00.000Z",
+      "key" : "adopted",
+      "note" : "和你相遇了。A的第一天，一切都是新的。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstPetted",
+      "note" : "第一次被摸摸头，A眯起了眼睛。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstFed",
+      "note" : "第一次被喂东西吃，A吃得很认真。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstWatered",
+      "note" : "第一次被喂水，咕嘟咕嘟。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstBathed",
+      "note" : "第一次洗澡，A变成了香香的泡泡团。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstPoked",
+      "note" : "第一次被戳了一下，A愣住了。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstPickedUp",
+      "note" : "第一次被你拎起来，脚下什么都没有，好神奇。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstThrown",
+      "note" : "第一次被甩飞，A在空中想了很多事。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstApp",
+      "note" : "第一次站上了别的窗口，A发现桌面比想的大。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstBubbleRide",
+      "note" : "第一次被鼻涕泡带着飘起来。"
+    },
+    {
+      "date" : "2027-01-15T08:00:01.000Z",
+      "key" : "firstChat",
+      "note" : "第一次和同伴说话，叽叽咕咕。"
+    },
+    {
+      "date" : "2027-01-15T12:00:01.000Z",
+      "key" : "firstQuarrel",
+      "note" : "第一次和同伴吵架，谁也不让谁。"
+    },
+    {
+      "date" : "2027-01-15T12:00:01.000Z",
+      "key" : "firstFight",
+      "note" : "第一次和同伴打架，毛都炸了。"
+    },
+    {
+      "date" : "2027-01-15T12:00:01.000Z",
+      "key" : "firstWin",
+      "note" : "第一次打架赢了，A偷偷得意。"
+    },
+    {
+      "date" : "2027-01-15T13:00:01.000Z",
+      "key" : "firstDizzy",
+      "note" : "第一次被晃得头晕，转圈圈。"
+    },
+    {
+      "date" : "2027-01-15T14:00:01.000Z",
+      "key" : "firstReconcile",
+      "note" : "第一次和同伴和好，吵架的事不提了。"
+    },
+    {
+      "date" : "2027-01-15T15:00:01.000Z",
+      "key" : "firstSleepTogether",
+      "note" : "第一次和同伴挨着睡觉。"
+    },
+    {
+      "date" : "2027-01-15T18:00:56.000Z",
+      "key" : "firstLateNight",
+      "note" : "第一次陪你熬夜，A强撑着没睡。"
+    },
+    {
+      "date" : "2027-01-15T19:00:01.000Z",
+      "key" : "firstSleep",
+      "note" : "第一次在你的屏幕上睡着，A睡得很香。"
+    },
+    {
+      "date" : "2027-01-16T08:00:00.000Z",
+      "key" : "day1",
+      "note" : "认识满 1 天。"
+    },
+    {
+      "date" : "2027-01-22T08:00:00.000Z",
+      "key" : "day7",
+      "note" : "认识满 1 周，A已经把这里当成家了。"
+    },
+    {
+      "date" : "2027-01-24T14:00:01.000Z",
+      "key" : "reconciled10",
+      "note" : "和同伴和好了 10 次，吵吵闹闹也是一家。"
+    },
+    {
+      "date" : "2027-01-24T17:00:01.000Z",
+      "key" : "petted100",
+      "note" : "被摸了 100 次，A已经知道你的手是什么感觉了。"
+    },
+    {
+      "date" : "2027-02-08T17:00:01.000Z",
+      "key" : "fed100",
+      "note" : "吃了你喂的 100 顿饭。"
+    },
+    {
+      "date" : "2027-02-12T15:00:01.000Z",
+      "key" : "activeDays30",
+      "note" : "和你一起过了 30 个日子（开着 App 的日子）。"
+    },
+    {
+      "date" : "2027-02-14T08:00:00.000Z",
+      "key" : "day30",
+      "note" : "认识满 30 天，一个月了。"
+    }
+  ],
+  "savedAt" : "2027-02-19T01:20:00.000Z",
+  "schema" : 1,
+  "stats" : {
+    "activeDays" : 31,
+    "appsVisited" : {
+      "Safari" : 222,
+      "Terminal" : 184,
+      "Xcode" : 194
+    },
+    "awakeWithOwnerSeconds" : 1137600,
+    "bathedCount" : 30,
+    "beenStoodOnCount" : 0,
+    "behaviorCounts" : {
+      "chaseCursor" : 991,
+      "climb" : 1034,
+      "nap" : 940,
+      "sit" : 1046,
+      "walk" : 958,
+      "watchCursor" : 1031
+    },
+    "bubbleFloats" : 300,
+    "bubblePops" : 0,
+    "carriedCount" : 0,
+    "carriedOtherCount" : 0,
+    "chats" : 600,
+    "collisions" : 0,
+    "companionSeconds" : 1245600,
+    "cursorShakesSeen" : 0,
+    "dizzyCount" : 15,
+    "fallGearCounts" : {
+
+    },
+    "fedCount" : 120,
+    "fights" : 10,
+    "fightsWon" : 5,
+    "gestureCounts" : {
+      "breakdance" : 152,
+      "cheer" : 144,
+      "idea" : 165,
+      "laptop" : 293,
+      "lookAround" : 157,
+      "meditate" : 149,
+      "think" : 140
+    },
+    "gestureLastAt" : {
+
+    },
+    "gestureNextAt" : {
+
+    },
+    "hideAndSeekGames" : 0,
+    "homeDecorations" : 0,
+    "imitateCount" : 0,
+    "jumpCount" : 300,
+    "lastActiveDay" : "2027-02-14",
+    "lastBulliedAt" : "2027-02-13T10:00:01.000Z",
+    "lastCaredAt" : "2027-02-13T17:00:01.000Z",
+    "lastHomeDecor" : "",
+    "lastPettedAt" : "2027-02-13T17:00:01.000Z",
+    "lateNightSeconds" : 54000,
+    "longestSessionSeconds" : 39900,
+    "maxJumpHeight" : 30,
+    "maxThrowSpeed" : 1463.0449565297909,
+    "pettedCount" : 300,
+    "pettedSeconds" : 1200,
+    "pickedUpCount" : 90,
+    "pokedCount" : 90,
+    "quarrels" : 30,
+    "reconciles" : 30,
+    "sessions" : 31,
+    "sleepCount" : 0,
+    "sleptSeconds" : 108000,
+    "sleptTogether" : 30,
+    "stoodOnHeadCount" : 0,
+    "thrownCount" : 90,
+    "thrownIntoEdgeCount" : 0,
+    "trackedSince" : {
+
+    },
+    "walkedPoints" : 648000,
+    "wateredCount" : 150
+  },
+  "traits" : {
+    "adventurousness" : 0.142047654896527,
+    "affection" : 0.5049440190889447,
+    "boldness" : 0.1891987849558776,
+    "boldnessDirection" : 1,
+    "curiosity" : 0.10018857935017621,
+    "nightOwl" : 0.14161741365800035,
+    "ownerTrust" : 0.7631600221353809,
+    "playfulness" : 0.01420374685206797,
+    "preferences" : {
+      "chaseCursor" : 0.15903863952888606,
+      "climb" : 0.16472215239996313,
+      "gesture.breakdance" : 0.10368833757017559,
+      "gesture.cheer" : 0.09845280068055867,
+      "gesture.idea" : 0.11101576922721433,
+      "gesture.laptop" : 0.18308475411725775,
+      "gesture.lookAround" : 0.10632319354622005,
+      "gesture.meditate" : 0.10137498751563592,
+      "gesture.think" : 0.09603469859405253,
+      "nap" : 0.15164194430893135,
+      "sit" : 0.16602444496982607,
+      "walk" : 0.15429718323339855,
+      "watchCursor" : 0.1638652902565361
+    },
+    "sleepiness" : 0,
+    "sociability" : 0.20996413839627298,
+    "temper" : 0.2889895040242863
+  }
+}
