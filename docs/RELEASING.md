@@ -8,21 +8,32 @@
 
 1. 打开「钥匙串访问」，菜单「钥匙串访问 → 证书助理 → 创建证书」。
 2. 名称填 `Maclings-CodeSigning`，身份类型选「自签名根证书」，证书类型选「代码签名」，并勾选「让我覆盖这些默认值」。
-3. 下一页把**有效期改成 3650 天或更长**（默认只有 365 天，到期就得换证书，所有用户要重新授权一次系统权限）。再下一页的电子邮件可以留空：证书会随 App 一起分发。其余保持默认，建在登录钥匙串。不要和别的 App 共用一张证书。
-4. 在钥匙串里右键这张证书导出带密码的 `.p12` 备份，放在仓库外（`.gitignore` 已拦 `*.p12`，仍然不要放进仓库目录）。
+3. 后面几页按顺序：
+   - 有效期：**改成 3660 天或更长**（算上闰年满 10 年）。默认只有 365 天，到期就得换证书，所有用户要重新授权一次系统权限。
+   - 证书信息：证书会随 App 一起分发，**清空电子邮件**；「名称（通用名称）」会预填成自己的名字，**改成 `Maclings-CodeSigning`**，不能留空。
+   - 密钥对：默认的 2048 位、RSA 即可。
+   - 密钥使用扩展：只勾「签名」；扩展密钥使用：只勾「代码签名」。
+   - 主题备用名称：如果预填了邮箱，清空或不包括这个扩展。
+   - 钥匙串：选「登录」。
+
+   其余保持默认。建好后显示"不受信任"是正常的，不用改信任设置。不要和别的 App 共用一张证书。
+4. 在钥匙串的「我的证书」分类里右键这张证书导出带密码的 `.p12` 备份，放在仓库外（`.gitignore` 已拦 `*.p12`，仍然不要放进仓库目录）。
 5. 取指纹写进仓库：
 
 ```bash
 security find-certificate -c Maclings-CodeSigning -Z | awk '/SHA-1/{print $NF}' > scripts/release-signing.sha1
 ```
 
-确认有效期：
+确认有效期，以及主题里没有邮箱和本名：
 
 ```bash
-security find-certificate -c Maclings-CodeSigning -p | openssl x509 -noout -dates
+security find-certificate -c Maclings-CodeSigning -p | openssl x509 -noout -dates -subject
 ```
 
-`scripts/release.sh` 读这个文件，并校验签名要求里钉的是这张证书。
+重做证书时，先删掉旧证书，再到「密钥」分类删掉同名的公钥和私钥（只删证书会把它们留下），然后再建新的。
+第一次用新证书签名会弹钥匙串授权框，输入登录密码后点「始终允许」。
+
+`scripts/release.sh` 读 `scripts/release-signing.sha1`，并校验签名要求里钉的是这张证书。
 
 ### (b) Sparkle EdDSA 密钥
 
