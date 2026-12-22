@@ -196,11 +196,9 @@ enum Behaviors {
     static func pickGesture(personality: Personality, energy: Double, schedule: GestureSchedule,
                             _ known: [Gesture: ClosedRange<Double>], quiet: Bool,
                             noisyBusy: Bool, now: Date) -> Gesture? {
-        // 安静模式下只做安静的动作
-        let calm: Set<String> = ["lookAround", "think", "meditate", "laptop", "desktop", "sway", "idea", "stretch", "yawn"]
         var options: [Gesture] = []
         var weights: [Double] = []
-        for g in idleGestures(known) where !quiet || calm.contains(g.name) {
+        for g in idleGestures(known) where !quiet || GestureRarity.calm.contains(g.name) {
             if noisyBusy && GestureRarity.noisy.contains(g.name) { continue }
             let tier = GestureRarity.tier(of: g.name)
             let pw = personality.weight("gesture." + g.name)

@@ -60,6 +60,9 @@ enum GestureRarity {
         "guitar": .legendary,
     ]
 
+    /// 安静的动作：安静模式下闲着时只做这些
+    static let calm: Set<String> = ["lookAround", "think", "meditate", "laptop", "desktop", "sway", "idea", "stretch", "yawn"]
+
     /// 吵的动作（有声音）：同一时间只允许一只做
     static let noisy: Set<String> = ["guitar"]
 
