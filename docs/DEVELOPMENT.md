@@ -472,14 +472,14 @@
 ### 8.2 语言（`Social/`）
 
 - 一句话 4 字节：意思 + 强度、话题 + 情绪、变体、CRC-8 校验。同一个意思换变体，四个字节都不一样（`Utterance.varied(using:)`）。
-- 三种文字：Claude 用摩斯码（字节转 base32 再逐字母转摩斯），Codex 用二进制，日记用 Base64。都能 100% 读回。
+- 三种文字：Clawd 用摩斯码（字节转 base32 再逐字母转摩斯），Codex 用二进制，日记用 Base64。都能 100% 读回。
 - 翻译 `Language.translate`：词库在 `Phrasebook.swift`，按意思、话题、情绪、强度挑说法。
 - 对话决策 `Dialogue`：由好感、积怨、心情、精力、脾气算"亲近度"和"火气"，决定接话、答应、顶嘴、动手、原谅还是生闷气。`MACLINGS_LANG_TEST=1` 跑自检和模拟对话。
 
 ### 8.3 音效（`Audio/`）
 
 - 全部代码合成，确定性（同样的输入永远同样的声音），首次合成后缓存。
-- 每个物种的 `Voice`（音高、亮度、颤音、语速）决定嗓子：Claude 软糯圆润，Codex 明亮 8bit。
+- 每个物种的 `Voice`（音高、亮度、颤音、语速）决定嗓子：Clawd 软糯圆润，Codex 明亮 8bit。
 - 27 个音效的乐谱在 `CueLibrary.swift`，音高写成相对声线的半音数。
 - 1.0.0 新增 `zap`（《创造亚当》指尖放电，"滋啦、滋啦～叮"）：两小段电流嗡嗡（方波 + 55 Hz 的振幅颤动，一段比一段高、尾巴往下掉，滤波压在 2.6 kHz 以下）、每段撒 5 个极短的带通噪声当噼啪声（固定种子，每次一样）、最后一声小小的正弦"叮"。噼啪声比嗡嗡声轻（归一化按最响的那一下算，噼啪太响整段就显得小声），峰值 0.7、回声减半。导出量过：Codex 嗓子 0.58 秒、RMS 0.12，和 `splash`（0.10）、`punch`（0.17）差不多。只让画电光的那只出声，两只一起放会叠响。
 - `speak(bytes)`：字节 → 五声音阶上的音节，情绪改变语调。
@@ -515,12 +515,12 @@
 - **遮挡**：`pose.occluders`（本地坐标的矩形）里的部分不画、也不接收点击。捉迷藏躲在窗口后面时用它；没有能躲的窗口就躲到屏幕边外面（`pet.edgeSlack` 允许走出屏幕）。
 - **窗口短暂消失不算关掉**：切深浅色、App 重绘时，窗口会在系统窗口列表里消失一两帧。站在窗口上的宠物 `liveFrame` 拿不到时，0.6 秒内（`Pet.windowMissingFor`）按上一帧的位置 `lastSupportFrame` 继续站着，超过 0.6 秒才当成窗口关了、脚下一空。原来一切深色模式，站在窗口顶上的都会掉下来。
 - **窗口事件**：`WorldModel.newWindows` 记录新弹出的大窗口（一次冒出很多的不算），附近的宠物吓一跳、看一眼；`isFullscreen(near:)` 检测盖满整块屏幕的窗口，地上的宠物会躲到角落坐着。
-- **前台调度缩略图**：`WorldModel.stageThumbnails` 认出缩略图（和 WindowManager 的窗口完全重叠）；站在上面时脚底比外框顶边低 `stageTopInsetRatio`（没授权时的估计值 0.03；实测各缩略图在 0～0.1 之间）；缩略图换组原地变大小时当作脚下的东西没了。缩略图上下只隔十几点，平台不套用"顶上 30 点内有窗口就站不下"的规则，只扣真正压住顶边的部分。
-- **前台调度精确边缘**（`World/StageCalibrator.swift`，需要屏幕录制权限，默认关）：菜单「让宠物看清前台调度的缩略图」打开后才申请权限。缩略图是系统直接合成的，和它同尺寸的 WindowManager 窗口截出来是空白（2026-11-19 实测），所以用 ScreenCaptureKit 对同一块屏幕截两张：实际画面（去掉自己的宠物窗口）和只有壁纸（层级最低、铺满屏幕的那几个窗口）。两张不一样的像素就是缩略图，逐列找最上面连续几行都不同的像素，拟合成一条斜线，得到左右两端的顶边高度和看得见的左右范围，按缩略图尺寸缓存。`topInset(of:frame:x:)` 按 x 在两端之间插值，平台只取看得见的那段。`MACLINGS_STAGE_DUMP=<目录>` 会把截到的图存下来，`MACLINGS_LOG=1` 打印量出来的比例。
+- **台前调度缩略图**：`WorldModel.stageThumbnails` 认出缩略图（和 WindowManager 的窗口完全重叠）；站在上面时脚底比外框顶边低 `stageTopInsetRatio`（没授权时的估计值 0.03；实测各缩略图在 0～0.1 之间）；缩略图换组原地变大小时当作脚下的东西没了。缩略图上下只隔十几点，平台不套用"顶上 30 点内有窗口就站不下"的规则，只扣真正压住顶边的部分。
+- **台前调度精确边缘**（`World/StageCalibrator.swift`，需要屏幕录制权限，默认关）：菜单「让宠物看清台前调度的缩略图」打开后才申请权限。缩略图是系统直接合成的，和它同尺寸的 WindowManager 窗口截出来是空白（2026-11-19 实测），所以用 ScreenCaptureKit 对同一块屏幕截两张：实际画面（去掉自己的宠物窗口）和只有壁纸（层级最低、铺满屏幕的那几个窗口）。两张不一样的像素就是缩略图，逐列找最上面连续几行都不同的像素，拟合成一条斜线，得到左右两端的顶边高度和看得见的左右范围，按缩略图尺寸缓存。`topInset(of:frame:x:)` 按 x 在两端之间插值，平台只取看得见的那段。`MACLINGS_STAGE_DUMP=<目录>` 会把截到的图存下来，`MACLINGS_LOG=1` 打印量出来的比例。
 - **窗口缩小站不稳**（0.4.0 补充：自己走到窗口边上也会站不稳，见 8.6）：窗口刚缩了一截、宠物中心离新边缘不到半个身宽时，先拉回边上进入 `TeeterAction`；超过半个身宽就直接掉。窗口改大小时宠物留在屏幕原地，只有整体移动才跟着走。落到平台上时按窗口实时位置再核对一次（平台表约 0.1 秒才刷新），避免从边上掉下去又被旧平台接住、来回抖。
 - **对主人的信任** `Traits.ownerTrust`：摸、喂、洗澡加，拎起、甩飞、摔晕减，比性格变得快。低于 -0.15 时鼠标冲过来就躲（`avoidCursor`），高于 0.4 时鼠标停在附近会凑过去冒爱心（`nuzzleCursor`）。成长档案里能看到。
 - **两只一起扑鼠标**：都在扑（`pet.pouncing`）时空中撞上会撞成一团、各自头晕。
-- **调试**：`MACLINGS_SNAPSHOT_SET=v3` 画新站姿和参考线；`MACLINGS_LOG=1` 会打印支撑面变化（`↕︎ floor → wall(1.0)`）和谁打断了行为（`✋`）；`scripts/testwindow.swift` 在另一个进程里开测试窗口（缩小、弹出、全屏、贴着 Dock）；配合调试场景「放到窗口边上」（`MACLINGS_DEMO_SCENES=放到窗口边上 MACLINGS_DEMO_INTERVAL=5`）测站不稳。开着前台调度时新开的测试窗口会被收进左边的缩略图里。
+- **调试**：`MACLINGS_SNAPSHOT_SET=v3` 画新站姿和参考线；`MACLINGS_LOG=1` 会打印支撑面变化（`↕︎ floor → wall(1.0)`）和谁打断了行为（`✋`）；`scripts/testwindow.swift` 在另一个进程里开测试窗口（缩小、弹出、全屏、贴着 Dock）；配合调试场景「放到窗口边上」（`MACLINGS_DEMO_SCENES=放到窗口边上 MACLINGS_DEMO_INTERVAL=5`）测站不稳。开着台前调度时新开的测试窗口会被收进左边的缩略图里。
 
 ### 8.6 0.4.0：感知真实世界
 
@@ -576,7 +576,7 @@
 - 菜单栏"系统权限"里有辅助功能、输入监控、屏幕录制三项和"一次申请全部"。
 - 辅助功能用 `AXIsProcessTrustedWithOptions`（带 prompt），系统框自带"打开系统设置"按钮。
 - 输入监控 / 屏幕录制：`CGRequestListenEventAccess` / `CGRequestScreenCaptureAccess` 返回 false（申请完还没拿到权限）时，`Permissions.openSettings` 用 `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent` / `?Privacy_ScreenCapture` 直接打开系统设置里对应的页面，让用户自己打开开关。原因：系统只在第一次申请时弹框，之前拒绝过、或者列表里已经有这个 App 但开关是关的，再申请什么都不显示，看起来就像菜单坏了。
-- 只有这两个菜单项（和"一次申请全部"）会打开设置页。前台调度精确边缘（`StageCalibrator`）打开时自己调 `CGRequestScreenCaptureAccess`，没弹框时不会打开设置页。
+- 只有这两个菜单项（和"一次申请全部"）会打开设置页。台前调度精确边缘（`StageCalibrator`）打开时自己调 `CGRequestScreenCaptureAccess`，没弹框时不会打开设置页。
 
 #### 多桌面（`App/Spaces.swift`）
 
@@ -622,7 +622,7 @@
 - **冷却**：真推出去时才给使坏的设 15～30 分钟（900～1800 秒）冷却，半路被打断的不算。
 - **记仇**：推出去时两只的关系积怨 +0.25、好感 −0.05（关系是一对共用一份）。积怨超过 0.35 就会出现挑衅 `provoke`；积怨高了，`pushOff` 的使坏度也更高。
 - **不落回原窗口**：被推的飞出去时记下 `pet.noLandOn = 窗口 id`，空中落地检测跳过这个窗口；横向出了窗口左右边 0.3 个身宽以上，或者掉到窗口顶边下面 30 点以下时清掉。原因见第 11 节。
-- 表演场景"把同伴推下窗口"：找一个宽 > 400、右边到屏幕边还有 150 点以上空的窗口（不算前台调度缩略图），把 b 放在右边边上、a 放在它左边 120 点，1.2 秒后直接开 `PushOffSession(a, b, edgeDir: 1)`，不经过打分。
+- 表演场景"把同伴推下窗口"：找一个宽 > 400、右边到屏幕边还有 150 点以上空的窗口（不算台前调度缩略图），把 b 放在右边边上、a 放在它左边 120 点，1.2 秒后直接开 `PushOffSession(a, b, edgeDir: 1)`，不经过打分。
 
 #### 菜单重组
 
@@ -631,11 +631,11 @@
 - **1.0.0 重排**（`AppDelegate+Menu.swift` 的 `buildStatusMenu`，`menuNeedsUpdate` 只调它）：
   1. 每只宠物一个子菜单（复用 `petMenu(_:header: false)`，在别的桌面的标出来），≥ 2 只在当前桌面时有"照顾大家 ▸ 分零食 / 一起喂水 / 一起洗澡"（只照顾当前桌面上的），翻译器；
   2. 把大家叫到这里、休息中的宠物（有收起来的才出现）、领养新宠物（原来的"领养 / 叫回"拆开了，不好懂）；
-  3. 安静模式（存 `quietMode`）、活泼等级、声音、天气、"更多设置 ▸"（登录时启动 `SMAppService.mainApp`、语言、小组件之家、每个桌面住各自的宠物、前台调度、系统权限、在 Finder 中显示数据、自动检查更新）；
+  3. 安静模式（存 `quietMode`）、活泼等级、声音、天气、"更多设置 ▸"（登录时启动 `SMAppService.mainApp`、语言、小组件之家、每个桌面住各自的宠物、台前调度、系统权限、在 Finder 中显示数据、自动检查更新）；
   4. 检查更新（`Updater`，只有带更新源的正式版才有）、关于（系统标准关于面板 + credits 里的链接和数据位置）、赞助；退出。
 - 右键菜单最后一项原来叫"送 X 回家"，和小组件之家的"回家睡觉"撞名，改成"让 X 先去休息（收起来）"。
 - 照顾时宠物不在地上（飘着、被拎着）：先戳破鼻涕泡，每 0.5 秒看一次，落地了再做，最多等 8 秒（`care(_:_:tries:)`）。
-- 系统权限：每项第二行写用途，补上 Finder 自动化；"一次申请全部"保留（用户要求）。
+- 系统权限：每项第二行写用途，补上 Finder 自动化；"一次申请全部"保留。
 - 第一次启动（`store.pets` 为空）2.5 秒后弹欢迎窗（`UI/Welcome.swift`，`welcome.shown`），从旧版本升上来的不弹。
 - 1.0.0 前 Clawd 的默认名字是 "Claude"：启动时没改过名的（"Claude"、"Claude 2"……）改成 Clawd（`renameLegacyClaude`），物种 id 仍是 `claude`。
 - 读数据的警告（`MemoryStore.loadWarnings`）写进运行日志；数据来自更新版本、只读时弹框告诉用户。
@@ -770,7 +770,7 @@
 | 重力 | `Pet.gravity` | 2200 点/秒² | 调小 → 跳得高、飘得久 |
 | 甩出速度 | `Pet.mouseUp` | 拖动速度 × 0.6，上限 1600 | 调大 → 飞得快 |
 | 摔晕阈值 | `Pet.land` | 落地速度 > 1600（自己跳的不算） | — |
-| 走路速度 | `Personality.walkSpeed` | Claude 50，Codex 60（0.4.0 前 85） | Codex 的步长 `PetMetrics.gaitStep` 跟着走路速度定，改速度时看一眼 `MACLINGS_WALK_SEQ` 快照 |
+| 走路速度 | `Personality.walkSpeed` | Clawd 50，Codex 60（0.4.0 前 85） | Codex 的步长 `PetMetrics.gaitStep` 跟着走路速度定，改速度时看一眼 `MACLINGS_WALK_SEQ` 快照 |
 | 思考间隔 | `Brain.update` | 0.8 秒 | — |
 | 切换阈值 | `Brain.update` | 当前分 × 1.35 + 0.25 | 调小 → 更容易半路改主意 |
 | 窗口刷新 | `AppDelegate.tick` | 0.1 秒 | — |
@@ -790,7 +790,7 @@
 
 **性格**（`SpeciesRegistry`）
 
-| | Claude | Codex |
+| | Clawd | Codex |
 |---|---|---|
 | 走路速度 | 50 | 60 |
 | 好奇 | 1.25 | 0.9 |
@@ -811,7 +811,7 @@
 - 运行日志（`RunLog`，写 `~/Library/Logs/Maclings/`）不是调试功能，release 照常写。
 - 所以下面这些用法**必须用 debug 版**：`.build/debug/Maclings`，或 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app`（`scripts/install.sh` 不加 `--release` 时也是 debug 版）。对 release 版加这些变量会被静默忽略，**它会当成普通启动：真的开窗口、读写正式数据目录**。尤其是 `MACLINGS_DATA_DIR`：在 release 上不生效，测试数据会直接写进用户的正式记忆。
 - 网站、README、DMG、App 图标用的素材（`MACLINGS_EXPORT_SPRITES`、`MACLINGS_DMG_BG`、`MACLINGS_REEL`、`MACLINGS_ICON`）同样只能用 debug 二进制导出。
-  - `MACLINGS_EXPORT_SPRITES` 会删掉目标目录下每个物种的整个 `anims/` 再全部重画、重写 `pet.json`。只想加一个动画时导到临时目录，把那张图拷进 `Website/pets/<id>/anims` 和 `Website/site/pets/<id>/anims`，在两份 `pet.json` 里各插一条（两份要一致）。带 `MACLINGS_PIXEL=1`。
+  - `MACLINGS_EXPORT_SPRITES` 会删掉目标目录下每个物种的整个 `anims/` 再全部重画、重写 `pet.json`。只想加一个动画时导到临时目录，把那张图拷进 `Website/site/pets/<id>/anims`，在 `pet.json` 里插一条。带 `MACLINGS_PIXEL=1`。
   - 弹电吉他导出成循环的 `guitar`（不带 `gesture.` 前缀，60 帧一整圈，从第二圈取帧，首尾接得上），不进网站的随机动作池。
 
 | 工具 | 用法 | 用途 |
@@ -867,7 +867,7 @@
 - **Codex 走路滑步**：照搬原版跑步行（8 帧按时间放、腿只平移 ±7 参考像素），每秒 85 点走起来，着地的脚只跟得上身体的八分之一，像整只在冰上滑；Clawd 每圈只走 18 点左右，和像素腿迈一步差不多，看不出来。按时间放的步子还有个毛病：走着走着速度变了（累了、开会），步子会跳。现在按走过的距离迈步、着地的脚钉住（见 7.2）。以后给新物种画走路，先算"一圈身体走多远"和"着地的脚相对身体退多远"是不是一样。
 - **全屏 App 也是一个空间**：第一版多桌面只认"空间"，全屏 App（比如全屏的浏览器）也被当成一个没有宠物的桌面：每次切进去，最好奇的那只就来串门、住在里面，你切回普通桌面时那里还有另一只，不算空桌面，它就一直留在全屏 App 里，用户看来就是"它跑到另一个桌面去了"。标记窗口没法知道空间类型，所以改成读系统的空间列表（私有接口，带退回）。
 - **"在所有桌面显示"的窗口不跟着空间滑**：切换动画里它停在屏幕上不动，所以探身子时不能用宠物自己的窗口画，要用只属于那个空间的舞台窗口。
-- **SwiftPM 在 Claude Code 的沙盒里报 "Invalid manifest"**：`swift build` 要加 `--disable-sandbox`（`build.sh` 已经加了）。
+- **SwiftPM 在受限的沙盒里（比如 AI 编程助手的命令沙盒）报 "Invalid manifest"**：`swift build` 要加 `--disable-sandbox`（`build.sh` 已经加了）。
 - **运行 App、`pkill`、探针要在沙盒外**：沙盒里连不上窗口服务器，也看不到别的进程。
 - **权限每次重编都丢**：临时签名（ad-hoc）时系统每次都当成新 App。先跑一次 `scripts/setup-signing.sh`：它生成一张自签名代码签名证书，放进单独的钥匙串 `~/Library/Keychains/maclings-signing.keychain-db`（不碰登录钥匙串，不改系统信任设置）。之后 `build.sh` 自动用它签名，签名要求固定为 `identifier "xyz.fi5h.maclings" and certificate leaf = H"..."`，重编不影响已经给的权限，可以用 `codesign -dr - build/Maclings.app` 确认。换电脑或删了这个钥匙串就要重新授权。也可以用 `MACLINGS_SIGN_IDENTITY` 指定别的证书。
 - **后台运行时日志是空的**：输出到管道时 stdout 是整块缓冲的，打印后要 `fflush(stdout)`。
@@ -902,14 +902,14 @@
 - **站在窗口上每帧问一次窗口位置很贵**：`CGWindowListCopyWindowInfo` 要跨进程等窗口服务器回话，醒着时主线程七成的时间耗在这里（算在 WindowServer 头上）。现在 `liveFrame` 平时 0.1 秒问一次；按着鼠标（可能在拖窗口）或窗口刚动过的半秒内每帧问，拖窗口时照样跟得紧。程序挪窗口、分屏快捷键这种第一下最多慢 0.1 秒。
 - **原地不动时每秒画 30 次**：宠物窗口位置没变时隔一帧画一次（原版动画本身最多每秒十几帧）；窗口一挪就每帧画，因为像素感的格子按屏幕对齐，不重画身子会和窗口错开半格抖。
 - **怎么查内存和 CPU**：`open -n --env MACLINGS_DATA_DIR=临时目录 --env MACLINGS_HEARTBEAT=60 --env MallocStackLogging=1 build/Maclings.app`（用 `open` 启动，权限才算 App 自己的；`build/Maclings.app` 必须是 `MACLINGS_CONFIG=debug` 打的，release 版不认这两个变量，会写正式数据），隔几分钟各跑一次 `heap <pid> -sortBySize` 按类型对比涨了什么，`malloc_history <pid> <地址>` 看分配栈；CPU 用 `sample <pid> 8` 看主线程。开着 MallocStackLogging 时 CPU 数不准。调试版和发布版 CPU 差不多（主要花在系统绘图和窗口合成上）。
-- **并行开发**：0.2.0 用了 5 个子代理，各自在独立的 git worktree（`../Maclings-wt/<名字>`）里只改自己的文件，最后合并。两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
+- **并行开发时的撞名**：0.2.0 几个模块分头写再合并，其中两个模块各自定义了 `SeededRandom` 撞名，合并时把音效里的改成 `SynthRandom`。
 
 ---
 
 ## 12. 已知限制和后续方向
 
 - **还没做的**：动用户东西的恶作剧（宠物之间的使坏，比如把同伴推下窗口，0.4.0 已经有了）、和更多桌面元素互动（桌面图标、小组件、Dock，计划在 0.5.0）。捉迷藏已在 0.3.0 做完。详见 `docs/ROADMAP.md`。
-- **Clawd 的数据是原版素材**：公开发布前需要替换成自己画的。
+- **Clawd 的数据是原版素材**：归 Anthropic 所有，不在 MIT 许可范围内，见 `NOTICE.md`。
 - **Codex 的原版 16 方向转头没有照搬**；0.2.0 新增的动作是照着原版风格设计的。
 - **只在单屏上测过**：多屏的地面高度切换有代码，但没实测。
 - **多桌面用了私有接口**：`SLSCopyManagedDisplaySpaces` 系统升级可能改，改了会退回标记窗口的旧办法（全屏靠窗口大小推断，见 8.6 多桌面）。只按主屏幕的空间认，副屏各自切桌面不管。舞台窗口在非当前空间上挪位置、改透明度是否一直留在原空间，靠用户实机切换验证。

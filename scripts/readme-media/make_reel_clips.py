@@ -1,8 +1,9 @@
 # 从动作片里截片段：裁掉标题栏和名字标签，两只的画面拼在一起，背景换成奶油色
 import subprocess, os, sys
 FF = "/opt/homebrew/bin/ffmpeg"
-SRC = "/Users/fish/Coding/Projects/Maclings/build/reel/maclings-reel.mp4"
-OUT = "/Users/fish/Coding/Projects/Maclings/docs/media"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SRC = ROOT + "/build/reel/maclings-reel.mp4"
+OUT = ROOT + "/docs/media"
 
 Y0, Y1 = 230, 640          # 场景区（地面在 y=600，打架的烟尘会盖过地面）
 LX, RX, W = 100, 860, 620  # 左右两半各取一块

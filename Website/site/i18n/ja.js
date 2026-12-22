@@ -84,7 +84,7 @@ MacI18n.add('ja', {
     'settings.m1d': '落書き、カーソルにぶら下がり、仲間にいたずら',
     'settings.m2': 'わんぱく',
     'settings.m2d': 'ウインドウも押してくる',
-    'settings.m3': '大暴れ',
+    'settings.m3': '大あばれ',
     'settings.m3d': 'アイコンも蹴る（このサイトの初期設定）',
     'settings.sound': 'サウンド',
     'settings.lang': '言語',

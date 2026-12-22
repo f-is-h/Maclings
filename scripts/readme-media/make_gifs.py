@@ -1,8 +1,9 @@
-# 把 Website/pets 里的精灵图切成两只并排的动图（奶油色背景），存到 docs/media/
+# 把 Website/site/pets 里的精灵图切成两只并排的动图（奶油色背景），存到 docs/media/
+# 注意：docs/media/ 里现在用的是透明背景的版本，不是这个脚本的直接输出；重跑会覆盖它们
 import json, math, re, subprocess, sys, os
 
-ROOT = "/Users/fish/Coding/Projects/Maclings"
-PETS = ROOT + "/Website/pets"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PETS = ROOT + "/Website/site/pets"
 OUT = ROOT + "/docs/media"
 FF = "/opt/homebrew/bin/ffmpeg"
 BG = "0xFCF5E6"

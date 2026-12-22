@@ -327,7 +327,7 @@ extension AppDelegate {
                                  L("你打字时过来看（只记节奏，不记按了什么）", "come watch you type (rhythm only, never which keys)", "タイプ中に見に来る（リズムだけ、キーは記録しません）"),
                                  granted: Permissions.inputMonitoring, request: Permissions.requestInputMonitoring))
         m.addItem(permissionItem(L("屏幕录制", "Screen Recording", "画面収録"),
-                                 L("看清前台调度的缩略图（截图不保存）", "see Stage Manager thumbnails clearly (nothing is saved)", "ステージマネージャのサムネイルを見分ける（保存しません）"),
+                                 L("看清台前调度的缩略图（截图不保存）", "see Stage Manager thumbnails clearly (nothing is saved)", "ステージマネージャのサムネイルを見分ける（保存しません）"),
                                  granted: Permissions.screenRecording, request: Permissions.requestScreenRecording))
         m.addItem(permissionItem(L("自动化（Finder）", "Automation (Finder)", "オートメーション（Finder）"),
                                  L("活泼等级「大闹」时推桌面图标，推完推回去", "push desktop icons at the Wild level, then put them back", "「大あばれ」レベルでデスクトップのアイコンを押して戻す"),
@@ -614,16 +614,16 @@ extension AppDelegate {
 
     // MARK: - 权限
 
-    /// 前台调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
+    /// 台前调度缩略图的真实斜边要截图才量得出来，需要屏幕录制权限。默认关，用户打开时才申请
     func stageMenuItem() -> NSMenuItem {
         let c = StageCalibrator.shared
-        var title = L("让宠物看清前台调度的缩略图", "Let pets see Stage Manager thumbnails", "ステージマネージャのサムネイルを見分ける")
+        var title = L("让宠物看清台前调度的缩略图", "Let pets see Stage Manager thumbnails", "ステージマネージャのサムネイルを見分ける")
         if c.enabled && !c.hasPermission { title += L("（等待屏幕录制权限）", " (waiting for Screen Recording)", "（画面収録の許可待ち）") }
         let it = ClosureMenuItem(title: title) {
             if c.enabled { c.enabled = false } else { c.enable() }
         }
         it.state = c.enabled ? .on : .off
-        it.toolTip = L("需要屏幕录制权限：只截前台调度缩略图那一小块，用来量出它斜着的顶边，让宠物站得更准。截图不保存、不上传。",
+        it.toolTip = L("需要屏幕录制权限：只截台前调度缩略图那一小块，用来量出它斜着的顶边，让宠物站得更准。截图不保存、不上传。",
                        "Needs Screen Recording: it only captures the small Stage Manager strip to measure the slanted thumbnail tops so pets stand on them properly. Nothing is saved or uploaded.",
                        "画面収録が必要です：ステージマネージャの小さな領域だけを撮って、斜めのサムネイルの上辺を測り、ペットがきちんと立てるようにします。保存もアップロードもしません。")
         return it

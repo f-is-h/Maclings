@@ -15,7 +15,7 @@ app="$out/Maclings.app"
 rm -rf "$out"
 mkdir -p "$out"
 
-# 强制 release 配置。签名用固定的自签名发布证书（和 Blenny 一样：登录钥匙串里的 "Maclings-CodeSigning"，
+# 强制 release 配置。签名用固定的自签名发布证书（登录钥匙串里的 "Maclings-CodeSigning"，
 # 指纹钉在 scripts/release-signing.sha1）。同一张证书签的各个版本，系统权限不用重新给，Sparkle 也认得出是同一个 App。
 # 没有这张证书时拒绝打包；MACLINGS_ALLOW_ADHOC=1 可以打一份临时签名的（不带更新源，不能发布）
 export MACLINGS_CONFIG=release

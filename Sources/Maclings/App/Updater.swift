@@ -1,7 +1,7 @@
 import AppKit
 import Sparkle
 
-/// 自动更新（Sparkle 2，做法照搬用户的 Blenny 项目）。
+/// 自动更新（Sparkle 2）。
 /// - Info.plist 里有 HTTPS 的 SUFeedURL 和 SUPublicEDKey 才启用；scripts/build.sh 只在正式版、配好 EdDSA 公钥时写这两个键。
 ///   所以 debug 编译、`swift build` 直接跑的二进制里没有"检查更新"，也不会联网。
 /// - 默认不自动检查（SUEnableAutomaticChecks = false），用户可以在"更多设置"里打开。

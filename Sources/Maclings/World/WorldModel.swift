@@ -40,7 +40,7 @@ final class WorldModel {
     private var lastShakeDir: CGFloat = 0
     private var clock: Double = 0
 
-    /// 前台调度（Stage Manager）左侧挂起的缩略图。它们在窗口列表里是 App 自己的小窗口，
+    /// 台前调度（Stage Manager）左侧挂起的缩略图。它们在窗口列表里是 App 自己的小窗口，
     /// 和系统 WindowManager 的一个窗口完全重叠，靠这个认出来
     private(set) var stageThumbnails: Set<CGWindowID> = []
     /// 缩略图是斜着的：看得见的顶边比外框低一截（占外框高度的比例）。没有截图校准前先用估计值
@@ -171,14 +171,14 @@ final class WorldModel {
             result.append(WindowInfo(id: id, pid: pid, owner: owner, frame: toCocoa(r)))
         }
         windows = result  // 顺序：从前到后
-        // 和 WindowManager 窗口完全重叠的小窗口就是前台调度的缩略图
+        // 和 WindowManager 窗口完全重叠的小窗口就是台前调度的缩略图
         let thumbs = result.filter { w in
             w.frame.width < 260 && wmRects.contains { abs($0.width - w.frame.width) < 1 && abs($0.height - w.frame.height) < 1 && abs(primaryHeight - $0.maxY - w.frame.minY) < 1 }
         }
         stageThumbnails = Set(thumbs.map(\.id))
         // 有屏幕录制权限时，量一下缩略图真实的斜边
         StageCalibrator.shared.calibrate(thumbnails: thumbs.map { ($0.frame.size, toCG($0.frame)) })
-        // 新出现的窗口：一次冒出很多的（切换桌面、取消隐藏、前台调度换组）不算
+        // 新出现的窗口：一次冒出很多的（切换桌面、取消隐藏、台前调度换组）不算
         let ids = Set(result.map(\.id))
         let fresh = ids.subtracting(knownIDs)
         if !firstRefresh && fresh.count <= 2 {
@@ -288,7 +288,7 @@ final class WorldModel {
             }
             var segs: [(CGFloat, CGFloat)] = [(max(lo, vf.minX), min(hi, vf.maxX))]
             // 扣掉被前面窗口挡住的部分。普通窗口：顶边上方 30 点内有窗口也算挡住（站不下）；
-            // 前台调度缩略图上下只隔十几点，宠物又浮在所有窗口上面，只扣真正压住顶边的
+            // 台前调度缩略图上下只隔十几点，宠物又浮在所有窗口上面，只扣真正压住顶边的
             let thumb = stageThumbnails.contains(w.id)
             for j in 0..<i {
                 let f = all[j].frame
@@ -322,7 +322,7 @@ final class WorldModel {
         return false
     }
 
-    /// 站在这个窗口上时脚底比外框顶边低多少（只有前台调度缩略图不是 0）。
+    /// 站在这个窗口上时脚底比外框顶边低多少（只有台前调度缩略图不是 0）。
     /// 量过真实轮廓的缩略图顶边是斜的，按 x 在左右两端之间插值；没量过用估计值
     func topInset(of id: CGWindowID, frame: CGRect, x: CGFloat? = nil) -> CGFloat {
         guard stageThumbnails.contains(id) else { return 0 }

@@ -1,6 +1,6 @@
-// 图标候选：用网站导出的宠物精灵图（Website/pets）拼几种造型，每种出 1024 大图，再出一张各尺寸缩小的对比图。
+// 图标候选：用网站导出的宠物精灵图（Website/site/pets）拼几种造型，每种出 1024 大图，再出一张各尺寸缩小的对比图。
 // 用法：swiftc -O -o .build/icon-candidates scripts/icon-candidates.swift && .build/icon-candidates <输出目录>
-// 先要有精灵图：MACLINGS_EXPORT_SPRITES=Website/pets .build/debug/Maclings
+// 先要有精灵图：MACLINGS_EXPORT_SPRITES=Website/site/pets .build/debug/Maclings
 import AppKit
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -14,7 +14,7 @@ var cache: [String: Anim] = [:]
 func anim(_ pet: String, _ name: String) -> Anim {
     let key = pet + "/" + name
     if let a = cache[key] { return a }
-    let petDir = root.appendingPathComponent("Website/pets/\(pet)")
+    let petDir = root.appendingPathComponent("Website/site/pets/\(pet)")
     let json = try! JSONSerialization.jsonObject(with: Data(contentsOf: petDir.appendingPathComponent("pet.json"))) as! [String: Any]
     let list = json["anims"] as! [[String: Any]]
     let a = list.first { $0["name"] as! String == name }!

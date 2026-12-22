@@ -3,7 +3,7 @@
   "pets" : [
     {
       "id" : "claude",
-      "name" : "Claude",
+      "name" : "Clawd",
       "path" : "claude\/pet.json"
     },
     {

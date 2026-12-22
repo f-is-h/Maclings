@@ -5,7 +5,7 @@ let package = Package(
     name: "Maclings",
     platforms: [.macOS(.v14)],
     dependencies: [
-        // 1.0.0：自动更新，和用户其他项目（Blenny）一样钉死版本
+        // 1.0.0：自动更新，钉死版本
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ],
     targets: [

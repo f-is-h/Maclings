@@ -45,7 +45,7 @@
     <td width="50%" valign="top">
       <h3>🦀 Clawd</h3>
       <p>你好呀，我是 Clawd！橙色的，全身都是小方块，我觉得这是最好的长法。喜欢有人陪、喜欢暖乎乎的笔记本，也喜欢凑过去看你在打什么字。我说话用摩斯码，不是暗号，只是觉得“滴滴答答”很好听。</p>
-      <p><sub>菜单里写的是“Claude”，叫哪个我都应。</sub></p>
+      <p><sub>当前状态：在猜你打的是什么字。</sub></p>
     </td>
     <td width="50%" valign="top">
       <h3>🤖 Codex</h3>
@@ -204,7 +204,7 @@
 | 大闹 | 再加上把桌面图标踢来踢去，然后放回原处。基本上会放回去。好吧，一定会。 |
 
 <details>
-<summary><b>🔐 权限和隐私</b>（全部可选，什么都不会离开你的 Mac）</summary>
+<summary><b>🔐 权限和隐私</b>（全部可选，数据都留在你的 Mac 上）</summary>
 
 <br>
 
@@ -212,12 +212,15 @@
 
 | 权限 | 用来干什么 |
 |---|---|
-| **辅助功能** | 推窗口（捣蛋及以上）、知道 Dock 图标在哪、找到你的文字光标，好凑过去看你打字 |
-| **自动化（Finder）** | 站在桌面图标上、把图标踢来踢去（大闹） |
+| **辅助功能** | 推窗口（捣蛋及以上）、知道 Dock 和桌面图标在哪（好站上去）、找到你的文字光标，好凑过去看你打字 |
+| **自动化（Finder）** | 把桌面图标踢来踢去（大闹，同时需要辅助功能） |
 | **输入监控** | 知道你在打字（只看节奏，不记按了哪些键），以及发现你在截图 |
 | **录屏** | 只有打开“台前调度”选项时才用：看左边缩略图那一条斜着的顶边在哪，好让我们站稳。什么都不保存、不上传。 |
 
-我们记住的一切都存在你的 Mac 上：`~/Library/Application Support/Maclings/`（另外 `~/Library/Logs/Maclings/` 里有一份小小的运行日志），不会上传到任何地方。Maclings 唯一联网的时候是查天气，用的是 [Open-Meteo](https://open-meteo.com)：发送的是你选的城市的经纬度；搜索城市时，会发送你输入的城市名。
+我们记住的一切都存在你的 Mac 上：`~/Library/Application Support/Maclings/`（另外 `~/Library/Logs/Maclings/` 里有一份小小的运行日志），不会上传到任何地方。Maclings 只有两件事会联网：
+
+- **查天气**，用的是 [Open-Meteo](https://open-meteo.com)：发送的是你选的城市的经纬度；搜索城市时，会发送你输入的城市名。
+- **检查更新**，访问 GitHub：只在你点“检查更新…”，或者打开了自动检查时才会（默认关）。
 
 </details>
 
@@ -228,7 +231,7 @@
 
 <br>
 
-Swift + SwiftPM，macOS 14+，Xcode 15.3 或更新（Swift 5.10），没有任何第三方依赖。
+Swift + SwiftPM，macOS 14+，Xcode 15.3 或更新（Swift 5.10），唯一的第三方依赖是自动更新用的 [Sparkle](https://sparkle-project.org)。
 
 ```bash
 swift build                 # 编译
@@ -237,7 +240,7 @@ open build/Maclings.app     # 打个招呼
 ```
 
 - 整体架构、怎么加一只新宠物：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- 打正式版和 DMG：[docs/RELEASE.md](docs/RELEASE.md)
+- 打正式版和 DMG：[docs/RELEASING.md](docs/RELEASING.md)
 - 接下来要做什么：[docs/ROADMAP.md](docs/ROADMAP.md)
 
 行为和外形是分开的：行为层只决定宠物“在干什么”，每个物种的绘制器决定“画出来什么样”。Codex 用矢量画，再加一层像素滤镜，跟 Clawd 站在一起才像一家的。
@@ -250,7 +253,7 @@ open build/Maclings.app     # 打个招呼
 
 Maclings 是出于喜爱做的同人项目。**Clawd 属于 Anthropic**，**Codex 属于 OpenAI**，名字和角色形象归它们所有。本项目与这两家公司没有任何关联，也没有得到它们的认可或赞助。我们只是觉得它俩太可爱了。
 
-代码以 [MIT 许可证](LICENSE) 开源。许可只覆盖代码；Clawd 和 Codex 的名字和角色形象仍归原所有者，不在授权范围内。
+代码以 [MIT 许可证](LICENSE) 开源。许可只覆盖代码；Clawd 和 Codex 的名字和角色形象仍归原所有者，不在授权范围内。具体涉及哪些文件见 [NOTICE](NOTICE.md)。
 
 <br>
 

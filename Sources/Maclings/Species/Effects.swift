@@ -38,7 +38,7 @@ enum EffectsRenderer {
 
     /// 接触阴影：宠物站的都是一条边（窗口顶、Dock 上沿），侧面看没有"地面"可以投影，
     /// 所以不画椭圆（下半个会落进窗口内容里，像个黑团），只在边线下面贴一条薄薄的暗带，像脚把边压下去一点。
-    /// 中间深、两头渐隐；像素风是一排半透明的格子；斜着的边（前台调度缩略图）跟着斜
+    /// 中间深、两头渐隐；像素风是一排半透明的格子；斜着的边（台前调度缩略图）跟着斜
     static func drawShadow(in ctx: CGContext, pose: PetPose, metrics m: PetMetrics, style: RenderStyle) {
         guard pose.grounded, pose.castsShadow, !pose.hidden else { return }
         let w = m.bodyWidth * 0.8 * pose.scaleX

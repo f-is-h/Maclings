@@ -30,6 +30,8 @@ mkdir -p "$app/Contents/Frameworks"
 ditto "$bin_dir/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 # App 图标：Resources/Maclings.icns（由 scripts/make-icns.sh 从 Resources/AppIcon-1024.png 生成，换图标时重新生成再提交）
 cp "$root/Resources/Maclings.icns" "$app/Contents/Resources/Maclings.icns"
+# 第三方许可证（Sparkle）：随 App 一起分发；升级 Sparkle 时同步更新
+cp "$root/Resources/ThirdPartyLicenses.txt" "$app/Contents/Resources/ThirdPartyLicenses.txt"
 # 三种界面语言（1.0.0）：有这几个 .lproj，系统自带的界面（关于面板、按钮、Sparkle 的更新窗口）才会跟着换语言
 for lp in en zh-Hans ja; do ditto "$root/Resources/$lp.lproj" "$app/Contents/Resources/$lp.lproj"; done
 
@@ -84,7 +86,7 @@ else
     print "Sparkle：这一份不带更新源（不是正式版 / 临时签名 / 还没有 EdDSA 公钥）"
 fi
 
-# 由内向外签：先签 Sparkle 里的 XPC、Autoupdate、Updater.app，再签 framework，最后签 App（做法照搬 Blenny）
+# 由内向外签：先签 Sparkle 里的 XPC、Autoupdate、Updater.app，再签 framework，最后签 App
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 for nested in "$sparkle/Versions/Current/XPCServices/Installer.xpc" "$sparkle/Versions/Current/XPCServices/Downloader.xpc" \
               "$sparkle/Versions/Current/Autoupdate" "$sparkle/Versions/Current/Updater.app"; do

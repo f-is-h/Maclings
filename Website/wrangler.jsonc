@@ -1,8 +1,8 @@
 {
   // Maclings website: a static site served by Cloudflare Workers static assets.
   // Deploy from this directory with `npx wrangler deploy`.
-  // Everything the page needs lives in ./site (including the pet sprites in
-  // ./site/pets, a copy of ../pets: re-copy it after re-exporting the pets).
+  // Everything the page needs lives in ./site, including the pet sprites in
+  // ./site/pets (exported from the app, see docs/DEVELOPMENT.md section 10).
   "name": "maclings-website",
   "compatibility_date": "2026-09-01",
   "assets": {

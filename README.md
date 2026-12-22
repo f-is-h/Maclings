@@ -45,7 +45,7 @@
     <td width="50%" valign="top">
       <h3>🦀 Clawd</h3>
       <p>Hello! I'm Clawd. I'm orange and I'm made of squares, which I think is the best way to be made. I like company, warm laptops and walking over to see what you're typing. I talk in Morse code. It's not a secret code, I just like the beeps.</p>
-      <p><sub>The menus call me "Claude". I answer to both.</sub></p>
+      <p><sub>Status: wondering what you're typing.</sub></p>
     </td>
     <td width="50%" valign="top">
       <h3>🤖 Codex</h3>
@@ -119,7 +119,7 @@ We are not an app with a feature list. We are two pets who happen to live on top
   <img src="docs/media/fight.gif" width="640" alt="Clawd and Codex arguing in Morse and binary, then rolling into one big cartoon dust cloud, then sulking back to back">
 </p>
 
-**We talk to each other. For real.** Clawd's Morse and Codex's binary actually decode, and each of us answers what the other one said. Sometimes it's compliments. Sometimes it isn't. A bad enough argument ends in a cartoon dust cloud with socks flying out of it. Afterwards we sulk back to back, sneak peeks, and usually make up. The Translator (翻译器) in the menu bar tells you what all the beeping was about, if you're nosy.
+**We talk to each other. For real.** Clawd's Morse and Codex's binary actually decode, and each of us answers what the other one said. Sometimes it's compliments. Sometimes it isn't. A bad enough argument ends in a cartoon dust cloud with socks flying out of it. Afterwards we sulk back to back, sneak peeks, and usually make up. The Translator in the menu bar tells you what all the beeping was about, if you're nosy.
 
 <p align="center">
   <img src="docs/media/snowman.gif" width="400" alt="Both pets in scarves, building snowmen">
@@ -186,41 +186,41 @@ After that it opens like any other app.
 
 ## 🍙 Looking after them
 
-> [!NOTE]
-> The menus are only in Chinese for now, and we're no help with that (we only speak Morse and binary). Chinese menu names are in brackets below so you can find your way around.
-
-- Click the **paw print** in the menu bar for the Translator (翻译器), sound (声音), weather (the item showing today's forecast) and settings.
-- **Right-click one of us** to give a snack (喂零食), water (喂水) or a bath (洗澡), or to read our growth profile (成长档案) and diary (日记).
-- You can adopt more of us (领养新宠物), let one take a break (让 X 先去休息), and call it back later from the resting list (休息中的宠物).
+- Click the **paw print** in the menu bar for the Translator, sound, weather (the item showing today's forecast) and settings. The menus speak English, Chinese and Japanese.
+- **Right-click one of us** to give us a snack, water or a bath, or to read our profile and diary.
+- You can adopt more of us (Adopt a new pet), let one take a break (Let X take a break), and call it back later from Resting pets.
 
 You can't tell us what to do, though. We're pets, not employees.
 
 ### How naughty?
 
-The **mischief level** (活泼等级) decides how far our pranks go:
+The **mischief level** decides how far our pranks go:
 
 | Level | What we get up to |
 |---|---|
-| Good as gold (乖巧) | Just cute. No pranks. Boring, honestly. |
-| Cheeky (调皮) *default* | Hanging off your cursor, doodling in a corner of the screen (we wipe it off after), pranking each other. Your stuff stays untouched. |
-| Rascal (捣蛋) | Also gives your windows a tiny nudge, then puts them back. |
-| Total chaos (大闹) | Also kicks your desktop icons around, then puts them back. Mostly. Okay, always. |
+| Angelic | Just cute. No pranks. Boring, honestly. |
+| Playful *(default)* | Hanging off your cursor, doodling in a corner of the screen (we wipe it off after), pranking each other. Your stuff stays untouched. |
+| Naughty | Also gives your windows a tiny nudge, then puts them back. |
+| Wild | Also kicks your desktop icons around, then puts them back. Mostly. Okay, always. |
 
 <details>
-<summary><b>🔐 Permissions and privacy</b> (all optional, nothing leaves your Mac)</summary>
+<summary><b>🔐 Permissions and privacy</b> (all optional, your data stays on your Mac)</summary>
 
 <br>
 
-Maclings runs fine without any of these. Each one just unlocks a few extra tricks, and you can grant or skip them whenever you like from the System Permissions menu (系统权限).
+Maclings runs fine without any of these. Each one just unlocks a few extra tricks, and you can grant or skip them whenever you like from the Permissions menu.
 
 | Permission | What it's for |
 |---|---|
-| **Accessibility** | Nudging windows (Rascal and up), knowing where the Dock icons are, and finding your text cursor so we can come watch you type |
-| **Automation (Finder)** | Standing on desktop icons and kicking them around (Total chaos) |
+| **Accessibility** | Nudging windows (Naughty and up), knowing where the Dock and desktop icons are so we can stand on them, and finding your text cursor so we can come watch you type |
+| **Automation (Finder)** | Kicking desktop icons around (Wild, needs Accessibility too) |
 | **Input Monitoring** | Noticing that you're typing (only the rhythm, never which keys) and catching screenshots |
 | **Screen Recording** | Only if you turn on the Stage Manager option. It looks at the thumbnail strip to find the slanted top edges so we can stand on them properly. Nothing is saved or sent anywhere. |
 
-Everything we remember lives on your Mac, in `~/Library/Application Support/Maclings/` (plus a small activity log in `~/Library/Logs/Maclings/`). Nothing gets uploaded. The only time Maclings goes online is for the weather, via [Open-Meteo](https://open-meteo.com): it sends the coordinates of the city you picked, and when you search for a city, the name you typed.
+Everything we remember lives on your Mac, in `~/Library/Application Support/Maclings/` (plus a small activity log in `~/Library/Logs/Maclings/`). None of it gets uploaded. Maclings goes online for two things only:
+
+- **Weather**, via [Open-Meteo](https://open-meteo.com): it sends the coordinates of the city you picked, and when you search for a city, the name you typed.
+- **Updates**, via GitHub: only when you click Check for Updates… or turn on automatic checks (off by default).
 
 </details>
 
@@ -231,7 +231,7 @@ Everything we remember lives on your Mac, in `~/Library/Application Support/Macl
 
 <br>
 
-Swift, SwiftPM, macOS 14+, Xcode 15.3 or newer (Swift 5.10). No third-party dependencies.
+Swift, SwiftPM, macOS 14+, Xcode 15.3 or newer (Swift 5.10). One dependency: [Sparkle](https://sparkle-project.org), for updates.
 
 ```bash
 swift build                 # compile
@@ -239,9 +239,9 @@ scripts/build.sh            # bundle into build/Maclings.app
 open build/Maclings.app     # say hi
 ```
 
-- How everything fits together, and how to add a new pet: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- Making a release and a DMG: [docs/RELEASE.md](docs/RELEASE.md)
-- What's next: [docs/ROADMAP.md](docs/ROADMAP.md)
+- How everything fits together, and how to add a new pet: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (in Chinese)
+- Making a release and a DMG: [docs/RELEASING.md](docs/RELEASING.md) (in Chinese)
+- What's next: [docs/ROADMAP.md](docs/ROADMAP.md) (in Chinese)
 
 Behaviour and looks are kept apart: the brain only decides *what* a pet is doing, and each species' renderer decides how that looks. Codex is drawn as vectors and then rendered through a pixel filter so the two look like they belong together.
 
@@ -253,7 +253,7 @@ If they made you smile, you can [buy them a snack on GitHub Sponsors](https://gi
 
 Maclings is a fan project made out of affection. **Clawd belongs to Anthropic** and **Codex belongs to OpenAI**. The names and characters are theirs, and this project isn't affiliated with, endorsed by or sponsored by either company. We just think they're adorable.
 
-The code is under the [MIT License](LICENSE). That covers the code only; the Clawd and Codex names and characters still belong to their owners and aren't licensed here.
+The code is under the [MIT License](LICENSE). That covers the code only; the Clawd and Codex names and characters still belong to their owners and aren't licensed here. [NOTICE](NOTICE.md) has the details, including which files that applies to.
 
 <br>
 

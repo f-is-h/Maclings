@@ -1,14 +1,14 @@
 import AppKit
 import ScreenCaptureKit
 
-/// 用屏幕录制权限给前台调度缩略图量真实的边：缩略图是斜着画的，看得见的顶边比窗口列表给的外框低，而且左右不一样高。
+/// 用屏幕录制权限给台前调度缩略图量真实的边：缩略图是斜着画的，看得见的顶边比窗口列表给的外框低，而且左右不一样高。
 ///
 /// 做法：只截系统 WindowManager 画缩略图的那个窗口（截出来缩略图以外是透明的），
 /// 逐列找最上面一个不透明的像素，得到左右两端的顶边高度和看得见的左右范围。
 /// 结果按缩略图尺寸缓存（同一种尺寸的缩略图倾斜方式一样），量过一次就不再截图。
 ///
 /// 没有屏幕录制权限时什么都不做，`WorldModel` 继续用估计值。
-/// 只在用户从菜单里打开"让宠物看清前台调度"之后才会申请权限，启动时不弹窗。
+/// 只在用户从菜单里打开"让宠物看清台前调度"之后才会申请权限，启动时不弹窗。
 final class StageCalibrator {
     /// 一种尺寸缩略图的真实轮廓（都是相对外框的比例）
     struct Shape {
@@ -63,11 +63,11 @@ final class StageCalibrator {
             if let s = result {
                 shapes[k] = s
                 if Brain.logging {
-                    print(String(format: "  前台调度缩略图 %@：顶边左 %.2f 右 %.2f，看得见 %.2f–%.2f", k, s.leftInset, s.rightInset, s.minX, s.maxX))
+                    print(String(format: "  台前调度缩略图 %@：顶边左 %.2f 右 %.2f，看得见 %.2f–%.2f", k, s.leftInset, s.rightInset, s.minX, s.maxX))
                     fflush(stdout)
                 }
             } else {
-                if Brain.logging { print("  前台调度缩略图 \(k)：没量出来，30 秒后再试"); fflush(stdout) }
+                if Brain.logging { print("  台前调度缩略图 \(k)：没量出来，30 秒后再试"); fflush(stdout) }
                 failedAt[k] = Date()
             }
         }

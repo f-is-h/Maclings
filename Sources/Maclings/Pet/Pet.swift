@@ -619,7 +619,7 @@ final class Pet {
                 fall()
                 return
             }
-            // 前台调度的缩略图换组时会原地变大小：当作脚下的东西没了
+            // 台前调度的缩略图换组时会原地变大小：当作脚下的东西没了
             if w.stageThumbnails.contains(id), let last = lastSupportFrame,
                abs(last.width - f.width) > 3 || abs(last.height - f.height) > 3 {
                 fall()
