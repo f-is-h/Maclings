@@ -11,7 +11,7 @@ enum SnapshotScenes {
     }
 
     static func render(to path: String) {
-        let c = SpeciesRegistry.claude, x = SpeciesRegistry.codex
+        let c = SpeciesRegistry.clawd, x = SpeciesRegistry.codex
         func pose(_ f: (inout PetPose) -> Void) -> PetPose { var p = PetPose(); p.time = 0.7; f(&p); return p }
         /// b 站 / 坐在 a 身上
         func ride(_ a: PetSpecies, _ ap: PetPose, _ b: PetSpecies, _ bp: PetPose, sitting: Bool) -> [Placed] {

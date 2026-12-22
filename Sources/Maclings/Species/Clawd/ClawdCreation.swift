@@ -301,12 +301,12 @@ enum ClawdCreation {
     }
 
     /// 选帧：不是这两个意图就返回 nil
-    static func pick(_ pose: PetPose, flip: Bool) -> ClaudeRenderer.Pick? {
+    static func pick(_ pose: PetPose, flip: Bool) -> ClawdRenderer.Pick? {
         guard case .intent(let i)? = pose.gesture, var tl = timelines[i] else { return nil }
         let raised = i == .reclineReach && pose.creationTilt > 0.01
         if raised { tl = reclineRaised }
         let (idx, f) = tl.frame(at: pose.gestureTime)
-        return ClaudeRenderer.Pick(clip: clip("\(i.rawValue)\(raised ? "^" : "")#\(idx)", f, eyes: ClawdParts.eyes(for: pose), outline: i == .flyReach),
+        return ClawdRenderer.Pick(clip: clip("\(i.rawValue)\(raised ? "^" : "")#\(idx)", f, eyes: ClawdParts.eyes(for: pose), outline: i == .flyReach),
                                    frame: 0, flip: flip)
     }
 }

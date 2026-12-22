@@ -3,7 +3,7 @@ import Foundation
 
 /// Claude（Clawd）：逐帧播放原版像素动画（数据见 Clawd/ClawdSprites.swift）。
 /// 选哪套动画、播哪一帧都由 pose 决定；播放参数（起始帧、循环区间、帧率）照搬原版游戏。
-struct ClaudeRenderer: PetRenderer {
+struct ClawdRenderer: PetRenderer {
     /// 每个精灵像素在屏幕上的边长（点）
     static let pixel: CGFloat = 3
     /// 身体 16×16 像素，眼睛在脚底往上第 13 行附近

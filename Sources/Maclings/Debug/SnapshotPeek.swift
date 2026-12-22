@@ -14,7 +14,7 @@ enum SnapshotPeek {
     }
 
     static func render(to path: String) {
-        let c = SpeciesRegistry.claude, x = SpeciesRegistry.codex
+        let c = SpeciesRegistry.clawd, x = SpeciesRegistry.codex
         func pose(_ facing: CGFloat, _ prog: CGFloat, look: CGVector = CGVector(dx: 0.8, dy: 0.15), time: Double = 0.7) -> PetPose {
             var p = PetPose()
             p.time = time

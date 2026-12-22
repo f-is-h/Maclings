@@ -90,7 +90,7 @@ enum SnapshotCreation {
     }
 
     static func combos(zap: CGFloat = 1) -> [Combo] {
-        let c = SpeciesRegistry.claude, x = SpeciesRegistry.codex
+        let c = SpeciesRegistry.clawd, x = SpeciesRegistry.codex
         var out: [Combo] = []
         for (adam, god) in [(c, x), (x, c)] {
             for dir in [CGFloat(1), -1] {

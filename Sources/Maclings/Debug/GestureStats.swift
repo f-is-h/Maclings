@@ -36,7 +36,7 @@ enum GestureStats {
     private static func run(days: Int) {
         let warmup = 20
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        let pets = [SimPet(SpeciesRegistry.claude, personality: SpeciesRegistry.claude.personality),
+        let pets = [SimPet(SpeciesRegistry.clawd, personality: SpeciesRegistry.clawd.personality),
                     SimPet(SpeciesRegistry.codex, personality: SpeciesRegistry.codex.personality)]
         let total = Double(warmup + days) * 86400
         var t = 0.0
@@ -71,7 +71,7 @@ enum GestureStats {
         old.weights["gesture"] = 1
         let oldShare = share(old, SpeciesRegistry.codex.renderer.gestures)
         let newShare = share(SpeciesRegistry.codex.personality, SpeciesRegistry.codex.renderer.gestures)
-        let clawdShare = share(SpeciesRegistry.claude.personality, SpeciesRegistry.claude.renderer.gestures)
+        let clawdShare = share(SpeciesRegistry.clawd.personality, SpeciesRegistry.clawd.renderer.gestures)
         print(String(format: "\n闲置决策里选整段动作的比例：Clawd %.0f%%，Codex %.0f%%（不压 \"gesture\" 权重时 %.0f%%）",
                      clawdShare * 100, newShare * 100, oldShare * 100))
     }

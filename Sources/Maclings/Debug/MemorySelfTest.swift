@@ -52,7 +52,7 @@ enum MemorySelfTest {
         var checks = 0
         var failures = 0
         let fm = FileManager.default
-        let species = SpeciesRegistry.claude.personality
+        let species = SpeciesRegistry.clawd.personality
 
         init(base: URL) { self.base = base }
 
@@ -306,7 +306,7 @@ enum MemorySelfTest {
                   "没升 schema；只有补发的里程碑带 backfilled 字段")
 
             // 成长档案文字
-            let page = InfoPages.profile(memory: m, species: SpeciesRegistry.claude)
+            let page = InfoPages.profile(memory: m, species: SpeciesRegistry.clawd)
             let text = page.string
             let total = MilestoneBook.allKeys.count
             check(text.contains(InfoPages.ageLine(40)) && text.contains("\(count)") && text.contains("\(total - count)") && text.contains(InfoPages.beforeDate("")) && text.contains("？"),

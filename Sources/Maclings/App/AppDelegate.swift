@@ -199,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !store.isReadOnly, !UserDefaults.standard.bool(forKey: doneKey) else { return }
         UserDefaults.standard.set(true, forKey: doneKey)
         var changed = false
-        for m in store.pets where m.identity.speciesID == SpeciesRegistry.claude.id {
+        for m in store.pets where m.identity.speciesID == SpeciesRegistry.clawd.id {
             let n = m.identity.name
             guard n == "Claude" || (n.hasPrefix("Claude ") && Int(n.dropFirst(7)) != nil) else { continue }
             m.rename("Clawd" + n.dropFirst(6))

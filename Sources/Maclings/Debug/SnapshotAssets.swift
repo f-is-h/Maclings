@@ -368,7 +368,7 @@ enum SnapshotAssets {
         // 站位（v5 起的对角线构图）：Clawd 演亚当在左下（朝右），Codex 演上帝在右上（朝左）；
         // 两只的手臂都朝对方额外倾斜（creationTilt），两个指尖沿斜线隔开 gap，缝的中点落在 iconFocus。
         // v7：亚当按 iconAdamScale 放大（两只各用自己的缩放，缝照样按图标像素算）
-        let adam = SpeciesRegistry.claude, god = SpeciesRegistry.codex
+        let adam = SpeciesRegistry.clawd, god = SpeciesRegistry.codex
         let S = iconScale, SA = iconScale * iconAdamScale
         var ap = CreationLayout.holdPose(.reclineReach, facing: 1)
         var gp = CreationLayout.holdPose(.flyReach, facing: -1)
