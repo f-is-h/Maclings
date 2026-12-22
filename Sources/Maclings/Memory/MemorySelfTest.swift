@@ -78,6 +78,41 @@ enum MemorySelfTest {
             countersAndMilestones()
             legacyUpgrade()
             release()
+            roundTrip()
+        }
+
+        // MARK: 11. 固定档案往返（重构时的安全网）
+
+        /// `MACLINGS_MEMORY_FIXTURE=<目录>`：把一份固定的档案（scripts/fixtures/memory-1.0.0，1.0.0 的格式）复制进自检目录，
+        /// 用固定的时钟读入再存盘，结果留在 <自检目录>/memtest/roundtrip。scripts/verify.sh 拿它和
+        /// scripts/fixtures/memory-1.0.0-expected 逐字节比：字段名、物种 id、里程碑 key 被改动，或者读入时丢了东西，都会对不上。
+        /// 没给这个变量就跳过。
+        mutating func roundTrip() {
+            guard let fixture = DevEnv["MACLINGS_MEMORY_FIXTURE"], !fixture.isEmpty else { return }
+            print("\n[11] 固定档案往返（\(fixture)）")
+            let src = URL(fileURLWithPath: fixture, isDirectory: true)
+            let root = base.appendingPathComponent("roundtrip")
+            do { try fm.copyItem(at: src, to: root) } catch { check(false, "复制固定档案失败：\(error)"); return }
+            let expected = ((try? fm.contentsOfDirectory(atPath: src.appendingPathComponent("pets").path)) ?? [])
+                .filter { UUID(uuidString: $0) != nil }
+            // 固定的时钟：比档案里所有时间都晚，离线补算（照顾衰减、积怨消退、认识天数）每次结果一样
+            let now = Date(timeIntervalSince1970: 1_803_000_000)
+            let store = MemoryStore(root: root)
+            store.clock = { now }
+            store.load()
+            check(!store.isReadOnly && store.loadWarnings.isEmpty, "照常读入，没有警告、不是只读")
+            check(store.pets.count == expected.count && !expected.isEmpty, "\(expected.count) 只都读回来了")
+            check(store.pets.allSatisfy { SpeciesRegistry.species(id: $0.identity.speciesID) != nil }, "档案里的物种 id 都认得")
+            let enc = MemoryCodec.makeEncoder(pretty: false)
+            let before = store.pets.map { try? enc.encode($0.makeProfile(savedAt: now)) }
+            store.save()
+
+            let again = MemoryStore(root: root)
+            again.clock = { now }
+            again.load()
+            let after = again.pets.map { try? enc.encode($0.makeProfile(savedAt: now)) }
+            check(before == after && again.loadWarnings.isEmpty, "存盘后再读，快照一致")
+            print("  往返结果：\(root.path)")
         }
 
         // MARK: 10. 放生（1.0.0）

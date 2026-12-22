@@ -1,0 +1,184 @@
+{
+  "care": {
+    "cleanliness": 0,
+    "fullness": 0,
+    "hydration": 0
+  },
+  "diary": [
+    {
+      "day": "2027-02-12",
+      "text": "-- .- -.-. .-.. .. -. --. ...",
+      "translation": "今天被摸了好多次。"
+    },
+    {
+      "day": "2027-02-13",
+      "text": "01001101 01100001",
+      "translation": "和同伴和好了。"
+    }
+  ],
+  "identity": {
+    "adoptedAt": "2027-01-15T08:00:01.000Z",
+    "id": "9468B503-AAD8-45C3-B5DF-15D976FA76EB",
+    "name": "B",
+    "speciesID": "codex"
+  },
+  "isActive": true,
+  "milestones": [
+    {
+      "date": "2027-01-15T08:00:01.000Z",
+      "key": "adopted",
+      "note": "和你相遇了。B的第一天，一切都是新的。"
+    },
+    {
+      "date": "2027-01-15T08:00:01.000Z",
+      "key": "firstPickedUp",
+      "note": "第一次被你拎起来，脚下什么都没有，好神奇。"
+    },
+    {
+      "date": "2027-01-15T08:00:01.000Z",
+      "key": "firstThrown",
+      "note": "第一次被甩飞，B在空中想了很多事。"
+    },
+    {
+      "date": "2027-01-15T08:00:01.000Z",
+      "key": "firstChat",
+      "note": "第一次和同伴说话，叽叽咕咕。"
+    },
+    {
+      "date": "2027-01-15T12:00:01.000Z",
+      "key": "firstQuarrel",
+      "note": "第一次和同伴吵架，谁也不让谁。"
+    },
+    {
+      "date": "2027-01-15T12:00:01.000Z",
+      "key": "firstFight",
+      "note": "第一次和同伴打架，毛都炸了。"
+    },
+    {
+      "date": "2027-01-15T14:00:01.000Z",
+      "key": "firstReconcile",
+      "note": "第一次和同伴和好，吵架的事不提了。"
+    },
+    {
+      "date": "2027-01-15T15:00:01.000Z",
+      "key": "firstSleepTogether",
+      "note": "第一次和同伴挨着睡觉。"
+    },
+    {
+      "date": "2027-01-15T18:00:56.000Z",
+      "key": "firstLateNight",
+      "note": "第一次陪你熬夜，B强撑着没睡。"
+    },
+    {
+      "date": "2027-01-16T08:00:01.000Z",
+      "key": "day1",
+      "note": "认识满 1 天。"
+    },
+    {
+      "date": "2027-01-18T12:00:01.000Z",
+      "key": "firstWin",
+      "note": "第一次打架赢了，B偷偷得意。"
+    },
+    {
+      "date": "2027-01-22T08:00:01.000Z",
+      "key": "day7",
+      "note": "认识满 1 周，B已经把这里当成家了。"
+    },
+    {
+      "date": "2027-01-24T14:00:01.000Z",
+      "key": "reconciled10",
+      "note": "和同伴和好了 10 次，吵吵闹闹也是一家。"
+    },
+    {
+      "date": "2027-02-12T15:00:01.000Z",
+      "key": "activeDays30",
+      "note": "和你一起过了 30 个日子（开着 App 的日子）。"
+    },
+    {
+      "date": "2027-02-14T08:00:01.000Z",
+      "key": "day30",
+      "note": "认识满 30 天，一个月了。"
+    }
+  ],
+  "savedAt": "2027-02-14T09:00:01.000Z",
+  "schema": 1,
+  "stats": {
+    "activeDays": 31,
+    "appsVisited": {},
+    "awakeWithOwnerSeconds": 1137600,
+    "bathedCount": 0,
+    "beenStoodOnCount": 0,
+    "behaviorCounts": {
+      "chaseCursor": 1017,
+      "climb": 1023,
+      "nap": 1005,
+      "sit": 1001,
+      "walk": 952,
+      "watchCursor": 1002
+    },
+    "bubbleFloats": 0,
+    "bubblePops": 0,
+    "carriedCount": 0,
+    "carriedOtherCount": 0,
+    "chats": 600,
+    "collisions": 0,
+    "companionSeconds": 1245600,
+    "cursorShakesSeen": 0,
+    "dizzyCount": 0,
+    "fallGearCounts": {},
+    "fedCount": 0,
+    "fights": 10,
+    "fightsWon": 5,
+    "gestureCounts": {},
+    "gestureLastAt": {},
+    "gestureNextAt": {},
+    "hideAndSeekGames": 0,
+    "homeDecorations": 0,
+    "imitateCount": 0,
+    "jumpCount": 0,
+    "lastActiveDay": "2027-02-14",
+    "lastBulliedAt": "2027-02-13T10:00:01.000Z",
+    "lastHomeDecor": "",
+    "lateNightSeconds": 54000,
+    "longestSessionSeconds": 39900,
+    "maxJumpHeight": 0,
+    "maxThrowSpeed": 1499.9357291484316,
+    "pettedCount": 0,
+    "pettedSeconds": 0,
+    "pickedUpCount": 90,
+    "pokedCount": 0,
+    "quarrels": 30,
+    "reconciles": 30,
+    "sessions": 31,
+    "sleepCount": 0,
+    "sleptSeconds": 0,
+    "sleptTogether": 30,
+    "stoodOnHeadCount": 0,
+    "thrownCount": 90,
+    "thrownIntoEdgeCount": 0,
+    "trackedSince": {},
+    "walkedPoints": 0,
+    "wateredCount": 0
+  },
+  "traits": {
+    "adventurousness": -0.05602722129312334,
+    "affection": 0.2768558043354787,
+    "boldness": -0.17746714098544256,
+    "boldnessDirection": -1,
+    "curiosity": 0,
+    "nightOwl": 0.14161741365800035,
+    "ownerTrust": -0.29638475560002436,
+    "playfulness": 0,
+    "preferences": {
+      "chaseCursor": 0.07560761245507806,
+      "climb": 0.0764296467995301,
+      "nap": 0.07456995774696729,
+      "sit": 0.07442571102460993,
+      "walk": 0.07115345591587582,
+      "watchCursor": 0.07491287107993172
+    },
+    "sleepiness": 0,
+    "sociability": 0.15535785541221403,
+    "temper": 0.302300860880203
+  }
+}

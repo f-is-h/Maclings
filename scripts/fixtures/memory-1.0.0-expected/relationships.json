@@ -1,0 +1,20 @@
+{
+  "items" : {
+    "9468B503-AAD8-45C3-B5DF-15D976FA76EB|C168ED01-592B-456F-8A0C-59C8C5F4C2E5" : {
+      "affinity" : 1,
+      "chats" : 600,
+      "fights" : 10,
+      "grudge" : 0,
+      "lastFight" : "2027-02-11T12:00:01.000Z",
+      "lastReconcile" : "2027-02-13T14:00:01.000Z",
+      "quarrels" : 30,
+      "sleptTogether" : 3,
+      "wins" : {
+        "9468B503-AAD8-45C3-B5DF-15D976FA76EB" : 4,
+        "C168ED01-592B-456F-8A0C-59C8C5F4C2E5" : 6
+      }
+    }
+  },
+  "schema" : 1,
+  "settledAt" : "2027-02-19T01:20:00.000Z"
+}
