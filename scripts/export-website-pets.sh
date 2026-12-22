@@ -8,7 +8,7 @@
 # 可选环境变量 MACLINGS_PETS_OUT：同步到哪个目录，默认 Website/site/pets（试脚本时指向 build/ 下的副本）
 #
 # 只用没打包的 debug 二进制，数据目录是临时的：不启动 App、不碰正式的宠物数据。
-# 在 Claude Code 里要在沙盒外跑（沙盒里连不上窗口服务器）。
+# 在受限的沙盒环境里（如 AI 编程助手的沙盒）要放到沙盒外跑（沙盒里连不上窗口服务器）。
 set -euo pipefail
 root="${0:A:h:h}"
 cd "$root"
@@ -135,8 +135,12 @@ print "== 同步"
 mkdir -p "$dest"
 while IFS= read -r id; do
     mkdir -p "$dest/$id"
-    rm -rf "$dest/$id/anims"
-    cp -R "$new/$id/anims" "$dest/$id/anims"
+    # 先拷到旁边的临时名，拷完整了再换上去：中途失败（磁盘满、被打断）不会留下半份 anims/
+    rm -rf "$dest/$id/anims.new" "$dest/$id/anims.old"
+    cp -R "$new/$id/anims" "$dest/$id/anims.new"
+    [[ -d "$dest/$id/anims" ]] && mv "$dest/$id/anims" "$dest/$id/anims.old"
+    mv "$dest/$id/anims.new" "$dest/$id/anims"
+    rm -rf "$dest/$id/anims.old"
     cp "$new/$id/pet.json" "$dest/$id/pet.json"
 done < "$work/ids"
 cp "$new/pets.json" "$dest/pets.json"

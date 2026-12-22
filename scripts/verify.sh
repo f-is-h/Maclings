@@ -11,10 +11,11 @@
 #   3. 物种注册表导出（每个物种的性格、权重、会的动作和动作的名字、档位），三种语言各一份
 #      注册表自检（动作目录、性格权重里的名字对不对得上）、记忆自检、语言自检；固定档案往返（scripts/fixtures/memory-1.0.0 读入再存盘，
 #      和 scripts/fixtures/memory-1.0.0-expected 比，这一项不依赖本机基线）
+#      存进用户档案的标识符（物种 id、动作名、里程碑 key、装饰名）和 scripts/fixtures/frozen-identifiers.txt 比：只能加，不能改、不能删
 #   4. 导出网站用的精灵图和 pet.json（导到 build/verify/ 下面，不碰 Website/）
 #
 # 只用没打包的 debug 二进制，数据目录指向 build/verify/ 下的临时目录：不启动 App、不碰正式的宠物数据。
-# 在 Claude Code 里要在沙盒外跑（沙盒里连不上窗口服务器）。
+# 在受限的沙盒环境里（如 AI 编程助手的沙盒）要放到沙盒外跑（沙盒里连不上窗口服务器）。
 set -euo pipefail
 root="${0:A:h:h}"
 cd "$root"
@@ -44,6 +45,9 @@ bin="$(swift build --disable-sandbox --show-bin-path)/Maclings"
 run() {
     env MACLINGS_DATA_DIR="$out/data" MACLINGS_PIXEL=1 MACLINGS_LANG=zh "$@" "$bin"
 }
+
+print "== 源码里的调试文字"
+python3 "$root/scripts/check-debug-strings.py"
 
 print "== 快照"
 run MACLINGS_SNAPSHOT="$out/snap/default.png"
@@ -90,25 +94,54 @@ if (( ! quick )); then
     run MACLINGS_EXPORT_SPRITES="$out/sprites" > /dev/null
 fi
 
-if [[ "$mode" == "baseline" ]]; then
-    rm -rf "$base"
-    mkdir -p "$base"
-    cp -R "$out/snap" "$out/logs" "$base/"
-    [[ -d "$out/sprites" ]] && cp -R "$out/sprites" "$base/"
-    if [[ ! -d "$expected" ]]; then
-        cp -R "$rt" "$expected"
-        print "已生成期望的往返结果：$expected（要提交进仓库）"
-    fi
-    print "基线已存到 $base"
-fi
-
+# 先比不依赖本机基线的两项（期望结果在仓库里）。这两项不过就不存基线：免得把改坏的结果存成"正确"
 fail=0
 print "== 固定档案往返"
-if diff -r "$expected" "$rt" > "$out/roundtrip.diff"; then
+if [[ ! -d "$expected" ]]; then
+    print -u2 "  没有期望结果 $expected"
+    fail=1
+elif diff -r "$expected" "$rt" > "$out/roundtrip.diff"; then
     print "  一致"
 else
     print -u2 "  和 $expected 不一样（见 $out/roundtrip.diff）"
     fail=1
+fi
+
+print "== 存进档案的标识符"
+frozen="$root/scripts/fixtures/frozen-identifiers.txt"
+env MACLINGS_DATA_DIR="$out/data" MACLINGS_FROZEN_IDS=1 "$bin" > "$out/frozen-identifiers.txt"
+# 只能加、不能改也不能删：期望文件里的每一行都还得在
+missing="$(comm -23 <(sort "$frozen") <(sort "$out/frozen-identifiers.txt"))"
+added="$(comm -13 <(sort "$frozen") <(sort "$out/frozen-identifiers.txt"))"
+if [[ -n "$missing" ]]; then
+    print -u2 "  这些标识符不见了（改名或删除会让旧档案对不上）："
+    print -u2 "$missing"
+    fail=1
+elif [[ -n "$added" ]]; then
+    print "  多了新的（确认后加进 $frozen）："
+    print "$added"
+    fail=1
+else
+    print "  一致"
+fi
+
+if [[ "$mode" == "baseline" ]]; then
+    (( fail )) && { print -u2 "上面的检查没过，不存基线"; exit 1; }
+    if [[ -d "$base" ]]; then
+        print "== 新基线和旧基线的差别"
+        diff -rq "$base/snap" "$out/snap" || true
+        diff -rq "$base/logs" "$out/logs" || true
+        [[ -d "$out/sprites" && -d "$base/sprites" ]] && { diff -rq "$base/sprites" "$out/sprites" || true; }
+    fi
+    mkdir -p "$base"
+    rm -rf "$base/snap" "$base/logs"
+    cp -R "$out/snap" "$out/logs" "$base/"
+    # --quick 没导出素材：旧的素材基线留着
+    if [[ -d "$out/sprites" ]]; then
+        rm -rf "$base/sprites"
+        cp -R "$out/sprites" "$base/"
+    fi
+    print "基线已存到 $base"
 fi
 
 if [[ "$mode" == "check" ]]; then

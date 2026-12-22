@@ -181,6 +181,10 @@ final class Weather {
         case "thunder": sky = L("雷雨", "thunderstorm", "雷雨")
         default: sky = ""
         }
-        return head + "\(fake != nil ? "（假装）" : Self.displayName(city)) \(sky) \(Int(n.temp.rounded()))°C"
+        var place = Self.displayName(city)
+        #if DEBUG
+        if fake != nil { place = "（假装）" }
+        #endif
+        return head + "\(place) \(sky) \(Int(n.temp.rounded()))°C"
     }
 }

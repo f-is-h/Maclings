@@ -14,7 +14,11 @@ app="${1:-$root/build/release/Maclings.app}"
 bin="$app/Contents/MacOS/Maclings"
 [[ -f "$bin" ]] || { print -u2 "找不到 $bin（先打一份正式版）"; exit 2; }
 
-# 按字节搜：strings 只吐 ASCII，查不到中文
+# 先查源码：正式版是 -O 编译的，15 个字节以内的字符串会被折成指令里的立即数，对二进制搜不到，
+# 短的调试文字（"表演"、MACLINGS_LOG……）只能在源码里查
+python3 "$root/scripts/check-debug-strings.py"
+
+# 再按字节搜二进制（能抓到长字符串和本机路径）。strings 只吐 ASCII，查不到中文，所以用 grep -a
 count() { LC_ALL=C grep -a -c -- "$1" "$2" || true; }
 patterns=("MACLINGS_" "表演" "假装" "/Users/")
 
@@ -38,4 +42,4 @@ for p in $patterns; do
     fi
 done
 (( fail )) && exit 1
-print "正式版二进制干净：$bin"
+print "正式版检查通过（源码里没有漏在 #if DEBUG 外面的调试文字；二进制里没有搜到上面几样）：$bin"

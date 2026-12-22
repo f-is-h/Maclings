@@ -99,7 +99,9 @@ enum SnapshotAssets {
         add("peekOver", frames: 24) { p, _ in p.stance = .peekOver; p.facing = 1 }
         // 这个物种会的所有整段动作，各放一遍
         // 弹电吉他单独导出成循环的 "guitar"（一整圈三段，见下面），不进 gesture.* 这一组
-        let gs = s.renderer.gestures.keys.filter { $0 != GuitarRiff.gesture }.sorted { $0.name < $1.name }
+        // 《创造亚当》的两个姿势要两只配合着摆才成立，不单独导出（网站会把所有 gesture.* 当成能随便做的小动作）
+        let gs = s.renderer.gestures.keys.filter { $0 != GuitarRiff.gesture && !CreationSession.gestures.contains($0) }
+            .sorted { $0.name < $1.name }
         for g in gs {
             let d = min(4, s.renderer.gestures[g]!.lowerBound)
             let n = max(6, min(48, Int((d * 12).rounded())))

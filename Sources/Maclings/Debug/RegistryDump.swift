@@ -5,7 +5,29 @@ import Foundation
 /// 名字、档位、是否安静 / 吵……），然后退出。scripts/verify.sh 把它和基线比：整理物种定义、动作目录时，
 /// 只要这份文字没变，行为层看到的东西就没变。界面语言跟 MACLINGS_LANG 走，三种语言各导一份。
 enum RegistryDump {
+    /// MACLINGS_FROZEN_IDS=1：打印存进用户档案的标识符（物种 id、动作名、里程碑 key、装饰名……），一行一个。
+    /// scripts/verify.sh 拿它和仓库里的 scripts/fixtures/frozen-identifiers.txt 比：
+    /// 这些名字只能加、不能改也不能删，改了旧档案里对应的记录就对不上了。
+    static func dumpFrozenIfRequested() -> Bool {
+        guard DevEnv.has("MACLINGS_FROZEN_IDS") else { return false }
+        for s in SpeciesRegistry.all { print("species \(s.id)") }
+        for i in Intent.allCases { print("gesture \(i.rawValue)") }
+        let specials = Set(SpeciesRegistry.all.flatMap { s in
+            s.renderer.gestures.keys.compactMap { g -> String? in
+                if case .special(let n) = g { return n }
+                return nil
+            }
+        })
+        for n in specials.sorted() { print("gesture \(n)") }
+        for k in MilestoneBook.allKeys { print("milestone \(k)") }
+        for d in HomeDecor.allCases { print("decor \(d.rawValue)") }
+        for f in FallGear.allCases { print("fallGear \(f.rawValue)") }
+        for sc in Script.allCases { print("script \(sc.rawValue)") }
+        return true
+    }
+
     static func runIfRequested() -> Bool {
+        if dumpFrozenIfRequested() { return true }
         guard DevEnv.has("MACLINGS_REGISTRY_DUMP") else { return false }
         for s in SpeciesRegistry.all {
             print("== \(s.id) / \(s.displayName)")
