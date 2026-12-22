@@ -3,7 +3,7 @@ import Foundation
 
 /// 调试：整段动作频率统计（只在 debug 编译里有）。
 /// `MACLINGS_GESTURE_STATS=1 .build/debug/Maclings`（或 `=天数`，默认模拟 200 天，先空跑 20 天到稳态）
-/// 打印两物种各动作平均每 24 小时做几次，含稀有度冷却。挑动作用的是真的 `Behaviors.pickGesture`、
+/// 打印注册表里每个物种各动作平均每 24 小时做几次，含稀有度冷却。挑动作用的是真的 `Behaviors.pickGesture`、
 /// `GestureSchedule` 和 `gestureScore`，只有"每次闲置决策时还有哪些别的候选"是按典型场景简化的（见输出里的假设）。
 /// 不造宠物和窗口，不读写长期记忆、不写运行日志。
 enum GestureStats {
@@ -36,8 +36,7 @@ enum GestureStats {
     private static func run(days: Int) {
         let warmup = 20
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        let pets = [SimPet(SpeciesRegistry.clawd, personality: SpeciesRegistry.clawd.personality),
-                    SimPet(SpeciesRegistry.codex, personality: SpeciesRegistry.codex.personality)]
+        let pets = SpeciesRegistry.all.map { SimPet($0, personality: $0.personality) }
         let total = Double(warmup + days) * 86400
         var t = 0.0
         while true {
@@ -66,14 +65,17 @@ enum GestureStats {
             p.nextAt = t + dur + .random(in: 0.3...1.0) + .random(in: 0...0.8)
         }
         report(pets, days: days)
-        // 对比：Codex 不压 "gesture" 权重（1.0.0 之前）时做整段动作的比例
-        var old = SpeciesRegistry.codex.personality
-        old.weights["gesture"] = 1
-        let oldShare = share(old, SpeciesRegistry.codex.renderer.gestures)
-        let newShare = share(SpeciesRegistry.codex.personality, SpeciesRegistry.codex.renderer.gestures)
-        let clawdShare = share(SpeciesRegistry.clawd.personality, SpeciesRegistry.clawd.renderer.gestures)
-        print(String(format: "\n闲置决策里选整段动作的比例：Clawd %.0f%%，Codex %.0f%%（不压 \"gesture\" 权重时 %.0f%%）",
-                     clawdShare * 100, newShare * 100, oldShare * 100))
+        // 各物种做整段动作的比例；性格里单独压过 "gesture" 总权重的（现在是 Codex），附上不压时的比例作对比
+        let shares = SpeciesRegistry.all.map { s in
+            var text = s.displayName + String(format: " %.0f%%", share(s.personality, s.renderer.gestures) * 100)
+            if s.personality.weights["gesture"] != nil {
+                var old = s.personality
+                old.weights["gesture"] = nil
+                text += String(format: "（不压 \"gesture\" 权重时 %.0f%%）", share(old, s.renderer.gestures) * 100)
+            }
+            return text
+        }
+        print("\n闲置决策里选整段动作的比例：" + shares.joined(separator: "，"))
     }
 
     /// 一次闲置决策：按 Brain 的办法（分数 × 性格权重 × 0.85~1.15 扰动，三次方加权）在典型候选里挑。

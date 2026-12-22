@@ -4,8 +4,8 @@ import AppKit
 /// 门边探头（Stance.peekSide）的样张：MACLINGS_SNAPSHOT_SET=peek。
 /// 每格一道竖线代表屏幕边（门框），线外（原来那个桌面）铺一层淡色、画上去的身子也蒙淡，看屋里露出来多少。
 /// 红点是挂载点 hand（应该扒在门框线上），绿点 headTop，蓝点 face。
-/// 前两行是单只：两个物种各自 stanceProgress 0 / 0.3 / 0.6 / 1.0（左边）和 0.3 / 1.0（右边）；
-/// 第三行是一上一下叠着探头的两种搭配（左右各一），上面那只的高度用 PetMetrics.peekStackHeight（和串门的行为同一个函数）。
+/// 前几行是单只：每个物种各自 stanceProgress 0 / 0.3 / 0.6 / 1.0（左边）和 0.3 / 1.0（右边）；
+/// 接着是两只主演（见 SnapshotCast）一上一下叠着探头的两种搭配（左右各一），上面那只的高度用 PetMetrics.peekStackHeight（和串门的行为同一个函数）。
 enum SnapshotPeek {
     struct Placed {
         let species: PetSpecies
@@ -14,7 +14,7 @@ enum SnapshotPeek {
     }
 
     static func render(to path: String) {
-        let c = SpeciesRegistry.clawd, x = SpeciesRegistry.codex
+        let (c, x) = SnapshotCast.pair
         func pose(_ facing: CGFloat, _ prog: CGFloat, look: CGVector = CGVector(dx: 0.8, dy: 0.15), time: Double = 0.7) -> PetPose {
             var p = PetPose()
             p.time = time
@@ -36,7 +36,7 @@ enum SnapshotPeek {
                     Placed(species: lower, pose: pose(facing, 1, look: lo))]
         }
         var cells: [(String, CGFloat, [Placed])] = []
-        for s in [c, x] {
+        for s in SpeciesRegistry.all {
             for prog: CGFloat in [0, 0.3, 0.6, 1] {
                 cells.append(("\(s.id) 左边 \(prog)", 1, [Placed(species: s, pose: pose(1, prog))]))
             }
@@ -46,15 +46,15 @@ enum SnapshotPeek {
         }
         let single = cells
         var stacks: [(String, CGFloat, [Placed])] = []
-        stacks.append(("下 Clawd 上 Codex 左边", 1, stack(c, x, facing: 1, glance: false)))
-        stacks.append(("下 Clawd 上 Codex 右边 对看", -1, stack(c, x, facing: -1, glance: true)))
-        stacks.append(("下 Codex 上 Clawd 左边", 1, stack(x, c, facing: 1, glance: false)))
-        stacks.append(("下 Codex 上 Clawd 右边 对看", -1, stack(x, c, facing: -1, glance: true)))
-        stacks.append(("下 Clawd 上 Codex 0.3", 1, stack(c, x, facing: 1, glance: false).map { var q = $0; q.pose.stanceProgress = 0.3; return q }))
-        stacks.append(("下 Codex 上 Clawd 0.3", -1, stack(x, c, facing: -1, glance: false).map { var q = $0; q.pose.stanceProgress = 0.3; return q }))
+        stacks.append(("下 \(c.displayName) 上 \(x.displayName) 左边", 1, stack(c, x, facing: 1, glance: false)))
+        stacks.append(("下 \(c.displayName) 上 \(x.displayName) 右边 对看", -1, stack(c, x, facing: -1, glance: true)))
+        stacks.append(("下 \(x.displayName) 上 \(c.displayName) 左边", 1, stack(x, c, facing: 1, glance: false)))
+        stacks.append(("下 \(x.displayName) 上 \(c.displayName) 右边 对看", -1, stack(x, c, facing: -1, glance: true)))
+        stacks.append(("下 \(c.displayName) 上 \(x.displayName) 0.3", 1, stack(c, x, facing: 1, glance: false).map { var q = $0; q.pose.stanceProgress = 0.3; return q }))
+        stacks.append(("下 \(x.displayName) 上 \(c.displayName) 0.3", -1, stack(x, c, facing: -1, glance: false).map { var q = $0; q.pose.stanceProgress = 0.3; return q }))
         // 戴着东西探头（天气换装每帧都在写）：围巾、墨镜、睡帽要挂在屋里那颗脑袋上
         var worn: [(String, CGFloat, [Placed])] = []
-        for s in [c, x] {
+        for s in SpeciesRegistry.all {
             for (n, f) in [("围巾", { (p: inout PetPose) in p.props.scarf = true }),
                            ("墨镜", { (p: inout PetPose) in p.props.sunglasses = true }),
                            ("睡帽", { (p: inout PetPose) in p.props.nightcap = true })] {
@@ -63,11 +63,13 @@ enum SnapshotPeek {
                 worn.append(("\(s.id) \(n)", q.facing, [Placed(species: s, pose: q)]))
             }
         }
-        // 整张和分开的几张（文件名后面加 -clawd / -codex / -stack / -worn）
+        // 整张和分开的几张（文件名后面加 -<物种显示名小写> / -stack / -worn）
         let base = path.hasSuffix(".png") ? String(path.dropLast(4)) : path
         sheet(single + stacks + worn, to: path)
-        sheet(Array(single.prefix(6)), to: base + "-clawd.png")
-        sheet(Array(single.suffix(6)), to: base + "-codex.png")
+        let per = single.count / SpeciesRegistry.all.count
+        for (i, s) in SpeciesRegistry.all.enumerated() {
+            sheet(Array(single[i * per ..< (i + 1) * per]), to: base + "-\(s.displayName.lowercased()).png")
+        }
         sheet(stacks, to: base + "-stack.png")
         sheet(worn, to: base + "-worn.png")
     }

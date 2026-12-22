@@ -3,7 +3,7 @@ import AppKit
 
 /// 《创造亚当》的快照：MACLINGS_SNAPSHOT_SET=creation。
 /// 上半部分：每个物种两个姿势的几个进度帧、左右朝向（红点是挂载点 hand，蓝点是 otherHand，两道短横线是指尖高度的约定）；
-/// 下半部分：两只按 CreationLayout 摆在一起的完整构图（四种搭配：默认、角色互换、各自左右镜像），右边是两个指尖的放大图。
+/// 下半部分：两只（主演见 SnapshotCast）按 CreationLayout 摆在一起的完整构图（四种搭配：默认、角色互换、各自左右镜像），右边是两个指尖的放大图。
 enum SnapshotCreation {
     static func render(to path: String) {
         let species = SpeciesRegistry.all
@@ -90,7 +90,7 @@ enum SnapshotCreation {
     }
 
     static func combos(zap: CGFloat = 1) -> [Combo] {
-        let c = SpeciesRegistry.clawd, x = SpeciesRegistry.codex
+        let (c, x) = SnapshotCast.pair
         var out: [Combo] = []
         for (adam, god) in [(c, x), (x, c)] {
             for dir in [CGFloat(1), -1] {

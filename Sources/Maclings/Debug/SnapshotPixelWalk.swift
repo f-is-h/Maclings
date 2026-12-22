@@ -2,12 +2,12 @@
 import AppKit
 
 /// 像素感走路自测：MACLINGS_SNAPSHOT_SET=pixelwalk。
-/// Codex 按 60 点/秒连续走 36 帧（每帧 1/60 秒），每帧画在它真实的屏幕位置上（画布就是屏幕坐标，格子对齐画布），
+/// 有像素感的那只主演（默认 Codex，见 SnapshotCast.pixelated）按 60 点/秒连续走 36 帧（每帧 1/60 秒），每帧画在它真实的屏幕位置上（画布就是屏幕坐标，格子对齐画布），
 /// 只截脚底那一条（身体下面露出来的脚，5 点高），一帧一行从上往下排。着地的那只脚在它着地的半圈里应该一格都不动（竖着看是一根直柱子），
 /// 身体按整格往前跳。
 enum SnapshotPixelWalk {
     static func render(to path: String) {
-        let s = SpeciesRegistry.codex
+        let s = SnapshotCast.pixelated
         // 速度和起点故意不对齐格子（每帧走的不是整格、起点带小数），身体对齐和脚的补偿才会真的用上
         let env = DevEnv.all
         let speed = CGFloat(Double(env["MACLINGS_PW_SPEED"] ?? "") ?? 47), dt: CGFloat = 1 / 60, frames = 36

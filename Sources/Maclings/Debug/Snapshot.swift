@@ -68,13 +68,13 @@ enum Snapshot {
             return true
         }
         if DevEnv["MACLINGS_SNAPSHOT_LOOK"] != nil {
-            // Codex 的 16 个转头方向，顺序和原版精灵图第 10、11 行一致（从正上方顺时针）
+            // 矢量物种（默认 Codex）的 16 个转头方向，顺序和原版精灵图第 10、11 行一致（从正上方顺时针）
             let looks = (0..<16).map { i -> (String, PetPose) in
                 var p = PetPose(); p.watching = true
                 p.look = CGVector(dx: sin(CGFloat(i) * .pi / 8), dy: cos(CGFloat(i) * .pi / 8))
                 return ("look\(i)", p)
             }
-            render(looks, species: [SpeciesRegistry.codex], cols: 8, to: path)
+            render(looks, species: [SnapshotCast.pixelated], cols: 8, to: path)
             return true
         }
         let poses: [(String, PetPose)] = [

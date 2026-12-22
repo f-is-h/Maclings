@@ -33,9 +33,10 @@ extension AppDelegate {
 
     // MARK: - 外观
 
-    /// Codex 的像素感：格子多大（关 / 细 / 中 / 粗）。只在 debug 编译里有，release 固定默认格子
+    /// 矢量物种（`pixelated`，现在是 Codex）的像素感：格子多大（关 / 细 / 中 / 粗）。只在 debug 编译里有，release 固定默认格子
     func pixelArtMenu() -> NSMenuItem {
-        let item = NSMenuItem(title: "Codex 像素感", action: nil, keyEquivalent: "")
+        let names = SpeciesRegistry.all.filter { $0.renderer.pixelated }.map(\.displayName).joined(separator: "、")
+        let item = NSMenuItem(title: "\(names) 像素感", action: nil, keyEquivalent: "")
         let m = NSMenu()
         for (name, v) in PixelArt.presets {
             let it = ClosureMenuItem(title: name) { PixelArt.size = v }

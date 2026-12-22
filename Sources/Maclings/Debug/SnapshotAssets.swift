@@ -259,19 +259,19 @@ enum SnapshotAssets {
 
         // 两只趴在图标顶上：Clawd 趴在 App 图标上往下看，Codex 坐在"应用程序"图标的顶边上晃腿
         let top = y + iconSize / 2 - 6
-        let all = SpeciesRegistry.all
-        if let clawd = all.first(where: { $0.id == "claude" }) {
+        // 这里故意点名：安装窗口的背景和 App 图标是品牌图，主演就是这两只，加了新物种也不换
+        do {
             ctx.saveGState()
             ctx.translateBy(x: appIcon.x, y: top)
             var p = PetPose(); p.time = 0.7; p.stance = .peekOver; p.facing = 1
-            PetView.drawPet(in: ctx, species: clawd, pose: p, particles: [])
+            PetView.drawPet(in: ctx, species: SpeciesRegistry.clawd, pose: p, particles: [])
             ctx.restoreGState()
         }
-        if let codex = all.first(where: { $0.id == "codex" }) {
+        do {
             ctx.saveGState()
             ctx.translateBy(x: appsIcon.x + 14, y: top)
             var p = PetPose(); p.time = 1.2; p.stance = .sitEdge; p.facing = -1; p.look = CGVector(dx: -0.6, dy: -0.4)
-            PetView.drawPet(in: ctx, species: codex, pose: p, particles: [])
+            PetView.drawPet(in: ctx, species: SpeciesRegistry.codex, pose: p, particles: [])
             ctx.restoreGState()
         }
     }
@@ -391,6 +391,7 @@ enum SnapshotAssets {
         // 站位（v5 起的对角线构图）：Clawd 演亚当在左下（朝右），Codex 演上帝在右上（朝左）；
         // 两只的手臂都朝对方额外倾斜（creationTilt），两个指尖沿斜线隔开 gap，缝的中点落在 iconFocus。
         // v7：亚当按 iconAdamScale 放大（两只各用自己的缩放，缝照样按图标像素算）
+        // 故意点名：图标的主演就是这两只，不跟着注册表或 SnapshotCast 变
         let adam = SpeciesRegistry.clawd, god = SpeciesRegistry.codex
         let S = iconScale, SA = iconScale * iconAdamScale
         var ap = CreationLayout.holdPose(.reclineReach, facing: 1)

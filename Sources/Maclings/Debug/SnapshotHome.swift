@@ -2,9 +2,10 @@
 import AppKit
 
 /// 小组件之家快照：MACLINGS_SNAPSHOT_SET=home。三格：白天挂满 12 样装饰；晚上有人在家睡觉（门缝透光、挂 Zz 牌子）；
-/// 门开着、绳梯放下来，Codex 在爬，Clawd 正钻进门里（身子在小组件里的那部分不画）。
+/// 门开着、绳梯放下来，第二只主演在爬，第一只正钻进门里（身子在小组件里的那部分不画）。主演见 SnapshotCast。
 enum SnapshotHome {
     static func render(to path: String) {
+        let (first, second) = SnapshotCast.pair
         let cellW: CGFloat = 400, H: CGFloat = 380, scale: CGFloat = 2
         let size = CGSize(width: cellW * 3, height: H)
         guard let ctx = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
@@ -24,8 +25,8 @@ enum SnapshotHome {
             ("小组件" as NSString).draw(at: CGPoint(x: widget.minX + 18, y: widget.maxY - 34),
                                      withAttributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold), .foregroundColor: NSColor.gray])
             var s = HomeScene(widget: widget, hatchX: widget.midX)
-            // 第一格 Claude 家、第二格 Codex 家、第三格 Claude 家
-            s.style = i == 1 ? SpeciesRegistry.codex.home : SpeciesRegistry.clawd.home
+            // 第一、三格是第一只主演的家，第二格是第二只的家
+            s.style = i == 1 ? second.home : first.home
             s.decor = HomeDecor.allCases
             s.time = 2.3
             switch i {
@@ -40,12 +41,11 @@ enum SnapshotHome {
             HomeArt.draw(s, in: ctx, bounds: cell)
             guard i == 2 else { continue }
             let floor: CGFloat = 16
-            let codex = SpeciesRegistry.codex, clawd = SpeciesRegistry.all.first { $0.id != codex.id } ?? codex
             HomeArt.ladder(in: ctx, bounds: cell, x: widget.midX, top: widget.minY, bottom: floor,
-                           spacing: codex.metrics.climbStride, origin: floor + codex.metrics.climbGrip)
+                           spacing: second.metrics.climbStride, origin: floor + second.metrics.climbGrip)
             ctx.setFillColor(CGColor(gray: 0.3, alpha: 0.5)); ctx.fill(CGRect(x: ox, y: 0, width: cellW, height: floor))
-            // 爬绳梯的 Codex、钻进门的 Clawd（身子在小组件里的部分不画）
-            for (sp, y, ph) in [(codex, floor + codex.metrics.climbStride * 5, CGFloat(0.3)), (clawd, widget.minY - clawd.metrics.height * 0.45, CGFloat(-1))] {
+            // 爬绳梯的第二只、钻进门的第一只（身子在小组件里的部分不画）
+            for (sp, y, ph) in [(second, floor + second.metrics.climbStride * 5, CGFloat(0.3)), (first, widget.minY - first.metrics.height * 0.45, CGFloat(-1))] {
                 var p = PetPose()
                 p.stance = .climb; p.facing = 1; p.grounded = false
                 p.climbPhase = ph; p.climbDir = 1

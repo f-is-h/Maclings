@@ -2,12 +2,12 @@
 import AppKit
 
 /// 累了喘气的白雾逐帧自测：MACLINGS_SNAPSHOT_SET=tiredpuff。
-/// Codex 站着、累到底（tired = 1），每 1/60 秒画一帧，共 60 帧，10 列一行。
+/// 有像素感的那只主演（默认 Codex，见 SnapshotCast.pixelated）站着、累到底（tired = 1），每 1/60 秒画一帧，共 60 帧，10 列一行。
 /// `MACLINGS_PUFF_T0=900 MACLINGS_PUFF_DK=0.0013889` 模拟跑了一刻钟、在地上恢复体力（累每帧减 1/720）：
 /// 白雾应该照样一口一口平滑地变；加 `MACLINGS_PUFF_OLD=1` 用旧算法（time × 随累变的速率）对照，会一帧大一帧小。
 enum SnapshotTiredPuff {
     static func render(to path: String) {
-        let s = SpeciesRegistry.codex
+        let s = SnapshotCast.pixelated
         let frames = 60, cols = 10
         let cw: CGFloat = 90, ch: CGFloat = 110, scale: CGFloat = 2
         let rows = (frames + cols - 1) / cols
