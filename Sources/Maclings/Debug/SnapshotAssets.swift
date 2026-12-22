@@ -23,6 +23,24 @@ enum SnapshotAssets {
     static let scale: CGFloat = 2
     /// 每张图一行最多几帧（长动作折行）
     static let maxCols = 12
+    /// 导出跑步、倒挂时身体每秒移动多少点，攀爬一下多少秒。动画和 pet.json 用同一份：网站按位移推进帧，两边不一致脚就会滑
+    static let runSpeed: CGFloat = 108, hangSpeed: CGFloat = 50
+    static let climbStep = 0.9
+
+    /// 走一圈要 cycle 秒的步态，导出多少帧才正好是整数圈（循环接缝处脚不跳）：
+    /// 找最少的圈数 k，让 k 圈的帧数取整后帧率离 fps 不超过 2%（找不到就用偏得最少的）。
+    /// 帧率跟着微调成 n / (k × cycle)，这样 n 帧不多不少就是 k 圈走过的距离。
+    static func wholeLoop(cycle: Double, near fps: Double = 12) -> (frames: Int, fps: Double) {
+        var best = (frames: 1, fps: 1 / cycle), bestOff = Double.infinity
+        for k in 1...12 {
+            let laps = Double(k) * cycle
+            let n = max(1, Int((laps * fps).rounded()))
+            let real = Double(n) / laps, off = abs(real / fps - 1)
+            if off < bestOff { best = (n, real); bestOff = off }
+            if off <= 0.02 { break }
+        }
+        return best
+    }
 
     static func anims(for s: PetSpecies) -> [Anim] {
         var out: [Anim] = []
@@ -38,11 +56,12 @@ enum SnapshotAssets {
             let b = t.truncatingRemainder(dividingBy: 3)
             if b > 2.75 { p.eyeOpen = CGFloat(abs(b - 2.875) / 0.125) }
         }
-        for (name, speed) in [("walk", s.personality.walkSpeed), ("run", CGFloat(108))] {
+        for (name, speed) in [("walk", s.personality.walkSpeed), ("run", runSpeed)] {
             let step = 2 * m.gaitStepLength(at: speed)
             let cycle = Double(step / speed)             // 走一圈两步要多久
-            let n = max(8, Int((cycle * 12).rounded()))
-            add(name, frames: n) { p, t in
+            // 步长为 0 的物种（Clawd）不用 gaitPhase，原版逐帧动画按 moveTime 选帧：照旧 12fps 取 8 帧
+            let (n, fps) = step > 0 ? wholeLoop(cycle: cycle) : (8, 12)
+            add(name, fps: fps, frames: n) { p, t in
                 p.moveSpeed = speed; p.moveTime = t; p.walkAmount = 1
                 p.gaitPhase = CGFloat((t / cycle).truncatingRemainder(dividingBy: 1))
                 p.velocity = CGVector(dx: speed, dy: 0)
@@ -68,13 +87,13 @@ enum SnapshotAssets {
         }
         add("climb", frames: 22) { p, t in
             p.stance = .climb; p.facing = 1; p.grounded = false; p.climbDir = 1
-            let k = t / 0.9; p.climbStep = Int(k); p.climbPhase = CGFloat(k - floor(k))
+            let k = t / climbStep; p.climbStep = Int(k); p.climbPhase = CGFloat(k - floor(k))
             p.moveSpeed = 30; p.moveTime = t
             let ph = p.climbPhase, u = min(1, max(0, (ph - 0.5) / 0.5)), q = ph >= 0.5 ? u * u * (3 - 2 * u) : 0
             ClimbMove.layout(&p, metrics: m, pulled: q, holdOffset: m.climbGrip - m.climbStride * q, holds: true)
         }
         add("hang", frames: 18) { p, t in
-            p.stance = .hang; p.grounded = false; p.moveSpeed = 50; p.moveTime = t; p.velocity = CGVector(dx: 50, dy: 0)
+            p.stance = .hang; p.grounded = false; p.moveSpeed = hangSpeed; p.moveTime = t; p.velocity = CGVector(dx: hangSpeed, dy: 0)
         }
         add("sitEdge", frames: 24) { p, t in p.stance = .sitEdge; p.look = CGVector(dx: 0.3 * sin(t), dy: -0.8) }
         add("peekOver", frames: 24) { p, _ in p.stance = .peekOver; p.facing = 1 }
@@ -158,6 +177,10 @@ enum SnapshotAssets {
                                 "playfulness": s.personality.playfulness, "sociability": s.personality.sociability,
                                 "adventurousness": s.personality.adventurousness, "sleepiness": s.personality.sleepiness],
                 "facing": "right",
+                // 网站按位移推进帧要用的参数（点/秒、秒、点），和上面导出动画时用的是同一份
+                "runSpeed": runSpeed, "hangSpeed": hangSpeed, "climbStep": climbStep, "climbStride": m.climbStride,
+                // 说话用哪种"语言"
+                "speech": s.script.rawValue,
                 "anims": animJSON,
             ]
             if let d = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) {

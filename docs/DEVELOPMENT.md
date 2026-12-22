@@ -811,7 +811,7 @@
 - 运行日志（`RunLog`，写 `~/Library/Logs/Maclings/`）不是调试功能，release 照常写。
 - 所以下面这些用法**必须用 debug 版**：`.build/debug/Maclings`，或 `MACLINGS_CONFIG=debug scripts/build.sh` 打出来的 `build/Maclings.app`（`scripts/install.sh` 不加 `--release` 时也是 debug 版）。对 release 版加这些变量会被静默忽略，**它会当成普通启动：真的开窗口、读写正式数据目录**。尤其是 `MACLINGS_DATA_DIR`：在 release 上不生效，测试数据会直接写进用户的正式记忆。
 - 网站、README、DMG、App 图标用的素材（`MACLINGS_EXPORT_SPRITES`、`MACLINGS_DMG_BG`、`MACLINGS_REEL`、`MACLINGS_ICON`）同样只能用 debug 二进制导出。
-  - `MACLINGS_EXPORT_SPRITES` 会删掉目标目录下每个物种的整个 `anims/` 再全部重画、重写 `pet.json`。只想加一个动画时导到临时目录，把那张图拷进 `Website/site/pets/<id>/anims`，在 `pet.json` 里插一条。带 `MACLINGS_PIXEL=1`。
+  - `MACLINGS_EXPORT_SPRITES` 会删掉目标目录下每个物种的整个 `anims/` 再全部重画、重写 `pet.json`。所以不要直接指向 `Website/`。更新网站素材用 `scripts/export-website-pets.sh`：编译 debug、导到 `build/website-pets/`、校验，再同步到 `Website/site/pets/`（只换每个物种的 `anims/`、`pet.json` 和 `pets.json`）；先加 `--dry-run` 看和现在的差别，不写。
   - 弹电吉他导出成循环的 `guitar`（不带 `gesture.` 前缀，60 帧一整圈，从第二圈取帧，首尾接得上），不进网站的随机动作池。
 
 | 工具 | 用法 | 用途 |
