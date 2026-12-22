@@ -165,7 +165,7 @@ Maclings is not affiliated with your productivity. If you need to get work done,
 
 1. Download the latest `.dmg` from [**Releases**](https://github.com/f-is-h/Maclings/releases/latest).
 2. Open it and drag **Maclings** into **Applications**.
-3. Launch it. A little paw print appears in your menu bar, and we drop in from the top of the screen.
+3. Launch it. One of us shows up in your menu bar (we take turns), and we drop in from the top of the screen.
 
 Needs an **Apple Silicon Mac** (M1 or newer) running **macOS 14 (Sonoma) or later**. Sorry, Intel Macs: we tried to fit in, but we only speak arm64.
 
@@ -186,7 +186,7 @@ After that it opens like any other app.
 
 ## 🍙 Looking after them
 
-- Click the **paw print** in the menu bar for the Translator, sound, weather (the item showing today's forecast) and settings. The menus speak English, Chinese and Japanese.
+- Click the **little pet** in the menu bar for the Translator, sound, weather (the item showing today's forecast) and settings. The menus speak English, Chinese and Japanese.
 - **Right-click one of us** to give us a snack, water or a bath, or to read our profile and diary.
 - You can adopt more of us (Adopt a new pet), let one take a break (Let X take a break), and call it back later from Resting pets.
 
