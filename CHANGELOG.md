@@ -2,7 +2,7 @@
 
 What changed for the pets, and for the people living with them.
 
-## 1.0.0 (Unreleased)
+## 1.0.0 (2026-12-23)
 
 The first public release.
 
