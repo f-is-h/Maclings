@@ -54,17 +54,109 @@ security find-certificate -c Maclings-CodeSigning -p | openssl x509 -noout -date
 
 ## 每次发版
 
-1. 改 `scripts/build.sh` 里的 `CFBundleShortVersionString`（如 1.0.1）和 `CFBundleVersion`。**build 号必须递增**（比 appcast 里已有的最大值大），版本号也必须更大。
-2. 打包 DMG：`scripts/release.sh`。产出 `build/release/Maclings-<版本>.dmg`。第一次布局 DMG 时要在沙箱外跑，并允许它控制 Finder（系统设置 → 隐私与安全性 → 自动化）。
-3. Sparkle 签名并更新 appcast：`scripts/sparkle-release.sh [发布说明.md]`。它会读版本和 build 号，检查 Info.plist 里有 `SUFeedURL` / `SUPublicEDKey`，用钥匙串里的私钥签名并验证，再把新条目插到 `appcast.xml` 最前面。脚本不上传、不推送。
-4. 在 GitHub 建 Release `v<版本>`，上传 DMG（文件名必须是 `Maclings-<版本>.dmg`，appcast 里的下载地址按这个拼）。
-5. 提交并推送 `appcast.xml` 到 `main`。**先上传 DMG 再推 appcast**，否则用户会拿到 404。
-6. 打标签 `v<版本>` 并推送。
+1.0.0 就是按这个顺序发的。顺序不能乱：**先让 DMG 能下载，再推 `appcast.xml`**，否则用户检查更新会遇到 404。
+`appcast.xml` 在第 6 步之前不要提交，也不要用 `git add -A`。
+
+### 1. 准备
+
+在 `dev/<版本>` 分支上做完改动，然后：
+
+- 改 `scripts/build.sh` 里的 `CFBundleShortVersionString` 和 `CFBundleVersion`。**两个都必须比上一版大**（1.0.0 的 build 号是 100）。
+- `CHANGELOG.md` 写好这一版，日期填发布当天。准备好 Release 说明（英文在前，中文在后）。
+- 跑 `scripts/verify.sh`，全部通过后提交。
+- 查一遍要公开的文件里没有私钥、令牌、内网地址和本机路径：
+
+```bash
+git grep -nIE 'BEGIN [A-Z ]*PRIVATE KEY|ghp_|github_pat_|192\.168\.|/Users/'
+```
+
+只应该剩下 `scripts/build.sh`、`scripts/check-release.sh` 里用来检查的那几行。
+
+### 2. 打包和签名
+
+先在 Finder 里推出旧的 Maclings 磁盘映像，再在沙箱外跑：
+
+```bash
+scripts/release.sh
+scripts/sparkle-release.sh
+```
+
+- 第一个产出 `build/release/Maclings-<版本>.dmg`，第二个用钥匙串里的私钥签名、验证，并把新条目插到 `appcast.xml` 最前面。都不上传、不推送。
+- 做完下面"发出去之前的检查"，把 DMG、`appcast.xml`、它们的 sha256 和源提交号复制到 `build/release-<版本>-final/`。`release.sh` 每次会清空 `build/release/`，而重打的 DMG 不会逐字节一致，签名会作废，所以**上传的必须是存下来的这一份**。
+- **还没发布就要重打同一个版本**：先 `git restore appcast.xml`（第一版时是直接移走），再重跑两个脚本。不还原的话，`appcast.py` 会因为 build 号没变大而拒绝。
+
+### 3. 合并并推送 main
+
+```bash
+git fetch . dev/<版本>:main
+git push origin main
+```
+
+第一条只允许快进，不用切换分支。`dev/*` 等工作分支不推。
+
+### 4. 标签和 Release
+
+先建草稿，核对 GitHub 算出的 sha256 和本地一致，再公开：
+
+```bash
+git tag -a v<版本> main -m "Maclings <版本>"
+git push origin refs/tags/v<版本>
+gh release create v<版本> build/release-<版本>-final/Maclings-<版本>.dmg --verify-tag --draft --title "<标题>" --notes-file <说明.md>
+gh release view v<版本> --json assets --jq '.assets[]|{name,size,digest}'
+gh release edit v<版本> --draft=false --latest
+```
+
+DMG 的文件名必须是 `Maclings-<版本>.dmg`，appcast 里的下载地址按它拼。
+
+### 5. 从公开地址下载核对
+
+```bash
+curl -sSL https://github.com/f-is-h/Maclings/releases/download/v<版本>/Maclings-<版本>.dmg | shasum -a 256
+```
+
+要和 `build/release-<版本>-final/` 里的一致。
+
+### 6. 发布更新源
+
+在 `dev/<版本>` 上只提交 `appcast.xml`，再按第 3 步快进并推送 `main`，确认公开的那份已经更新：
+
+```bash
+curl -s https://raw.githubusercontent.com/f-is-h/Maclings/main/appcast.xml | cmp - appcast.xml
+```
+
+### 7. 网站（有改动时）
+
+在 `Website/` 下跑 `npx wrangler deploy`。看首页、手机版和一个不存在的地址（要是 404 页），测试时地址加 `?mute=1` 静音。
+下载按钮指向 `releases/latest`，发新版不用改网站。
+
+### 8. 走一遍用户的路
+
+在干净的 macOS 虚拟机里从 GitHub 下载、安装、点"检查更新…"，要提示已是最新版。已装旧版的机器要能更新到新版，更新后权限和宠物数据都还在。
+
+## 出问题时怎么撤回
+
+- **新版有严重问题**：先撤更新源，再处理 Release。把 `appcast.xml` 还原到上一版并推送 `main`，还没更新的用户就不会再收到它；然后 `gh release edit v<版本> --prerelease`，`releases/latest` 会回到上一版。
+- **已经更新的用户退不回去**：Sparkle 不降级，只能尽快发一个版本号和 build 号都更大的修复版。
+- 不要替换已发布 Release 里的 DMG，也不要移动已推送的标签：签名和下载过的文件会对不上。
+
+## 发布前测试自动更新
+
+真正发布前可以在虚拟机里完整测一次更新，不用改正式包：
+
+1. 复制一份正式 App，只把版本号和 build 号改大，用同一张证书重签、打成 DMG，用 `sign_update` 签名，写一份测试用的 appcast。
+2. 用只对虚拟机开放的 HTTPS 服务提供这两个文件，证书在虚拟机里设为信任。
+3. 虚拟机里 `defaults write xyz.fi5h.maclings SUFeedURL https://<主机>/appcast.xml`，重开 App 再检查更新。测完 `defaults delete xyz.fi5h.maclings SUFeedURL`。
+4. **测试包是用真密钥签的，测完立即删除，不能外传。**
+
+注意：
+
+- App 必须在 Finder 里**用鼠标拖进"应用程序"**。用脚本拷贝的，系统会把它放到随机隔离路径（AppTranslocation）运行，Sparkle 会提示不能更新。隔离标记里有 `01` 开头（如 `01c3`）才是拖过的。
+- 更新源在内网时会弹"本地网络"授权，正式版连 GitHub 不会弹。
 
 ## 注意事项
 
 - **权限连续性靠同一张证书。** 辅助功能、自动化等系统授权认的是签名要求里的证书，换证书等于所有用户要重新授权一次，所以证书和备份要保管好，不要随意更换。0.x 版本是开发证书或临时签名，所以 1.0.0 用户第一次装需要重新授权一次。
-- **Gatekeeper 首次打开**：自签名证书没有公证，用户第一次要放行：macOS 14 是「右键 → 打开」，macOS 15 及以后是在「系统设置 → 隐私与安全性」里点「仍要打开」。通过 Sparkle 更新的不会再弹。
+- **Gatekeeper 首次打开**：自签名证书没有公证，用户第一次要放行：macOS 14 是「右键 → 打开」，macOS 15 及以后先在弹窗里点「完成」（默认的蓝色按钮是「移到废纸篓」），再到「系统设置 → 隐私与安全性」里点「仍要打开」。通过 Sparkle 更新的不会再弹。
 - **更新源**是 `https://raw.githubusercontent.com/f-is-h/Maclings/main/appcast.xml`，也就是 `main` 分支上的文件，推送后缓存可能有几分钟延迟。
 - **debug 版和临时签名版没有「检查更新」**：`scripts/build.sh` 只在 release 配置、固定证书签名、公钥文件非空时才写 `SUFeedURL` / `SUPublicEDKey`。
 - 没有证书时 `scripts/release.sh` 会拒绝打包；`MACLINGS_ALLOW_ADHOC=1` 可以打一份临时签名的试用包，但它不能发布。
