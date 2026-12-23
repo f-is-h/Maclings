@@ -177,7 +177,7 @@ Needs an **Apple Silicon Mac** (M1 or newer) running **macOS 14 (Sonoma) or late
 Nothing is broken. Maclings isn't signed or notarized by Apple (that needs a paid developer account, and we don't have jobs). So the first time you open it, macOS gets protective. You only have to vouch for us once:
 
 - **macOS 14:** in Applications, right-click (or Control-click) Maclings, choose **Open**, then click **Open** again.
-- **macOS 15 or later:** try opening it once and close the warning. Then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Maclings.
+- **macOS 15 or later:** try opening it once and click **Done** on the warning (not **Move to Trash**, please, we just got here). Then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Maclings.
 - **Any version, from Terminal:** `xattr -dr com.apple.quarantine /Applications/Maclings.app` (this also fixes "is damaged and can't be opened").
 
 After that it opens like any other app.
@@ -212,7 +212,7 @@ Maclings runs fine without any of these. Each one just unlocks a few extra trick
 
 | Permission | What it's for |
 |---|---|
-| **Accessibility** | Nudging windows (Naughty and up), knowing where the Dock and desktop icons are so we can stand on them, and finding your text cursor so we can come watch you type |
+| **Accessibility** (macOS 27 and later call it **Device Control and Data Access**) | Nudging windows (Naughty and up), knowing where the Dock and desktop icons are so we can stand on them, and finding your text cursor so we can come watch you type |
 | **Automation (Finder)** | Kicking desktop icons around (Wild, needs Accessibility too) |
 | **Input Monitoring** | Noticing that you're typing (only the rhythm, never which keys) and catching screenshots |
 | **Screen Recording** | Only if you turn on the Stage Manager option. It looks at the thumbnail strip to find the slanted top edges so we can stand on them properly. Nothing is saved or sent anywhere. |

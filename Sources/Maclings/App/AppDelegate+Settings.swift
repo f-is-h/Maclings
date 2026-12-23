@@ -126,7 +126,7 @@ extension AppDelegate {
         note.isEnabled = false
         m.addItem(note)
         m.addItem(.separator())
-        m.addItem(permissionItem(L("辅助功能", "Accessibility", "アクセシビリティ"),
+        m.addItem(permissionItem(Permissions.accessibilityName,
                                  L("推一下窗口、打字时凑到光标旁边", "nudge windows, sit by your text cursor", "ウインドウを押す、文字カーソルのそばに座る"),
                                  granted: Permissions.accessibility, request: Permissions.requestAccessibility))
         m.addItem(permissionItem(L("输入监控", "Input Monitoring", "入力監視"),

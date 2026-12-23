@@ -11,6 +11,14 @@ enum Permissions {
     static var inputMonitoring: Bool { CGPreflightListenEventAccess() }
     static var screenRecording: Bool { CGPreflightScreenCaptureAccess() }
 
+    /// "辅助功能"在系统设置里的名字：macOS 27 改叫"设备控制和数据访问"。跟着系统叫，用户才找得到（三种语言都用系统自己的译名）
+    static var accessibilityName: String {
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
+            return L("设备控制和数据访问", "Device Control and Data Access", "デバイスの制御とデータへのアクセス")
+        }
+        return L("辅助功能", "Accessibility", "アクセシビリティ")
+    }
+
     static func requestAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)   // 这个系统框自带"打开系统设置"按钮
